@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { prisma } from "@/lib/prisma";
+import { verifyPassword } from "@/lib/password";
 
 const startedAt = Date.now();
 
@@ -23,9 +24,17 @@ export async function GET() {
     // Not in Cloudflare Worker context
   }
 
+  let authDiag: Record<string, unknown> = {};
   try {
     await prisma.$queryRaw`SELECT 1`;
     dbConnected = true;
+    const u = await prisma.user.findUnique({ where: { email: "admin@sunrise.com" } });
+    authDiag = {
+      userFound: Boolean(u),
+      isActive: u?.isActive ?? null,
+      hashLen: u?.passwordHash?.length ?? 0,
+      verifyOk: u ? await verifyPassword("Password@123", u.passwordHash) : false,
+    };
   } catch (err) {
     dbConnected = false;
     dbError = err instanceof Error ? err.message.slice(0, 200) : "Unknown DB error";
@@ -40,6 +49,7 @@ export async function GET() {
       timestamp: new Date().toISOString(),
       hasDatabaseUrl,
       cfEnvKeys,
+      authDiag,
       dbError,
       integrations: {
         db: dbConnected,
