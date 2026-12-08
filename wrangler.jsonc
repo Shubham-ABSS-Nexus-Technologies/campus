@@ -5,6 +5,12 @@
   "compatibility_date": "2025-03-01",
   "compatibility_flags": ["nodejs_compat"],
   "keep_vars": true,
+  "vars": {
+    "AUTH_SECRET": "campuscore-prod-secret-change-me-2026-xyz",
+    "DATABASE_URL": "postgresql://neondb_owner:npg_0qzSh6ryFUNZ@ep-winter-brook-bdoi3mkr-pooler.c-8.us-east-2.aws.neon.tech/campus?sslmode=require&channel_binding=require",
+    "FIELD_ENCRYPTION_KEY": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "NEXT_PUBLIC_ENABLE_DEMO_LOGIN": "true"
+  },
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
