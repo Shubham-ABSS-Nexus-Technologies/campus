@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { PrismaNeon } from "@prisma/adapter-neon";
 import { neonConfig } from "@neondatabase/serverless";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 if (typeof WebSocket !== "undefined") {
   neonConfig.webSocketConstructor = WebSocket;
@@ -15,15 +16,13 @@ function getDatabaseUrl(): string {
     return process.env.DATABASE_URL;
   }
   try {
-    // Fallback for Cloudflare Workers runtime bindings via OpenNext
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { getCloudflareContext } = require("@opennextjs/cloudflare");
     const ctx = getCloudflareContext();
-    if (ctx?.env?.DATABASE_URL) {
-      return String(ctx.env.DATABASE_URL);
+    const envRecord = ctx?.env as unknown as Record<string, unknown> | undefined;
+    if (envRecord?.DATABASE_URL) {
+      return String(envRecord.DATABASE_URL);
     }
   } catch {
-    // Not in Cloudflare Worker context
+    // Not in Cloudflare Worker context (e.g. local Node.js)
   }
   return "";
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { prisma } from "@/lib/prisma";
 
 const startedAt = Date.now();
@@ -7,16 +8,19 @@ export async function GET() {
   let dbConnected = false;
   let dbError: string | null = null;
   let hasDatabaseUrl = Boolean(process.env.DATABASE_URL);
+  let cfEnvKeys: string[] = [];
 
-  if (!hasDatabaseUrl) {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { getCloudflareContext } = require("@opennextjs/cloudflare");
-      const ctx = getCloudflareContext();
-      hasDatabaseUrl = Boolean(ctx?.env?.DATABASE_URL);
-    } catch {
-      // ignore
+  try {
+    const ctx = await getCloudflareContext({ async: true });
+    const envRecord = ctx?.env as unknown as Record<string, unknown> | undefined;
+    if (envRecord) {
+      cfEnvKeys = Object.keys(envRecord);
+      if (envRecord.DATABASE_URL) {
+        hasDatabaseUrl = true;
+      }
     }
+  } catch {
+    // Not in Cloudflare Worker context
   }
 
   try {
@@ -35,6 +39,7 @@ export async function GET() {
       uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
       timestamp: new Date().toISOString(),
       hasDatabaseUrl,
+      cfEnvKeys,
       dbError,
       integrations: {
         db: dbConnected,
