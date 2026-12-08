@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
 import { BoardType, LeadStatus, Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { hashPassword } from "@/lib/password";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendDemoLeadEmails, sendTenantWelcomeEmail } from "@/lib/mail";
 
@@ -86,7 +86,7 @@ export async function PATCH(req: NextRequest) {
         .replace(/^-|-$/g, "")
         .slice(0, 20);
       const slug = `${baseSlug}-${Math.random().toString(36).substring(2, 5)}`;
-      const passwordHash = await bcrypt.hash("Password@123", 10);
+      const passwordHash = await hashPassword("Password@123");
 
       const school = await prisma.$transaction(async (tx) => {
         const createdSchool = await tx.school.create({

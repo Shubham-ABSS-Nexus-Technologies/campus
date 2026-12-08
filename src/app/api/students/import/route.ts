@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
 import { Gender, Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { hashPassword } from "@/lib/password";
 
 /**
  * Bulk CSV Student Import
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "CSV must include header + at least 1 row" }, { status: 400 });
     }
 
-    const passwordHash = await bcrypt.hash("Demo@123", 10);
+    const passwordHash = await hashPassword("Demo@123");
     const dataRows = lines.slice(1);
     let importedCount = 0;
     const errors: string[] = [];

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
 import { Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { hashPassword } from "@/lib/password";
 import { decryptField, encryptField } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
 
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
     const d = parsed.data;
-    const passwordHash = await bcrypt.hash("Password@123", 10);
+    const passwordHash = await hashPassword("Password@123");
 
     const created = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
 import { Gender, Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { hashPassword } from "@/lib/password";
 import { encryptField } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
 
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Section not found" }, { status: 404 });
     }
 
-    const passwordHash = await bcrypt.hash("Demo@123", 10);
+    const passwordHash = await hashPassword("Demo@123");
 
     const student = await prisma.$transaction(async (tx) => {
       // Auto-generate next roll number in this section

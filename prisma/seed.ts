@@ -6,13 +6,13 @@ import {
   DayOfWeek,
   SubjectType,
 } from "@prisma/client";
-import bcrypt from "bcryptjs";
+import { hashPassword } from "../src/lib/password";
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log("Seeding CampusCore for Sunrise Public School...");
-  const passwordHash = await bcrypt.hash("Password@123", 10);
+  const passwordHash = await hashPassword("Password@123");
 
   // 1. Platform Super Admin (schoolId = null)
   await prisma.user.upsert({

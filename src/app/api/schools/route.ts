@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { BoardType, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { hashPassword } from "@/lib/password";
 import { requireAuth } from "@/lib/auth";
 
 const createSchoolSchema = z.object({
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
     }
 
     const d = parsed.data;
-    const passwordHash = await bcrypt.hash("Demo@123", 10);
+    const passwordHash = await hashPassword("Demo@123");
 
     const school = await prisma.$transaction(async (tx) => {
       const created = await tx.school.create({
