@@ -5,11 +5,26 @@ const startedAt = Date.now();
 
 export async function GET() {
   let dbConnected = false;
+  let dbError: string | null = null;
+  let hasDatabaseUrl = Boolean(process.env.DATABASE_URL);
+
+  if (!hasDatabaseUrl) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { getCloudflareContext } = require("@opennextjs/cloudflare");
+      const ctx = getCloudflareContext();
+      hasDatabaseUrl = Boolean(ctx?.env?.DATABASE_URL);
+    } catch {
+      // ignore
+    }
+  }
+
   try {
     await prisma.$queryRaw`SELECT 1`;
     dbConnected = true;
-  } catch {
+  } catch (err) {
     dbConnected = false;
+    dbError = err instanceof Error ? err.message.slice(0, 200) : "Unknown DB error";
   }
 
   const status = dbConnected ? 200 : 503;
@@ -19,6 +34,8 @@ export async function GET() {
       status: dbConnected ? "ok" : "degraded",
       uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
       timestamp: new Date().toISOString(),
+      hasDatabaseUrl,
+      dbError,
       integrations: {
         db: dbConnected,
         razorpay: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
