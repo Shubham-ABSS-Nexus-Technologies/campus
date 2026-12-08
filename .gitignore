@@ -3,8 +3,10 @@ node_modules/
 .pnp
 .pnp.js
 
-# Next.js
+# Next.js & Cloudflare
 .next/
+.open-next/
+.wrangler/
 out/
 build/
 
