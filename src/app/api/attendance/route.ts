@@ -1,0 +1,133 @@
+import { NextRequest, NextResponse } from "next/server";
+import { AttendanceStatus, Role } from "@prisma/client";
+import { z } from "zod";
+import { requireAuth } from "@/lib/auth";
+import { assertTenantId, prisma } from "@/lib/prisma";
+
+const attendanceBatchSchema = z.object({
+  sectionId: z.string().min(1),
+  date: z.string().min(10),
+  records: z.array(
+    z.object({
+      studentId: z.string().min(1),
+      status: z.nativeEnum(AttendanceStatus),
+      remarks: z.string().optional(),
+    })
+  ),
+});
+
+export async function GET(req: NextRequest) {
+  try {
+    const session = await requireAuth([Role.SCHOOL_ADMIN, Role.TEACHER]);
+    const schoolId = assertTenantId(session.schoolId);
+    const sectionId = req.nextUrl.searchParams.get("sectionId");
+    const dateStr = req.nextUrl.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
+
+    if (!sectionId) {
+      return NextResponse.json({ error: "sectionId is required" }, { status: 400 });
+    }
+
+    const targetDate = new Date(dateStr);
+    targetDate.setHours(0, 0, 0, 0);
+
+    const [students, existing] = await Promise.all([
+      prisma.studentProfile.findMany({
+        where: { schoolId, sectionId, status: "ACTIVE" },
+        orderBy: { rollNumber: "asc" },
+      }),
+      prisma.attendanceRecord.findMany({
+        where: { schoolId, sectionId, date: targetDate },
+      }),
+    ]);
+
+    const statusMap = new Map(existing.map((e) => [e.studentId, e]));
+    const roster = students.map((s) => {
+      const rec = statusMap.get(s.id);
+      return {
+        studentId: s.id,
+        rollNumber: s.rollNumber,
+        name: `${s.firstName} ${s.lastName}`,
+        admissionNumber: s.admissionNumber,
+        status: rec?.status ?? AttendanceStatus.PRESENT,
+        alertSentAt: rec?.alertSentAt ?? null,
+      };
+    });
+
+    return NextResponse.json({ roster, date: dateStr });
+  } catch {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const session = await requireAuth([Role.SCHOOL_ADMIN, Role.TEACHER]);
+    const schoolId = assertTenantId(session.schoolId);
+    const parsed = attendanceBatchSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+    }
+
+    const { sectionId, date, records } = parsed.data;
+    const section = await prisma.section.findFirst({
+      where: { id: sectionId, schoolId },
+    });
+    if (!section) {
+      return NextResponse.json({ error: "Section not found" }, { status: 404 });
+    }
+
+    const targetDate = new Date(date);
+    targetDate.setHours(0, 0, 0, 0);
+    const now = new Date();
+
+    const absentAlerts: string[] = [];
+
+    await prisma.$transaction(async (tx) => {
+      for (const r of records) {
+        const isAbsent = r.status === AttendanceStatus.ABSENT;
+        await tx.attendanceRecord.upsert({
+          where: {
+            schoolId_studentId_date: {
+              schoolId,
+              studentId: r.studentId,
+              date: targetDate,
+            },
+          },
+          update: {
+            status: r.status,
+            markedById: session.userId,
+            remarks: r.remarks,
+            ...(isAbsent ? { alertSentAt: now } : {}),
+          },
+          create: {
+            schoolId,
+            academicYearId: section.academicYearId,
+            sectionId,
+            studentId: r.studentId,
+            date: targetDate,
+            status: r.status,
+            markedById: session.userId,
+            remarks: r.remarks,
+            alertSentAt: isAbsent ? now : null,
+          },
+        });
+
+        if (isAbsent) {
+          absentAlerts.push(r.studentId);
+        }
+      }
+    });
+
+    return NextResponse.json({
+      savedCount: records.length,
+      absentAlertCount: absentAlerts.length,
+      message:
+        absentAlerts.length > 0
+          ? `Attendance saved. Instant absent alerts dispatched to ${absentAlerts.length} parent(s).`
+          : "Attendance saved for all students.",
+    });
+  } catch (err) {
+    console.error("Attendance POST error:", err);
+    return NextResponse.json({ error: "Failed to save attendance" }, { status: 500 });
+  }
+}

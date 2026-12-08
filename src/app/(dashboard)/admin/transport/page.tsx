@@ -1,0 +1,52 @@
+import { redirect } from "next/navigation";
+import { Role } from "@prisma/client";
+import { getSession } from "@/lib/auth";
+import { assertTenantId, prisma } from "@/lib/prisma";
+import { AdminTransportClient } from "@/components/modules/AdminTransportClient";
+
+export default async function AdminTransportPage() {
+  const session = await getSession();
+  if (!session || session.role !== Role.SCHOOL_ADMIN) redirect("/login");
+  const schoolId = assertTenantId(session.schoolId);
+
+  const [routes, students, assignments] = await Promise.all([
+    prisma.busRoute.findMany({ where: { schoolId }, orderBy: { routeName: "asc" } }),
+    prisma.studentProfile.findMany({
+      where: { schoolId, status: "ACTIVE" },
+      include: { section: { include: { classLevel: true } } },
+      orderBy: { firstName: "asc" },
+    }),
+    prisma.studentTransport.findMany({
+      where: { schoolId },
+      include: { student: true, route: true },
+    }),
+  ]);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Transport &amp; Bus Route Manager</h1>
+        <p className="text-sm text-slate-500">Manage school buses, drivers, pickup stops, and student route assignments.</p>
+      </div>
+      <AdminTransportClient
+        routes={routes.map((r) => ({
+          id: r.id,
+          routeName: r.routeName,
+          vehicleNumber: r.vehicleNumber,
+          driverName: r.driverName,
+          driverPhone: r.driverPhone,
+        }))}
+        students={students.map((s) => ({
+          id: s.id,
+          label: `${s.firstName} ${s.lastName} (${s.section.classLevel.name}-${s.section.name})`,
+        }))}
+        assignments={assignments.map((a) => ({
+          id: a.id,
+          studentName: `${a.student.firstName} ${a.student.lastName}`,
+          routeName: a.route.routeName,
+          stopName: a.stopName,
+        }))}
+      />
+    </div>
+  );
+}

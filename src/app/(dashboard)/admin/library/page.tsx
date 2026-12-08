@@ -1,0 +1,46 @@
+import { redirect } from "next/navigation";
+import { Role } from "@prisma/client";
+import { getSession } from "@/lib/auth";
+import { assertTenantId, prisma } from "@/lib/prisma";
+import { AdminLibraryClient } from "@/components/modules/AdminLibraryClient";
+
+export default async function AdminLibraryPage() {
+  const session = await getSession();
+  if (!session || session.role !== Role.SCHOOL_ADMIN) redirect("/login");
+  const schoolId = assertTenantId(session.schoolId);
+
+  const [books, users, issues] = await Promise.all([
+    prisma.libraryBook.findMany({ where: { schoolId }, orderBy: { title: "asc" } }),
+    prisma.user.findMany({
+      where: { schoolId, isActive: true },
+      select: { id: true, name: true, role: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.libraryIssue.findMany({
+      where: { schoolId },
+      include: { book: true, borrower: { select: { name: true } } },
+      orderBy: { issuedAt: "desc" },
+    }),
+  ]);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Library Inventory &amp; Circulation</h1>
+        <p className="text-sm text-slate-500">Manage books, issue/return workflow, and automatic overdue fines (₹10/day).</p>
+      </div>
+      <AdminLibraryClient
+        books={books}
+        borrowers={users}
+        issues={issues.map((i) => ({
+          id: i.id,
+          bookTitle: i.book.title,
+          borrowerName: i.borrower.name,
+          dueDate: i.dueDate.toISOString().slice(0, 10),
+          fineAmount: Number(i.fineAmount),
+          status: i.status,
+        }))}
+      />
+    </div>
+  );
+}

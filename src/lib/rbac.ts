@@ -1,0 +1,152 @@
+import { Role } from "@prisma/client";
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: string;
+  badge?: string;
+  group?: string;
+}
+
+export type Permission =
+  | "schools:manage"
+  | "academics:manage"
+  | "academics:view"
+  | "admissions:manage"
+  | "students:view"
+  | "attendance:mark"
+  | "attendance:view"
+  | "fees:manage"
+  | "fees:pay"
+  | "exams:manage"
+  | "exams:view"
+  | "communication:manage"
+  | "gatepass:verify"
+  | "gatepass:request"
+  | "ai:use";
+
+export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
+  SUPER_ADMIN: ["schools:manage"],
+  SCHOOL_ADMIN: [
+    "academics:manage",
+    "academics:view",
+    "admissions:manage",
+    "students:view",
+    "attendance:mark",
+    "attendance:view",
+    "fees:manage",
+    "exams:manage",
+    "exams:view",
+    "communication:manage",
+    "ai:use",
+  ],
+  TEACHER: [
+    "academics:view",
+    "students:view",
+    "attendance:mark",
+    "attendance:view",
+    "exams:manage",
+    "exams:view",
+    "communication:manage",
+    "ai:use",
+  ],
+  STUDENT: ["academics:view", "attendance:view", "exams:view"],
+  PARENT: ["attendance:view", "fees:pay", "exams:view", "gatepass:request"],
+  ACCOUNTANT: ["students:view", "fees:manage"],
+  GATEKEEPER: ["gatepass:verify"],
+};
+
+export function hasPermission(role: Role, permission: Permission): boolean {
+  return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
+}
+
+export const ROLE_LABELS: Record<Role, string> = {
+  SUPER_ADMIN: "Super Admin",
+  SCHOOL_ADMIN: "Principal / Admin",
+  TEACHER: "Teacher",
+  STUDENT: "Student",
+  PARENT: "Parent",
+  ACCOUNTANT: "Accountant",
+  GATEKEEPER: "Gatekeeper & Transport",
+};
+
+export const ROLE_HOME_ROUTE: Record<Role, string> = {
+  SUPER_ADMIN: "/super-admin",
+  SCHOOL_ADMIN: "/admin",
+  TEACHER: "/teacher",
+  STUDENT: "/student",
+  PARENT: "/parent",
+  ACCOUNTANT: "/accountant",
+  GATEKEEPER: "/gatekeeper",
+};
+
+export const ROLE_ALLOWED_PREFIXES: Record<Role, string[]> = {
+  SUPER_ADMIN: ["/super-admin"],
+  SCHOOL_ADMIN: ["/admin"],
+  TEACHER: ["/teacher"],
+  STUDENT: ["/student"],
+  PARENT: ["/parent"],
+  ACCOUNTANT: ["/accountant"],
+  GATEKEEPER: ["/gatekeeper"],
+};
+
+export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
+  SUPER_ADMIN: [
+    { label: "Platform Overview", href: "/super-admin", icon: "LayoutDashboard" },
+    { label: "Tenant SaaS Controls", href: "/super-admin/schools", icon: "Building2" },
+    { label: "Demo Lead CRM", href: "/super-admin/leads", icon: "UserPlus" },
+  ],
+  SCHOOL_ADMIN: [
+    { label: "Command Center", href: "/admin", icon: "LayoutDashboard", group: "Overview" },
+
+    { label: "Academics Setup", href: "/admin/academics", icon: "BookOpen", group: "Academics" },
+    { label: "Timetable & Substitutions", href: "/admin/timetable", icon: "Calendar", group: "Academics" },
+    { label: "Exams & NEP Report", href: "/admin/exams", icon: "GraduationCap", group: "Academics" },
+
+    { label: "Admissions & Directory", href: "/admin/admissions", icon: "UserPlus", group: "People & HR" },
+    { label: "Bulk CSV & Promotion", href: "/admin/students/manage", icon: "Users", group: "People & HR" },
+    { label: "Certificates & IDs", href: "/admin/certificates", icon: "FileBadge", group: "People & HR" },
+    { label: "Staff & HR Directory", href: "/admin/staff", icon: "Briefcase", group: "People & HR" },
+    { label: "Payroll & Salary Slips", href: "/admin/payroll", icon: "Wallet", group: "People & HR" },
+    { label: "Smart Attendance", href: "/admin/attendance", icon: "CheckSquare", group: "People & HR" },
+
+    { label: "Transport & Routes", href: "/admin/transport", icon: "Bus", group: "Finance & Operations" },
+    { label: "Library Manager", href: "/admin/library", icon: "Library", group: "Finance & Operations" },
+    { label: "Expenses & Ledger", href: "/admin/expenses", icon: "Receipt", group: "Finance & Operations" },
+
+    { label: "Audit Logs", href: "/admin/audit-logs", icon: "ShieldAlert", group: "Governance" },
+    { label: "Campus Helpdesk", href: "/admin/helpdesk", icon: "LifeBuoy", group: "Governance" },
+    { label: "School Settings", href: "/admin/settings", icon: "Settings", group: "Governance" },
+  ],
+  TEACHER: [
+    { label: "Teacher Hub", href: "/teacher", icon: "LayoutDashboard" },
+    { label: "30s Class Attendance", href: "/teacher/attendance", icon: "CheckSquare" },
+    { label: "My Timetable", href: "/teacher/timetable", icon: "Calendar" },
+    { label: "Homework & Notices", href: "/teacher/homework", icon: "FileText" },
+    { label: "Marks Entry", href: "/teacher/marks", icon: "Award" },
+    { label: "AI Teaching Tools", href: "/teacher/ai-tools", icon: "Sparkles", badge: "AI" },
+    { label: "Helpdesk", href: "/teacher/helpdesk", icon: "LifeBuoy" },
+  ],
+  STUDENT: [
+    { label: "My Dashboard", href: "/student", icon: "LayoutDashboard" },
+    { label: "Timetable", href: "/student/timetable", icon: "Calendar" },
+    { label: "Homework & Leaves", href: "/student/homework", icon: "BookOpen" },
+    { label: "Exam Results & NEP", href: "/student/results", icon: "Award" },
+    { label: "Helpdesk", href: "/student/helpdesk", icon: "LifeBuoy" },
+  ],
+  PARENT: [
+    { label: "Ward Overview", href: "/parent", icon: "LayoutDashboard" },
+    { label: "Pay Fees & Receipts", href: "/parent/fees", icon: "CreditCard" },
+    { label: "Report Cards", href: "/parent/results", icon: "FileSpreadsheet" },
+    { label: "Notices & Leaves", href: "/parent/notices", icon: "Megaphone" },
+    { label: "Gate Pass (QR)", href: "/parent/gatepass", icon: "QrCode" },
+    { label: "Helpdesk", href: "/parent/helpdesk", icon: "LifeBuoy" },
+  ],
+  ACCOUNTANT: [
+    { label: "Accounts Overview", href: "/accountant", icon: "LayoutDashboard" },
+    { label: "Fee Management & Desk", href: "/accountant/fees", icon: "IndianRupee" },
+  ],
+  GATEKEEPER: [
+    { label: "Gate Pass Scanner", href: "/gatekeeper", icon: "QrCode" },
+  ],
+};

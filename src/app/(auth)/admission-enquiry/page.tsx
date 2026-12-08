@@ -1,0 +1,163 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { School, CheckCircle2 } from "lucide-react";
+import { Button, Card, CardContent, Input, Select } from "@/components/ui/primitives";
+
+interface ClassOpt {
+  id: string;
+  name: string;
+}
+
+export default function PublicEnquiryPage() {
+  const [classes, setClasses] = useState<ClassOpt[]>([]);
+  const [schoolName, setSchoolName] = useState("Sunrise Public School");
+  const [submitted, setSubmitted] = useState(false);
+  const [form, setForm] = useState({
+    applyingForClassId: "",
+    studentName: "",
+    dob: "",
+    gender: "MALE",
+    parentName: "",
+    parentPhone: "",
+    parentEmail: "",
+    previousSchool: "",
+    address: "",
+  });
+
+  useEffect(() => {
+    fetch("/api/admissions/enquiry?public=1&slug=sunrise")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.school) {
+          setSchoolName(d.school.name);
+          setClasses(d.school.classLevels ?? []);
+          if (d.school.classLevels?.[0]) {
+            setForm((f) => ({ ...f, applyingForClassId: d.school.classLevels[0].id }));
+          }
+        }
+      });
+  }, []);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/admissions/enquiry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(form),
+    });
+    if (res.ok) setSubmitted(true);
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 py-10 px-4">
+      <div className="mx-auto max-w-xl space-y-6">
+        <div className="text-center">
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600 text-white">
+            <School className="h-6 w-6" />
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900">{schoolName}</h1>
+          <p className="text-sm text-slate-500">Online Admission Enquiry (Nursery – Class 12)</p>
+        </div>
+
+        <Card>
+          <CardContent className="p-6">
+            {submitted ? (
+              <div className="py-8 text-center space-y-3">
+                <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" />
+                <h2 className="text-lg font-bold text-slate-900">Enquiry Submitted!</h2>
+                <p className="text-sm text-slate-600">
+                  Our admissions counselor will review your application and contact you shortly.
+                </p>
+                <Link href="/login" className="inline-block text-sm font-semibold text-blue-600 hover:underline">
+                  Back to Portal Login
+                </Link>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700">Student Name</label>
+                    <Input
+                      required
+                      value={form.studentName}
+                      onChange={(e) => setForm({ ...form, studentName: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700">Applying For Class</label>
+                    <Select
+                      value={form.applyingForClassId}
+                      onChange={(e) => setForm({ ...form, applyingForClassId: e.target.value })}
+                    >
+                      {classes.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700">Date of Birth</label>
+                    <Input
+                      type="date"
+                      required
+                      value={form.dob}
+                      onChange={(e) => setForm({ ...form, dob: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700">Gender</label>
+                    <Select
+                      value={form.gender}
+                      onChange={(e) => setForm({ ...form, gender: e.target.value })}
+                    >
+                      <option value="MALE">Male</option>
+                      <option value="FEMALE">Female</option>
+                      <option value="OTHER">Other</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700">Parent Name</label>
+                    <Input
+                      required
+                      value={form.parentName}
+                      onChange={(e) => setForm({ ...form, parentName: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700">Parent Phone</label>
+                    <Input
+                      required
+                      value={form.parentPhone}
+                      onChange={(e) => setForm({ ...form, parentPhone: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">Parent Email</label>
+                  <Input
+                    type="email"
+                    value={form.parentEmail}
+                    onChange={(e) => setForm({ ...form, parentEmail: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">Previous School</label>
+                  <Input
+                    value={form.previousSchool}
+                    onChange={(e) => setForm({ ...form, previousSchool: e.target.value })}
+                  />
+                </div>
+                <Button type="submit" className="w-full" size="lg">
+                  Submit Admission Enquiry
+                </Button>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

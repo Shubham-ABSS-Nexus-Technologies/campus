@@ -1,0 +1,715 @@
+import {
+  PrismaClient,
+  Role,
+  BoardType,
+  Gender,
+  DayOfWeek,
+  SubjectType,
+} from "@prisma/client";
+import bcrypt from "bcryptjs";
+
+const prisma = new PrismaClient();
+
+async function main() {
+  console.log("Seeding CampusCore for Sunrise Public School...");
+  const passwordHash = await bcrypt.hash("Password@123", 10);
+
+  // 1. Platform Super Admin (schoolId = null)
+  await prisma.user.upsert({
+    where: { email: "superadmin@campus.com" },
+    update: { passwordHash },
+    create: {
+      email: "superadmin@campus.com",
+      name: "Aarav Mehta (Super Admin)",
+      passwordHash,
+      role: Role.SUPER_ADMIN,
+      schoolId: null,
+      phone: "+91-9800000001",
+    },
+  });
+
+  // 2. Demo School: Sunrise Public School (slug: sunrise)
+  const school = await prisma.school.upsert({
+    where: { slug: "sunrise" },
+    update: { name: "Sunrise Public School", isActive: true },
+    create: {
+      name: "Sunrise Public School",
+      slug: "sunrise",
+      board: BoardType.CBSE,
+      affiliationNo: "CBSE-2730999",
+      email: "info@sunrise.com",
+      phone: "+91-11-45678900",
+      address: "Plot 14, Sector 18, Dwarka",
+      city: "New Delhi",
+      state: "Delhi",
+      pincode: "110075",
+      subscriptionPlan: "ENTERPRISE",
+      enabledModules: [
+        "ACADEMICS",
+        "ADMISSIONS",
+        "ATTENDANCE",
+        "FEES",
+        "EXAMS",
+        "COMMUNICATION",
+        "TRANSPORT",
+        "AI_ASSISTANT",
+      ],
+    },
+  });
+
+  // 3. Academic Year 2026-27
+  const academicYear = await prisma.academicYear.upsert({
+    where: { schoolId_name: { schoolId: school.id, name: "2026-2027" } },
+    update: { isCurrent: true },
+    create: {
+      schoolId: school.id,
+      name: "2026-2027",
+      startDate: new Date("2026-04-01"),
+      endDate: new Date("2027-03-31"),
+      isCurrent: true,
+    },
+  });
+
+  // 4. Classes Nursery to Class 12
+  const classNames = [
+    { name: "Nursery", order: -2 },
+    { name: "LKG", order: -1 },
+    { name: "UKG", order: 0 },
+    ...Array.from({ length: 12 }, (_, i) => ({ name: `Class ${i + 1}`, order: i + 1 })),
+  ];
+
+  const classes: Record<string, string> = {};
+  for (const c of classNames) {
+    const rec = await prisma.classLevel.upsert({
+      where: { schoolId_name: { schoolId: school.id, name: c.name } },
+      update: {},
+      create: {
+        schoolId: school.id,
+        name: c.name,
+        displayOrder: c.order,
+      },
+    });
+    classes[c.name] = rec.id;
+  }
+
+  // 5. Demo Users for Remaining 6 Roles
+  await prisma.user.upsert({
+    where: { email: "admin@sunrise.com" },
+    update: { passwordHash },
+    create: {
+      schoolId: school.id,
+      email: "admin@sunrise.com",
+      name: "Dr. Sunita Sharma (Principal)",
+      passwordHash,
+      role: Role.SCHOOL_ADMIN,
+      phone: "+91-9811100001",
+    },
+  });
+
+  const teacherUser = await prisma.user.upsert({
+    where: { email: "teacher@sunrise.com" },
+    update: { passwordHash },
+    create: {
+      schoolId: school.id,
+      email: "teacher@sunrise.com",
+      name: "Rajesh Verma",
+      passwordHash,
+      role: Role.TEACHER,
+      phone: "+91-9811100002",
+    },
+  });
+
+  const teacherStaff = await prisma.staffProfile.upsert({
+    where: { userId: teacherUser.id },
+    update: {},
+    create: {
+      schoolId: school.id,
+      userId: teacherUser.id,
+      employeeCode: "SR-TCH-001",
+      designation: "PGT Mathematics",
+      department: "Mathematics",
+      qualification: "M.Sc., B.Ed.",
+      joiningDate: new Date("2022-04-01"),
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "accountant@sunrise.com" },
+    update: { passwordHash },
+    create: {
+      schoolId: school.id,
+      email: "accountant@sunrise.com",
+      name: "Vikram Malhotra",
+      passwordHash,
+      role: Role.ACCOUNTANT,
+      phone: "+91-9811100003",
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "gatekeeper@sunrise.com" },
+    update: { passwordHash },
+    create: {
+      schoolId: school.id,
+      email: "gatekeeper@sunrise.com",
+      name: "Ramesh Singh",
+      passwordHash,
+      role: Role.GATEKEEPER,
+      phone: "+91-9811100004",
+    },
+  });
+
+  // 6. Sections A and B for Class 10
+  const section10A = await prisma.section.upsert({
+    where: {
+      schoolId_academicYearId_classLevelId_name: {
+        schoolId: school.id,
+        academicYearId: academicYear.id,
+        classLevelId: classes["Class 10"],
+        name: "A",
+      },
+    },
+    update: {},
+    create: {
+      schoolId: school.id,
+      academicYearId: academicYear.id,
+      classLevelId: classes["Class 10"],
+      name: "A",
+      capacity: 40,
+      classTeacherId: teacherStaff.id,
+    },
+  });
+
+  const section10B = await prisma.section.upsert({
+    where: {
+      schoolId_academicYearId_classLevelId_name: {
+        schoolId: school.id,
+        academicYearId: academicYear.id,
+        classLevelId: classes["Class 10"],
+        name: "B",
+      },
+    },
+    update: {},
+    create: {
+      schoolId: school.id,
+      academicYearId: academicYear.id,
+      classLevelId: classes["Class 10"],
+      name: "B",
+      capacity: 40,
+    },
+  });
+
+  // 7. 5 Subjects & Timetable
+  const subjectData = [
+    { name: "Mathematics", code: "MATH-101", type: SubjectType.CORE },
+    { name: "Science", code: "SCI-102", type: SubjectType.CORE },
+    { name: "English", code: "ENG-103", type: SubjectType.CORE },
+    { name: "Social Studies", code: "SST-104", type: SubjectType.CORE },
+    { name: "Computer Science", code: "CS-105", type: SubjectType.ELECTIVE },
+  ];
+
+  const subjects: Record<string, string> = {};
+  for (const s of subjectData) {
+    const sub = await prisma.subject.upsert({
+      where: { schoolId_code: { schoolId: school.id, code: s.code } },
+      update: {},
+      create: { schoolId: school.id, ...s },
+    });
+    subjects[s.code] = sub.id;
+
+    await prisma.classSubject.upsert({
+      where: {
+        schoolId_classLevelId_subjectId: {
+          schoolId: school.id,
+          classLevelId: classes["Class 10"],
+          subjectId: sub.id,
+        },
+      },
+      update: {},
+      create: {
+        schoolId: school.id,
+        classLevelId: classes["Class 10"],
+        subjectId: sub.id,
+        teacherId: teacherStaff.id,
+        maxMarks: 100,
+        passMarks: 33,
+      },
+    });
+  }
+
+  const days: DayOfWeek[] = [
+    DayOfWeek.MONDAY,
+    DayOfWeek.TUESDAY,
+    DayOfWeek.WEDNESDAY,
+    DayOfWeek.THURSDAY,
+    DayOfWeek.FRIDAY,
+  ];
+  for (const day of days) {
+    await prisma.timetableSlot.upsert({
+      where: {
+        schoolId_sectionId_dayOfWeek_periodNumber: {
+          schoolId: school.id,
+          sectionId: section10A.id,
+          dayOfWeek: day,
+          periodNumber: 1,
+        },
+      },
+      update: {},
+      create: {
+        schoolId: school.id,
+        academicYearId: academicYear.id,
+        sectionId: section10A.id,
+        subjectId: subjects["MATH-101"],
+        teacherId: teacherStaff.id,
+        dayOfWeek: day,
+        periodNumber: 1,
+        startTime: "08:30",
+        endTime: "09:15",
+        room: "Room 204",
+      },
+    });
+  }
+
+  // 8. Parent User & 10 Students (5 in Section A, 5 in Section B)
+  const parentUser = await prisma.user.upsert({
+    where: { email: "parent@sunrise.com" },
+    update: { passwordHash },
+    create: {
+      schoolId: school.id,
+      email: "parent@sunrise.com",
+      name: "Anil Kapoor",
+      passwordHash,
+      role: Role.PARENT,
+      phone: "+91-9811100005",
+    },
+  });
+
+  const parentProfile = await prisma.parentProfile.upsert({
+    where: { userId: parentUser.id },
+    update: {},
+    create: {
+      schoolId: school.id,
+      userId: parentUser.id,
+      occupation: "Software Architect",
+      address: "Plot 42, Sector 12, Dwarka, New Delhi",
+    },
+  });
+
+  const demoStudents = [
+    { email: "student@sunrise.com", firstName: "Riya", lastName: "Kapoor", gender: Gender.FEMALE, roll: 1, adm: "SR-2026-001", sec: section10A.id, linkParent: true },
+    { email: "arjun.nair@sunrise.com", firstName: "Arjun", lastName: "Nair", gender: Gender.MALE, roll: 2, adm: "SR-2026-002", sec: section10A.id, linkParent: false },
+    { email: "diya.patel@sunrise.com", firstName: "Diya", lastName: "Patel", gender: Gender.FEMALE, roll: 3, adm: "SR-2026-003", sec: section10A.id, linkParent: false },
+    { email: "kabir.singh@sunrise.com", firstName: "Kabir", lastName: "Singh", gender: Gender.MALE, roll: 4, adm: "SR-2026-004", sec: section10A.id, linkParent: false },
+    { email: "ananya.roy@sunrise.com", firstName: "Ananya", lastName: "Roy", gender: Gender.FEMALE, roll: 5, adm: "SR-2026-005", sec: section10A.id, linkParent: false },
+    { email: "rohan.kapoor@sunrise.com", firstName: "Rohan", lastName: "Kapoor", gender: Gender.MALE, roll: 1, adm: "SR-2026-006", sec: section10B.id, linkParent: true },
+    { email: "sneha.iyer@sunrise.com", firstName: "Sneha", lastName: "Iyer", gender: Gender.FEMALE, roll: 2, adm: "SR-2026-007", sec: section10B.id, linkParent: false },
+    { email: "vihaan.joshi@sunrise.com", firstName: "Vihaan", lastName: "Joshi", gender: Gender.MALE, roll: 3, adm: "SR-2026-008", sec: section10B.id, linkParent: false },
+    { email: "tara.menon@sunrise.com", firstName: "Tara", lastName: "Menon", gender: Gender.FEMALE, roll: 4, adm: "SR-2026-009", sec: section10B.id, linkParent: false },
+    { email: "dev.malik@sunrise.com", firstName: "Dev", lastName: "Malik", gender: Gender.MALE, roll: 5, adm: "SR-2026-010", sec: section10B.id, linkParent: false },
+  ];
+
+  for (const s of demoStudents) {
+    const stuUser = await prisma.user.upsert({
+      where: { email: s.email },
+      update: { passwordHash },
+      create: {
+        schoolId: school.id,
+        email: s.email,
+        name: `${s.firstName} ${s.lastName}`,
+        passwordHash,
+        role: Role.STUDENT,
+      },
+    });
+
+    const stuProfile = await prisma.studentProfile.upsert({
+      where: { userId: stuUser.id },
+      update: {},
+      create: {
+        schoolId: school.id,
+        userId: stuUser.id,
+        academicYearId: academicYear.id,
+        sectionId: s.sec,
+        admissionNumber: s.adm,
+        rollNumber: s.roll,
+        firstName: s.firstName,
+        lastName: s.lastName,
+        dob: new Date("2011-05-14"),
+        gender: s.gender,
+        bloodGroup: "O+",
+        siblingGroupId: s.linkParent ? "KAPOOR-SIBLINGS" : null,
+        address: "Dwarka, New Delhi",
+      },
+    });
+
+    if (s.linkParent) {
+      await prisma.studentParent.upsert({
+        where: {
+          studentId_parentId: { studentId: stuProfile.id, parentId: parentProfile.id },
+        },
+        update: {},
+        create: {
+          schoolId: school.id,
+          studentId: stuProfile.id,
+          parentId: parentProfile.id,
+          isPrimary: true,
+        },
+      });
+    }
+  }
+
+  // 9. Sample Fee Heads
+  const feeHeads = [
+    { name: "Tuition Fee", description: "Quarterly academic tuition fee", isOptional: false },
+    { name: "Transport Fee", description: "School bus route fee", isOptional: true },
+    { name: "Computer & Science Lab Fee", description: "Laboratory maintenance", isOptional: false },
+    { name: "Annual Development Fee", description: "Yearly infrastructure & library", isOptional: false },
+  ];
+  for (const fh of feeHeads) {
+    await prisma.feeHead.upsert({
+      where: { schoolId_name: { schoolId: school.id, name: fh.name } },
+      update: {},
+      create: { schoolId: school.id, ...fh },
+    });
+  }
+
+  // 10. Sample Admission Enquiry & Bus Route
+  const existingEnquiry = await prisma.admissionEnquiry.findFirst({
+    where: { schoolId: school.id, studentName: "Vivaan Joshi" },
+  });
+  if (!existingEnquiry) {
+    await prisma.admissionEnquiry.create({
+      data: {
+        schoolId: school.id,
+        academicYearId: academicYear.id,
+        applyingForClassId: classes["Class 1"],
+        studentName: "Vivaan Joshi",
+        dob: new Date("2020-08-22"),
+        gender: Gender.MALE,
+        parentName: "Neha Joshi",
+        parentPhone: "+91-9899123456",
+        parentEmail: "neha.joshi@example.com",
+        previousSchool: "Little Steps Preschool",
+      },
+    });
+  }
+
+  await prisma.busRoute.upsert({
+    where: { schoolId_routeName: { schoolId: school.id, routeName: "Route 01 - Dwarka Express" } },
+    update: {},
+    create: {
+      schoolId: school.id,
+      routeName: "Route 01 - Dwarka Express",
+      vehicleNumber: "DL-1PC-4829",
+      driverName: "Mahesh Yadav",
+      driverPhone: "+91-9810098100",
+      stops: [
+        { name: "Sector 6 Market", pickupTime: "07:20", dropTime: "14:40" },
+        { name: "Sector 12 Metro", pickupTime: "07:35", dropTime: "14:25" },
+      ],
+    },
+  });
+
+  // 11. Sample Fee Invoices (1 Pending, 1 Paid) for Riya Kapoor (student@sunrise.com)
+  const riya = await prisma.studentProfile.findFirst({
+    where: { schoolId: school.id, admissionNumber: "SR-2026-001" },
+  });
+  const tuitionHead = await prisma.feeHead.findFirst({
+    where: { schoolId: school.id, name: "Tuition Fee" },
+  });
+  const adminUser = await prisma.user.findUnique({ where: { email: "admin@sunrise.com" } });
+
+  if (riya && tuitionHead) {
+    await prisma.feeInvoice.upsert({
+      where: { schoolId_invoiceNumber: { schoolId: school.id, invoiceNumber: "INV-2026-00001" } },
+      update: {},
+      create: {
+        schoolId: school.id,
+        academicYearId: academicYear.id,
+        studentId: riya.id,
+        invoiceNumber: "INV-2026-00001",
+        title: "Q1 Tuition Fee (Apr–Jun 2026)",
+        dueDate: new Date("2026-04-10"),
+        baseAmount: 15000,
+        discountAmount: 0,
+        totalAmount: 15000,
+        paidAmount: 0,
+        items: {
+          create: { schoolId: school.id, feeHeadId: tuitionHead.id, amount: 15000 },
+        },
+      },
+    });
+  }
+
+  // 12. Sample Published Exam Term, Schedules & Marks for NEP 2020 Report Card
+  const term1 = await prisma.examTerm.upsert({
+    where: { schoolId_academicYearId_name: { schoolId: school.id, academicYearId: academicYear.id, name: "Term 1 (Half Yearly)" } },
+    update: { isPublished: true },
+    create: {
+      schoolId: school.id,
+      academicYearId: academicYear.id,
+      name: "Term 1 (Half Yearly)",
+      startDate: new Date("2026-09-10"),
+      endDate: new Date("2026-09-25"),
+      isPublished: true,
+    },
+  });
+
+  if (riya) {
+    const sampleMarks = [
+      { code: "MATH-101", theory: 74, practical: 19, grade: "A1" },
+      { code: "SCI-102", theory: 70, practical: 18, grade: "A2" },
+      { code: "ENG-103", theory: 68, practical: 19, grade: "A2" },
+    ];
+    for (const sm of sampleMarks) {
+      const sched = await prisma.examSchedule.upsert({
+        where: {
+          schoolId_examTermId_classLevelId_subjectId: {
+            schoolId: school.id,
+            examTermId: term1.id,
+            classLevelId: classes["Class 10"],
+            subjectId: subjects[sm.code],
+          },
+        },
+        update: {},
+        create: {
+          schoolId: school.id,
+          examTermId: term1.id,
+          classLevelId: classes["Class 10"],
+          subjectId: subjects[sm.code],
+          examDate: new Date("2026-09-12"),
+          maxMarks: 100,
+          passMarks: 33,
+          theoryMaxMarks: 80,
+          practicalMaxMarks: 20,
+        },
+      });
+
+      await prisma.examMark.upsert({
+        where: {
+          schoolId_examScheduleId_studentId: {
+            schoolId: school.id,
+            examScheduleId: sched.id,
+            studentId: riya.id,
+          },
+        },
+        update: {},
+        create: {
+          schoolId: school.id,
+          examScheduleId: sched.id,
+          studentId: riya.id,
+          theoryMarks: sm.theory,
+          practicalMarks: sm.practical,
+          totalMarks: sm.theory + sm.practical,
+          grade: sm.grade,
+          enteredById: teacherUser.id,
+        },
+      });
+    }
+  }
+
+  // 13. Sample Homework, Notice & Gate Pass
+  const existingHw = await prisma.homework.findFirst({
+    where: { schoolId: school.id, title: "Quadratic Equations — Exercise 4.2" },
+  });
+  if (!existingHw) {
+    await prisma.homework.create({
+      data: {
+        schoolId: school.id,
+        academicYearId: academicYear.id,
+        sectionId: section10A.id,
+        subjectId: subjects["MATH-101"],
+        teacherId: teacherStaff.id,
+        title: "Quadratic Equations — Exercise 4.2",
+        description: "Solve Q1 to Q10 in your Mathematics notebook and show all factorization steps.",
+        dueDate: new Date("2026-12-15"),
+      },
+    });
+  }
+
+  if (adminUser) {
+    const existingNotice = await prisma.notice.findFirst({
+      where: { schoolId: school.id, title: "Winter Uniform & Annual Sports Day" },
+    });
+    if (!existingNotice) {
+      await prisma.notice.create({
+        data: {
+          schoolId: school.id,
+          title: "Winter Uniform & Annual Sports Day",
+          content: "Students must wear full winter uniform from Monday. Annual Sports Day trials begin next week.",
+          isPinned: true,
+          publishedById: adminUser.id,
+        },
+      });
+    }
+  }
+
+  if (riya) {
+    await prisma.gatePass.upsert({
+      where: { passCode: "GP-SUNRISE1" },
+      update: {},
+      create: {
+        schoolId: school.id,
+        passCode: "GP-SUNRISE1",
+        type: "EARLY_LEAVE",
+        studentId: riya.id,
+        purpose: "Dental Checkup",
+        requestedById: parentUser.id,
+        validUntil: new Date(Date.now() + 86400000 * 7),
+        status: "APPROVED",
+      },
+    });
+  }
+
+  // 14. Step 5 Seed: Additional Staff, Library Books, Expenses & Helpdesk Tickets
+  const secTeacherUser = await prisma.user.upsert({
+    where: { email: "science.teacher@sunrise.com" },
+    update: { passwordHash },
+    create: {
+      schoolId: school.id,
+      email: "science.teacher@sunrise.com",
+      name: "Priya Nair",
+      passwordHash,
+      role: Role.TEACHER,
+      phone: "+91-9811100099",
+    },
+  });
+
+  await prisma.staffProfile.upsert({
+    where: { userId: secTeacherUser.id },
+    update: {},
+    create: {
+      schoolId: school.id,
+      userId: secTeacherUser.id,
+      employeeCode: "SR-TCH-002",
+      designation: "TGT Science",
+      department: "Science",
+      qualification: "M.Sc. Physics, B.Ed.",
+      joiningDate: new Date("2023-06-01"),
+    },
+  });
+
+  const libraryBooks = [
+    { isbn: "978-8174506344", title: "NCERT Mathematics Class 10", author: "NCERT", category: "Textbook", totalCopies: 25, availableCopies: 24 },
+    { isbn: "978-8173711466", title: "Wings of Fire", author: "A.P.J. Abdul Kalam", category: "Biography", totalCopies: 10, availableCopies: 10 },
+    { isbn: "978-0132350884", title: "Introduction to Python & AI", author: "CampusPress", category: "Computer Science", totalCopies: 12, availableCopies: 12 },
+  ];
+  for (const b of libraryBooks) {
+    await prisma.libraryBook.upsert({
+      where: { schoolId_isbn: { schoolId: school.id, isbn: b.isbn } },
+      update: {},
+      create: { schoolId: school.id, ...b },
+    });
+  }
+
+  if (adminUser) {
+    const expCount = await prisma.schoolExpense.count({ where: { schoolId: school.id } });
+    if (expCount === 0) {
+      await prisma.schoolExpense.createMany({
+        data: [
+          {
+            schoolId: school.id,
+            title: "Campus Electricity & Solar Grid",
+            category: "UTILITIES",
+            amount: 4200,
+            expenseDate: new Date("2026-12-01"),
+            vendor: "BSES Rajdhani Power",
+            recordedById: adminUser.id,
+          },
+          {
+            schoolId: school.id,
+            title: "Chemistry Lab Glassware",
+            category: "SUPPLIES",
+            amount: 3100,
+            expenseDate: new Date("2026-12-03"),
+            vendor: "Borosil Edu Supplies",
+            recordedById: adminUser.id,
+          },
+        ],
+      });
+    }
+
+    const ticketCount = await prisma.helpdeskTicket.count({ where: { schoolId: school.id } });
+    if (ticketCount === 0) {
+      await prisma.helpdeskTicket.create({
+        data: {
+          schoolId: school.id,
+          createdById: parentUser.id,
+          assignedToId: adminUser.id,
+          subject: "Bus Route 01 Pickup Time Clarification",
+          description: "Requesting confirmation of winter pickup time at Sector 12 Metro stop.",
+          category: "TRANSPORT",
+          priority: "MEDIUM",
+          status: "OPEN",
+        },
+      });
+    }
+  }
+
+  // 15. Step 6 Seed: 4 Realistic School Demo Leads
+  const leadCount = await prisma.demoLead.count();
+  if (leadCount === 0) {
+    await prisma.demoLead.createMany({
+      data: [
+        {
+          schoolName: "Delhi Heritage Public School",
+          contactName: "Meenakshi Verma",
+          designation: "Principal",
+          phone: "+91-9811223344",
+          email: "principal@delhiheritage.edu.in",
+          city: "New Delhi",
+          board: BoardType.CBSE,
+          studentCount: 1250,
+          status: "NEW",
+          notes: "Interested in NEP 2020 report cards & UPI fee collection.",
+        },
+        {
+          schoolName: "St. Xavier's High School",
+          contactName: "Fr. Joseph D'Souza",
+          designation: "Director",
+          phone: "+91-9820112233",
+          email: "director@stxavierspune.org",
+          city: "Pune",
+          board: BoardType.ICSE,
+          studentCount: 1800,
+          status: "DEMO_SCHEDULED",
+          notes: "Demo scheduled for Friday 11:00 AM with Accounts & IT team.",
+        },
+        {
+          schoolName: "Vidya Mandir Academy",
+          contactName: "Suresh Agarwal",
+          designation: "Trustee",
+          phone: "+91-9829001122",
+          email: "suresh@vidyamandirjaipur.in",
+          city: "Jaipur",
+          board: BoardType.CBSE,
+          studentCount: 850,
+          status: "CONTACTED",
+          notes: "Requested Growth plan quote for 850 students.",
+        },
+        {
+          schoolName: "Lotus Valley International",
+          contactName: "Kavita Rao",
+          designation: "Vice Principal",
+          phone: "+91-9845009988",
+          email: "kavita@lotusvalleyblr.edu.in",
+          city: "Bengaluru",
+          board: BoardType.IB,
+          studentCount: 620,
+          status: "NEW",
+          notes: "Looking for QR gate pass & transport tracking.",
+        },
+      ],
+    });
+  }
+
+  console.log("Seed completed successfully for Sunrise Public School!");
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

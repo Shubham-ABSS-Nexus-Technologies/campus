@@ -1,0 +1,140 @@
+import { NextRequest, NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
+import { BoardType, LeadStatus, Role } from "@prisma/client";
+import { z } from "zod";
+import { requireAuth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+
+const leadSchema = z.object({
+  schoolName: z.string().min(3),
+  contactName: z.string().min(2),
+  designation: z.string().min(2),
+  phone: z.string().min(8),
+  email: z.string().email(),
+  city: z.string().min(2),
+  board: z.nativeEnum(BoardType).default(BoardType.CBSE),
+  studentCount: z.coerce.number().int().min(10).default(500),
+  notes: z.string().optional(),
+});
+
+export async function GET() {
+  try {
+    await requireAuth([Role.SUPER_ADMIN]);
+    const leads = await prisma.demoLead.findMany({
+      orderBy: { createdAt: "desc" },
+    });
+    return NextResponse.json({ leads });
+  } catch {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const parsed = leadSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+    }
+    const lead = await prisma.demoLead.create({
+      data: parsed.data,
+    });
+    return NextResponse.json({ lead }, { status: 201 });
+  } catch (err) {
+    console.error("Lead POST error:", err);
+    return NextResponse.json({ error: "Failed to submit demo request" }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    await requireAuth([Role.SUPER_ADMIN]);
+    const body = await req.json();
+
+    if (body.action === "CONVERT") {
+      const lead = await prisma.demoLead.findUnique({ where: { id: body.id } });
+      if (!lead) return NextResponse.json({ error: "Lead not found" }, { status: 404 });
+      if (lead.status === LeadStatus.CONVERTED) {
+        return NextResponse.json({ error: "Lead already converted" }, { status: 400 });
+      }
+
+      const baseSlug = lead.schoolName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 20);
+      const slug = `${baseSlug}-${Math.random().toString(36).substring(2, 5)}`;
+      const passwordHash = await bcrypt.hash("Password@123", 10);
+
+      const school = await prisma.$transaction(async (tx) => {
+        const createdSchool = await tx.school.create({
+          data: {
+            name: lead.schoolName,
+            slug,
+            board: lead.board,
+            email: lead.email,
+            phone: lead.phone,
+            city: lead.city,
+            subscriptionPlan: "STARTER",
+            studentCap: Math.max(lead.studentCount, 500),
+          },
+        });
+
+        await tx.user.create({
+          data: {
+            schoolId: createdSchool.id,
+            name: lead.contactName,
+            email: lead.email.toLowerCase(),
+            phone: lead.phone,
+            passwordHash,
+            role: Role.SCHOOL_ADMIN,
+          },
+        });
+
+        await tx.academicYear.create({
+          data: {
+            schoolId: createdSchool.id,
+            name: "2026-2027",
+            startDate: new Date("2026-04-01"),
+            endDate: new Date("2027-03-31"),
+            isCurrent: true,
+          },
+        });
+
+        const classNames = [
+          { name: "Nursery", order: -2 },
+          { name: "LKG", order: -1 },
+          { name: "UKG", order: 0 },
+          ...Array.from({ length: 12 }, (_, i) => ({ name: `Class ${i + 1}`, order: i + 1 })),
+        ];
+        await tx.classLevel.createMany({
+          data: classNames.map((c) => ({
+            schoolId: createdSchool.id,
+            name: c.name,
+            displayOrder: c.order,
+          })),
+        });
+
+        await tx.demoLead.update({
+          where: { id: lead.id },
+          data: { status: LeadStatus.CONVERTED },
+        });
+
+        return createdSchool;
+      });
+
+      return NextResponse.json({ school, converted: true });
+    }
+
+    const updated = await prisma.demoLead.update({
+      where: { id: body.id },
+      data: {
+        ...(body.status ? { status: body.status as LeadStatus } : {}),
+        ...(typeof body.notes === "string" ? { notes: body.notes } : {}),
+      },
+    });
+    return NextResponse.json({ lead: updated });
+  } catch (err) {
+    console.error("Lead PATCH error:", err);
+    return NextResponse.json({ error: "Failed to update lead (check duplicate email)" }, { status: 400 });
+  }
+}

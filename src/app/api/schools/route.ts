@@ -1,0 +1,134 @@
+import { NextRequest, NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
+import { z } from "zod";
+import { BoardType, Role } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { requireAuth } from "@/lib/auth";
+
+const createSchoolSchema = z.object({
+  name: z.string().min(3),
+  slug: z.string().min(2).regex(/^[a-z0-9-]+$/),
+  board: z.nativeEnum(BoardType).default(BoardType.CBSE),
+  email: z.string().email(),
+  phone: z.string().min(6),
+  city: z.string().optional(),
+  adminName: z.string().min(2),
+  adminEmail: z.string().email(),
+});
+
+export async function GET() {
+  try {
+    await requireAuth([Role.SUPER_ADMIN]);
+    const schools = await prisma.school.findMany({
+      orderBy: { createdAt: "desc" },
+      include: {
+        _count: {
+          select: { students: true, users: true, staffProfiles: true },
+        },
+      },
+    });
+    return NextResponse.json({ schools });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Error";
+    return NextResponse.json({ error: msg }, { status: msg === "UNAUTHORIZED" ? 401 : 403 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    await requireAuth([Role.SUPER_ADMIN]);
+    const body = await req.json();
+    const parsed = createSchoolSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+    }
+
+    const d = parsed.data;
+    const passwordHash = await bcrypt.hash("Demo@123", 10);
+
+    const school = await prisma.$transaction(async (tx) => {
+      const created = await tx.school.create({
+        data: {
+          name: d.name,
+          slug: d.slug.toLowerCase(),
+          board: d.board,
+          email: d.email,
+          phone: d.phone,
+          city: d.city,
+        },
+      });
+
+      await tx.user.create({
+        data: {
+          schoolId: created.id,
+          name: d.adminName,
+          email: d.adminEmail.toLowerCase(),
+          passwordHash,
+          role: Role.SCHOOL_ADMIN,
+        },
+      });
+
+      // Auto-provision Nursery - Class 12 & current Academic Year
+      await tx.academicYear.create({
+        data: {
+          schoolId: created.id,
+          name: "2026-2027",
+          startDate: new Date("2026-04-01"),
+          endDate: new Date("2027-03-31"),
+          isCurrent: true,
+        },
+      });
+
+      const classNames = [
+        { name: "Nursery", order: -2 },
+        { name: "LKG", order: -1 },
+        { name: "UKG", order: 0 },
+        ...Array.from({ length: 12 }, (_, i) => ({ name: `Class ${i + 1}`, order: i + 1 })),
+      ];
+      await tx.classLevel.createMany({
+        data: classNames.map((c) => ({
+          schoolId: created.id,
+          name: c.name,
+          displayOrder: c.order,
+        })),
+      });
+
+      return created;
+    });
+
+    return NextResponse.json({ school }, { status: 201 });
+  } catch (err) {
+    console.error("Create school error:", err);
+    return NextResponse.json({ error: "Failed to onboard school" }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    await requireAuth([Role.SUPER_ADMIN]);
+    const {
+      id,
+      isActive,
+      enabledModules,
+      subscriptionPlan,
+      studentCap,
+      subscriptionExpiresAt,
+    } = await req.json();
+
+    const updated = await prisma.school.update({
+      where: { id },
+      data: {
+        ...(typeof isActive === "boolean" ? { isActive } : {}),
+        ...(Array.isArray(enabledModules) ? { enabledModules } : {}),
+        ...(typeof subscriptionPlan === "string" ? { subscriptionPlan } : {}),
+        ...(typeof studentCap === "number" ? { studentCap } : {}),
+        ...(subscriptionExpiresAt
+          ? { subscriptionExpiresAt: new Date(subscriptionExpiresAt) }
+          : {}),
+      },
+    });
+    return NextResponse.json({ school: updated });
+  } catch {
+    return NextResponse.json({ error: "Failed to update school" }, { status: 400 });
+  }
+}
