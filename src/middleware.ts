@@ -12,6 +12,8 @@ const PUBLIC_PATHS = [
   "/api/auth/logout",
   "/api/admissions/enquiry",
   "/api/leads",
+  "/api/webhooks/razorpay",
+  "/api/health",
 ];
 
 const DASHBOARD_PREFIXES = [

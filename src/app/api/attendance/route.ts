@@ -3,6 +3,7 @@ import { AttendanceStatus, Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { sendAbsentAlertEmail } from "@/lib/mail";
 
 const attendanceBatchSchema = z.object({
   sectionId: z.string().min(1),
@@ -117,6 +118,36 @@ export async function POST(req: NextRequest) {
         }
       }
     });
+
+    // Non-blocking absent email alerts to linked parents
+    if (absentAlerts.length > 0) {
+      try {
+        const absentStudents = await prisma.studentProfile.findMany({
+          where: { id: { in: absentAlerts }, schoolId },
+          include: {
+            school: { select: { name: true } },
+            parents: {
+              include: { parent: { include: { user: { select: { email: true, name: true } } } } },
+              take: 1,
+            },
+          },
+        });
+        for (const stu of absentStudents) {
+          const pUser = stu.parents[0]?.parent.user;
+          if (pUser?.email) {
+            void sendAbsentAlertEmail({
+              parentEmail: pUser.email,
+              parentName: pUser.name,
+              studentName: `${stu.firstName} ${stu.lastName}`,
+              schoolName: stu.school.name,
+              date,
+            });
+          }
+        }
+      } catch (mailErr) {
+        console.error("Non-blocking absent mail error:", mailErr);
+      }
+    }
 
     return NextResponse.json({
       savedCount: records.length,

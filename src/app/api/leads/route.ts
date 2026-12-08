@@ -4,6 +4,8 @@ import { BoardType, LeadStatus, Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { sendDemoLeadEmails, sendTenantWelcomeEmail } from "@/lib/mail";
 
 const leadSchema = z.object({
   schoolName: z.string().min(3),
@@ -31,6 +33,12 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req.headers);
+    const rl = checkRateLimit(`leads:${ip}`, 10, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 });
+    }
+
     const parsed = leadSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -38,6 +46,21 @@ export async function POST(req: NextRequest) {
     const lead = await prisma.demoLead.create({
       data: parsed.data,
     });
+
+    try {
+      void sendDemoLeadEmails({
+        schoolName: lead.schoolName,
+        contactName: lead.contactName,
+        email: lead.email,
+        phone: lead.phone,
+        city: lead.city,
+        board: lead.board,
+        studentCount: lead.studentCount,
+      });
+    } catch (mailErr) {
+      console.error("Non-blocking lead mail error:", mailErr);
+    }
+
     return NextResponse.json({ lead }, { status: 201 });
   } catch (err) {
     console.error("Lead POST error:", err);
@@ -121,6 +144,18 @@ export async function PATCH(req: NextRequest) {
 
         return createdSchool;
       });
+
+      try {
+        const domain = process.env.NEXT_PUBLIC_APP_DOMAIN ?? "campuscore.app";
+        void sendTenantWelcomeEmail({
+          adminEmail: lead.email,
+          adminName: lead.contactName,
+          schoolName: lead.schoolName,
+          subdomainUrl: `https://${school.slug}.${domain}`,
+        });
+      } catch (mailErr) {
+        console.error("Non-blocking welcome mail error:", mailErr);
+      }
 
       return NextResponse.json({ school, converted: true });
     }

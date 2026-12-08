@@ -27,6 +27,24 @@ interface ParentInvoice {
   }>;
 }
 
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") return resolve(false);
+    if (window.Razorpay) return resolve(true);
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export function ParentFeesClient({
   schoolName,
   initialInvoices,
@@ -40,6 +58,59 @@ export function ParentFeesClient({
   const [upiId, setUpiId] = useState("anil.kapoor@oksbi");
   const [paying, setPaying] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+
+  const hasRazorpayKey = Boolean(process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID);
+
+  async function initiatePayment(inv: ParentInvoice) {
+    if (!hasRazorpayKey) {
+      setCheckoutInv(inv);
+      return;
+    }
+
+    setPaying(true);
+    const orderRes = await fetch("/api/fees/razorpay/create-order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invoiceId: inv.id }),
+    });
+    const orderData = await orderRes.json();
+    setPaying(false);
+
+    if (!orderRes.ok || orderData.mode !== "RAZORPAY") {
+      setCheckoutInv(inv);
+      return;
+    }
+
+    const loaded = await loadRazorpayScript();
+    if (!loaded || !window.Razorpay) {
+      setCheckoutInv(inv);
+      return;
+    }
+
+    const rzp = new window.Razorpay({
+      key: orderData.keyId,
+      amount: orderData.amountInPaise,
+      currency: orderData.currency,
+      name: schoolName,
+      description: inv.title,
+      order_id: orderData.orderId,
+      handler: async (response: {
+        razorpay_order_id: string;
+        razorpay_payment_id: string;
+        razorpay_signature: string;
+      }) => {
+        const verifyRes = await fetch("/api/fees/razorpay/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ invoiceId: inv.id, ...response }),
+        });
+        if (verifyRes.ok) {
+          window.location.reload();
+        }
+      },
+    });
+    rzp.open();
+  }
 
   async function handleMockPay(e: React.FormEvent) {
     e.preventDefault();
@@ -128,7 +199,7 @@ export function ParentFeesClient({
 
                 <div className="flex flex-wrap gap-2">
                   {balance > 0 && inv.status !== "WAIVED" && (
-                    <Button size="sm" onClick={() => setCheckoutInv(inv)}>
+                    <Button size="sm" disabled={paying} onClick={() => initiatePayment(inv)}>
                       <CreditCard className="h-4 w-4" /> Pay {formatCurrencyINR(balance)} Online
                     </Button>
                   )}
@@ -163,12 +234,15 @@ export function ParentFeesClient({
         })}
       </div>
 
-      {/* Mock UPI / Card Checkout Modal */}
+      {/* Mock UPI / Card Checkout Modal (Test Mode Fallback) */}
       {checkoutInv && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-slate-900">CampusCore Pay Checkout</h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-bold text-slate-900">CampusCore Pay</h3>
+                <Badge variant="warning">Test Mode</Badge>
+              </div>
               <button onClick={() => setCheckoutInv(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
                 <X className="h-5 w-5" />
               </button>

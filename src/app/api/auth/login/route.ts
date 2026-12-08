@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { signSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -12,6 +13,14 @@ const loginSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req.headers);
+    const rl = checkRateLimit(`auth:${ip}`, 20, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many login attempts. Please wait a minute." },
+        { status: 429 }
+      );
+    }
     const body = await req.json();
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {

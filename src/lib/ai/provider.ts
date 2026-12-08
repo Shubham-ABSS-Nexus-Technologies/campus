@@ -20,6 +20,7 @@ export interface QuestionPaperOutput {
     instructions: string;
     questions: Array<{ qNo: number; text: string; marks: number; bloomLevel: string }>;
   }>;
+  answerKey?: string[];
 }
 
 export interface StudentRemarksInput {
@@ -35,7 +36,7 @@ async function callGemini(prompt: string): Promise<string | null> {
   if (!apiKey) return null;
   try {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -80,13 +81,13 @@ async function callOpenAI(prompt: string): Promise<string | null> {
 export async function generateQuestionPaper(
   input: QuestionPaperInput
 ): Promise<QuestionPaperOutput> {
-  const prompt = `Generate a structured CBSE/NEP-2020 ${input.difficulty} difficulty question paper JSON for ${input.className}, Subject: ${input.subject}, Chapter: ${input.chapter}, Total Marks: ${input.totalMarks}. Return JSON with keys: title, sections (array of { name, instructions, questions: [{ qNo, text, marks, bloomLevel }] }).`;
+  const prompt = `Generate a structured CBSE/ICSE/NEP-2020 ${input.difficulty} difficulty question paper JSON for ${input.className}, Subject: ${input.subject}, Chapter: ${input.chapter}, Total Marks: ${input.totalMarks}. Return JSON with keys: title, sections (array of { name, instructions, questions: [{ qNo, text, marks, bloomLevel }] }), answerKey (array of brief marking scheme answers).`;
 
   const geminiRaw = await callGemini(prompt);
   if (geminiRaw) {
     try {
       const parsed = JSON.parse(geminiRaw);
-      return { ...parsed, provider: "gemini-2.0-flash" };
+      return { ...parsed, provider: "gemini-2.5-flash" };
     } catch {
       // fall through
     }
@@ -168,7 +169,7 @@ export async function generateStudentRemarks(
   if (geminiRaw) {
     try {
       const parsed = JSON.parse(geminiRaw);
-      return { ...parsed, provider: "gemini-2.0-flash" };
+      return { ...parsed, provider: "gemini-2.5-flash" };
     } catch {
       // fall through
     }
