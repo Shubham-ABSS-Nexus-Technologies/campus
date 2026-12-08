@@ -22,7 +22,7 @@ function getDatabaseUrl(): string {
       return String(envRecord.DATABASE_URL);
     }
   } catch {
-    // Not in Cloudflare Worker context (e.g. local Node.js)
+    // Not in Cloudflare Worker context
   }
   return "";
 }
@@ -44,6 +44,10 @@ function createPrismaClient(): PrismaClient {
 }
 
 function getPrismaInstance(): PrismaClient {
+  // In Cloudflare Workers (production), never reuse WebSocket/I/O pools across requests
+  if (process.env.NODE_ENV === "production") {
+    return createPrismaClient();
+  }
   if (!globalForPrisma.prisma) {
     globalForPrisma.prisma = createPrismaClient();
   }
