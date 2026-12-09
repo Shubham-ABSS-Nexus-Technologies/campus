@@ -738,6 +738,19 @@ async function main() {
     },
   });
 
+  await prisma.user.upsert({
+    where: { email: "admin@sunrise-west.com" },
+    update: { schoolId: branchWest.id, role: Role.SCHOOL_ADMIN, isActive: true },
+    create: {
+      schoolId: branchWest.id,
+      name: "Meera Kapoor (West Campus)",
+      email: "admin@sunrise-west.com",
+      phone: "+91-9811000099",
+      passwordHash,
+      role: Role.SCHOOL_ADMIN,
+    },
+  });
+
   // Seed all 25 RoleDefinitions for main branch
   const roleMap: Record<string, string> = {};
   for (const preset of ROLE_PRESETS_25) {

@@ -6,14 +6,22 @@ import Link from "next/link";
 import { School, Lock, Mail, ArrowRight, ShieldCheck } from "lucide-react";
 import { Button, Card, CardContent, Input } from "@/components/ui/primitives";
 
-const SCHOOL_DEMO_ACCOUNTS = [
-  { role: "Principal / Admin", email: "admin@sunrise.com" },
-  { role: "Teacher", email: "teacher@sunrise.com" },
-  { role: "Student", email: "student@sunrise.com" },
-  { role: "Parent", email: "parent@sunrise.com" },
-  { role: "Accountant", email: "accountant@sunrise.com" },
-  { role: "Gatekeeper", email: "gatekeeper@sunrise.com" },
-];
+const DEMO_ACCOUNTS_BY_SLUG: Record<
+  string,
+  Array<{ role: string; email: string }>
+> = {
+  sunrise: [
+    { role: "Principal / Admin", email: "admin@sunrise.com" },
+    { role: "Teacher", email: "teacher@sunrise.com" },
+    { role: "Student", email: "student@sunrise.com" },
+    { role: "Parent", email: "parent@sunrise.com" },
+    { role: "Accountant", email: "accountant@sunrise.com" },
+    { role: "Gatekeeper", email: "gatekeeper@sunrise.com" },
+  ],
+  "sunrise-west": [
+    { role: "Branch Admin", email: "admin@sunrise-west.com" },
+  ],
+};
 
 export interface BrandedSchoolInfo {
   name: string;
@@ -33,8 +41,14 @@ export function LoginClient({
   const router = useRouter();
   const isPlatformAdmin = mode === "PLATFORM_ADMIN";
 
+  const schoolDemoAccounts = school?.slug
+    ? DEMO_ACCOUNTS_BY_SLUG[school.slug] ?? []
+    : [];
+
   const [email, setEmail] = useState(
-    isPlatformAdmin ? "superadmin@campus.com" : "admin@sunrise.com"
+    isPlatformAdmin
+      ? "superadmin@campus.com"
+      : schoolDemoAccounts[0]?.email ?? ""
   );
   const [password, setPassword] = useState("Password@123");
   const [error, setError] = useState("");
@@ -169,13 +183,13 @@ export function LoginClient({
               </Button>
             </form>
 
-            {showDemoLogin && !isPlatformAdmin && (
+            {showDemoLogin && !isPlatformAdmin && schoolDemoAccounts.length > 0 && (
               <div className="border-t border-slate-200 pt-4">
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   1-Click Demo Login (Password: Password@123)
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {SCHOOL_DEMO_ACCOUNTS.map((acc) => (
+                  {schoolDemoAccounts.map((acc) => (
                     <button
                       key={acc.email}
                       type="button"
