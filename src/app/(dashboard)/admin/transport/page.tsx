@@ -35,6 +35,10 @@ export default async function AdminTransportPage() {
           vehicleNumber: r.vehicleNumber,
           driverName: r.driverName,
           driverPhone: r.driverPhone,
+          tripStatus: r.tripStatus,
+          currentStop: r.currentStop,
+          latitude: r.latitude ? Number(r.latitude) : null,
+          longitude: r.longitude ? Number(r.longitude) : null,
         }))}
         students={students.map((s) => ({
           id: s.id,

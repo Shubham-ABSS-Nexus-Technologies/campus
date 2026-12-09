@@ -255,6 +255,8 @@ model School {
   pincode          String?
   logoUrl               String?   @map("logo_url")
   principalSignature    String?   @map("principal_signature")
+  whatsappEnabled       Boolean   @default(false) @map("whatsapp_enabled")
+  biometricApiKey       String?   @unique @map("biometric_api_key")
   isActive              Boolean   @default(true) @map("is_active")
   subscriptionPlan      String    @default("GROWTH") @map("subscription_plan")
   studentCap            Int       @default(500) @map("student_cap")
@@ -274,6 +276,14 @@ model School {
   labAssets           LabAsset[]
   labBookings         LabBooking[]
   medicalRecords      MedicalRecord[]
+  lmsCourses          LmsCourse[]
+  lmsChapters         LmsChapter[]
+  lmsLessons          LmsLesson[]
+  lmsProgress         LmsProgress[]
+  onlineExams         OnlineExam[]
+  onlineQuestions     OnlineQuestion[]
+  onlineExamAttempts  OnlineExamAttempt[]
+  proctorLogs         ProctorLog[]
   auditLogs           AuditLog[]
   academicYears       AcademicYear[]
   classLevels         ClassLevel[]
@@ -636,6 +646,8 @@ model StudentProfile {
   certificates        StudentCertificate[]
   hostelAllocations   HostelAllocation[]
   medicalRecords      MedicalRecord[]
+  lmsProgress         LmsProgress[]
+  onlineExamAttempts  OnlineExamAttempt[]
 
   @@unique([schoolId, admissionNumber])
   @@unique([schoolId, sectionId, rollNumber])
@@ -1033,15 +1045,21 @@ model LeaveApplication {
 // ============================================================================
 
 model BusRoute {
-  id            String   @id @default(cuid())
-  schoolId      String   @map("school_id")
-  routeName     String   @map("route_name")
-  vehicleNumber String   @map("vehicle_number")
-  driverName    String   @map("driver_name")
-  driverPhone   String   @map("driver_phone")
-  stops         Json     // Array of { name: string, pickupTime: string, dropTime: string }
-  isActive      Boolean  @default(true) @map("is_active")
-  createdAt     DateTime @default(now()) @map("created_at")
+  id            String    @id @default(cuid())
+  schoolId      String    @map("school_id")
+  routeName     String    @map("route_name")
+  vehicleNumber String    @map("vehicle_number")
+  driverName    String    @map("driver_name")
+  driverPhone   String    @map("driver_phone")
+  stops         Json      // Array of { name: string, pickupTime: string, dropTime: string }
+  latitude      Decimal?  @db.Decimal(9, 6)
+  longitude     Decimal?  @db.Decimal(9, 6)
+  speed         Int?
+  currentStop   String?   @map("current_stop")
+  tripStatus    String    @default("NOT_STARTED") @map("trip_status") // NOT_STARTED | IN_TRANSIT | COMPLETED
+  gpsUpdatedAt  DateTime? @map("gps_updated_at")
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
 
   school   School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   students StudentTransport[]
@@ -1448,4 +1466,154 @@ model MedicalRecord {
 
   @@index([schoolId, visitDate])
   @@map("medical_records")
+}
+
+// ============================================================================
+// STEP 9: CLASSROOM LMS & PROCTORED ONLINE EXAM ENGINE
+// ============================================================================
+
+model LmsCourse {
+  id           String   @id @default(cuid())
+  schoolId     String   @map("school_id")
+  classLevelId String   @map("class_level_id")
+  subjectId    String   @map("subject_id")
+  teacherId    String   @map("teacher_id")
+  title        String
+  description  String?
+  isPublished  Boolean  @default(true) @map("is_published")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  school   School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  chapters LmsChapter[]
+
+  @@index([schoolId, classLevelId])
+  @@map("lms_courses")
+}
+
+model LmsChapter {
+  id         String @id @default(cuid())
+  schoolId   String @map("school_id")
+  courseId   String @map("course_id")
+  title      String
+  orderIndex Int    @default(1) @map("order_index")
+
+  school  School      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  course  LmsCourse   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons LmsLesson[]
+
+  @@index([schoolId, courseId])
+  @@map("lms_chapters")
+}
+
+model LmsLesson {
+  id          String  @id @default(cuid())
+  schoolId    String  @map("school_id")
+  chapterId   String  @map("chapter_id")
+  title       String
+  contentType String  @default("PDF") @map("content_type") // VIDEO | PDF | LINK | TEXT
+  contentUrl  String? @map("content_url")
+  bodyText    String? @map("body_text")
+  orderIndex  Int     @default(1) @map("order_index")
+
+  school   School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  chapter  LmsChapter    @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  progress LmsProgress[]
+
+  @@index([schoolId, chapterId])
+  @@map("lms_lessons")
+}
+
+model LmsProgress {
+  id          String   @id @default(cuid())
+  schoolId    String   @map("school_id")
+  lessonId    String   @map("lesson_id")
+  studentId   String   @map("student_id")
+  completedAt DateTime @default(now()) @map("completed_at")
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  lesson  LmsLesson      @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([lessonId, studentId])
+  @@index([schoolId, studentId])
+  @@map("lms_progress")
+}
+
+model OnlineExam {
+  id                String   @id @default(cuid())
+  schoolId          String   @map("school_id")
+  classLevelId      String   @map("class_level_id")
+  subjectId         String   @map("subject_id")
+  teacherId         String   @map("teacher_id")
+  title             String
+  durationMinutes   Int      @default(30) @map("duration_minutes")
+  totalMarks        Int      @default(20) @map("total_marks")
+  isPublished       Boolean  @default(true) @map("is_published")
+  proctoringEnabled Boolean  @default(true) @map("proctoring_enabled")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  school    School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  questions OnlineQuestion[]
+  attempts  OnlineExamAttempt[]
+
+  @@index([schoolId, classLevelId])
+  @@map("online_exams")
+}
+
+model OnlineQuestion {
+  id                 String   @id @default(cuid())
+  schoolId           String   @map("school_id")
+  examId             String   @map("exam_id")
+  type               String   @default("MCQ") // MCQ | SUBJECTIVE
+  prompt             String
+  options            String[] @default([])
+  correctOptionIndex Int?     @map("correct_option_index")
+  marks              Int      @default(1)
+  orderIndex         Int      @default(1) @map("order_index")
+
+  school School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  exam   OnlineExam @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, examId])
+  @@map("online_questions")
+}
+
+model OnlineExamAttempt {
+  id             String    @id @default(cuid())
+  schoolId       String    @map("school_id")
+  examId         String    @map("exam_id")
+  studentId      String    @map("student_id")
+  answers        Json      @default("{}")
+  autoScore      Int       @default(0) @map("auto_score")
+  manualScore    Int       @default(0) @map("manual_score")
+  totalScore     Int       @default(0) @map("total_score")
+  integrityScore Int       @default(100) @map("integrity_score")
+  status         String    @default("IN_PROGRESS") // IN_PROGRESS | SUBMITTED | GRADED
+  startedAt      DateTime  @default(now()) @map("started_at")
+  submittedAt    DateTime? @map("submitted_at")
+
+  school      School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  exam        OnlineExam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  student     StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  proctorLogs ProctorLog[]
+
+  @@unique([examId, studentId])
+  @@index([schoolId, examId])
+  @@map("online_exam_attempts")
+}
+
+model ProctorLog {
+  id          String   @id @default(cuid())
+  schoolId    String   @map("school_id")
+  attemptId   String   @map("attempt_id")
+  eventType   String   @map("event_type") // TAB_SWITCH | FULLSCREEN_EXIT | SNAPSHOT
+  details     String?
+  snapshotUrl String?  @map("snapshot_url")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  school  School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  attempt OnlineExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, attemptId])
+  @@map("proctor_logs")
 }

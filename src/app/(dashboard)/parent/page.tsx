@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
-import { Users, CheckSquare } from "lucide-react";
+import { Users, CheckSquare, Bus, MapPin } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui/primitives";
@@ -10,21 +10,24 @@ export default async function ParentDashboard() {
   if (!session || session.role !== Role.PARENT) redirect("/login");
   const schoolId = assertTenantId(session.schoolId);
 
-  const parent = await prisma.parentProfile.findFirst({
-    where: { schoolId, userId: session.userId },
-    include: {
-      children: {
-        include: {
-          student: {
-            include: {
-              section: { include: { classLevel: true } },
-              attendanceRecords: { orderBy: { date: "desc" }, take: 5 },
+  const [parent, busRoutes] = await Promise.all([
+    prisma.parentProfile.findFirst({
+      where: { schoolId, userId: session.userId },
+      include: {
+        children: {
+          include: {
+            student: {
+              include: {
+                section: { include: { classLevel: true } },
+                attendanceRecords: { orderBy: { date: "desc" }, take: 5 },
+              },
             },
           },
         },
       },
-    },
-  });
+    }),
+    prisma.busRoute.findMany({ where: { schoolId, isActive: true } }),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -72,6 +75,42 @@ export default async function ParentDashboard() {
           </Card>
         ))}
       </div>
+
+      {/* Live Bus GPS Tracking */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Bus className="h-5 w-5 text-amber-600" />
+            Live School Bus GPS Tracker
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {busRoutes.map((r) => (
+            <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 text-sm">
+              <div>
+                <p className="font-semibold text-slate-900">{r.routeName} ({r.vehicleNumber})</p>
+                <p className="text-xs text-slate-500">
+                  Current Stop: {r.currentStop ?? "Campus"} · Speed: {r.speed ?? 0} km/h
+                  {r.gpsUpdatedAt ? ` · Updated ${new Date(r.gpsUpdatedAt).toLocaleTimeString("en-IN")}` : ""}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant={r.tripStatus === "IN_TRANSIT" ? "success" : "outline"}>{r.tripStatus}</Badge>
+                {r.latitude && r.longitude && (
+                  <a
+                    href={`https://maps.google.com/?q=${Number(r.latitude)},${Number(r.longitude)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
+                  >
+                    <MapPin className="h-3.5 w-3.5" /> View on Map
+                  </a>
+                )}
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
     </div>
   );
 }

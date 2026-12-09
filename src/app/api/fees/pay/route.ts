@@ -5,6 +5,7 @@ import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import { sendFeeReceiptEmail } from "@/lib/mail";
+import { sendWhatsAppMessage } from "@/lib/whatsapp";
 
 const paySchema = z.object({
   invoiceId: z.string().min(1),
@@ -97,23 +98,31 @@ export async function POST(req: NextRequest) {
       const stu = await prisma.studentProfile.findFirst({
         where: { id: invoice.studentId, schoolId },
         include: {
-          school: { select: { name: true } },
+          school: { select: { name: true, whatsappEnabled: true } },
           parents: {
-            include: { parent: { include: { user: { select: { email: true } } } } },
+            include: { parent: { include: { user: { select: { email: true, phone: true } } } } },
             take: 1,
           },
         },
       });
-      const parentEmail = stu?.parents[0]?.parent.user.email;
-      if (stu && parentEmail) {
+      const pUser = stu?.parents[0]?.parent.user;
+      if (stu && pUser?.email) {
         void sendFeeReceiptEmail({
-          parentEmail,
+          parentEmail: pUser.email,
           studentName: `${stu.firstName} ${stu.lastName}`,
           schoolName: stu.school.name,
           receiptNumber,
           amount: payAmt,
           title: invoice.title,
           paymentMethod: d.paymentMethod,
+        });
+      }
+      if (stu && pUser?.phone) {
+        void sendWhatsAppMessage({
+          toPhone: pUser.phone,
+          templateName: "fee_receipt",
+          bodyText: `${stu.school.name}: Fee payment of INR ${payAmt} received for ${stu.firstName} ${stu.lastName}. Receipt: ${receiptNumber}`,
+          schoolWhatsappEnabled: stu.school.whatsappEnabled,
         });
       }
     } catch (mailErr) {

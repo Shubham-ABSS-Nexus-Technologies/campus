@@ -37,6 +37,7 @@ import {
   HeartPulse,
   LifeBuoy,
   Settings,
+  Download,
   ChevronDown,
   ChevronRight,
 } from "lucide-react";
@@ -74,6 +75,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   HeartPulse,
   LifeBuoy,
   Settings,
+  Download,
 };
 
 export function DashboardShell({

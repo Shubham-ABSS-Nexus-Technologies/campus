@@ -9,7 +9,17 @@ export function AdminTransportClient({
   students,
   assignments,
 }: {
-  routes: Array<{ id: string; routeName: string; vehicleNumber: string; driverName: string; driverPhone: string }>;
+  routes: Array<{
+    id: string;
+    routeName: string;
+    vehicleNumber: string;
+    driverName: string;
+    driverPhone: string;
+    tripStatus?: string;
+    currentStop?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+  }>;
   students: Array<{ id: string; label: string }>;
   assignments: Array<{ id: string; studentName: string; routeName: string; stopName: string }>;
 }) {
@@ -74,9 +84,24 @@ export function AdminTransportClient({
         <CardHeader><CardTitle>Active Routes &amp; Student Allocations</CardTitle></CardHeader>
         <CardContent className="divide-y divide-slate-100">
           {routes.map((r) => (
-            <div key={r.id} className="py-2.5 flex justify-between text-sm">
-              <div><strong>{r.routeName}</strong> · {r.vehicleNumber} (Driver: {r.driverName})</div>
-              <Badge variant="success">Active</Badge>
+            <div key={r.id} className="py-2.5 flex flex-wrap justify-between items-center gap-2 text-sm">
+              <div>
+                <strong>{r.routeName}</strong> · {r.vehicleNumber} (Driver: {r.driverName})
+                {r.currentStop && <span className="ml-2 text-xs text-slate-500">· Stop: {r.currentStop}</span>}
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant={r.tripStatus === "IN_TRANSIT" ? "success" : "outline"}>{r.tripStatus ?? "Active"}</Badge>
+                {r.latitude && r.longitude && (
+                  <a
+                    href={`https://maps.google.com/?q=${r.latitude},${r.longitude}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs font-semibold text-blue-600 hover:underline"
+                  >
+                    Map ({r.latitude.toFixed(3)}, {r.longitude.toFixed(3)})
+                  </a>
+                )}
+              </div>
             </div>
           ))}
           {assignments.map((a) => (

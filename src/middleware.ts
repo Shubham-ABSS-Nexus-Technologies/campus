@@ -1,23 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifySessionToken, SESSION_COOKIE_NAME } from "./lib/auth";
 import { ROLE_ALLOWED_PREFIXES, ROLE_HOME_ROUTE } from "./lib/rbac";
+import {
+  buildSubdomainUrl,
+  classifyHost,
+  getAdminSubdomain,
+  type HostZone,
+} from "./lib/host";
 
-const PUBLIC_PATHS = [
-  "/",
-  "/login",
-  "/book-demo",
-  "/admission-enquiry",
-  "/manifest.webmanifest",
-  "/api/auth/login",
-  "/api/auth/logout",
-  "/api/admissions/enquiry",
-  "/api/leads",
-  "/api/webhooks/razorpay",
-  "/api/health",
-];
-
-const DASHBOARD_PREFIXES = [
-  "/super-admin",
+const SCHOOL_DASHBOARD_PREFIXES = [
   "/admin",
   "/teacher",
   "/student",
@@ -27,24 +18,12 @@ const DASHBOARD_PREFIXES = [
   "/ops",
 ];
 
-function extractTenantSlug(host: string | null): string | null {
-  if (!host) return null;
-  const hostname = host.split(":")[0].toLowerCase();
-  const rootDomain = (process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "localhost:3000")
-    .split(":")[0]
-    .toLowerCase();
-
-  if (hostname === rootDomain || hostname === "localhost" || hostname === "127.0.0.1") {
-    return null;
-  }
-  if (hostname.endsWith(`.${rootDomain}`)) {
-    return hostname.replace(`.${rootDomain}`, "");
-  }
-  return null;
+function matchesPrefix(pathname: string, prefixes: string[]): boolean {
+  return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
 export async function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, searchParams } = request.nextUrl;
 
   if (
     pathname.startsWith("/_next") ||
@@ -55,24 +34,200 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const tenantSlug = extractTenantSlug(request.headers.get("host"));
-  const requestHeaders = new Headers(request.headers);
-  if (tenantSlug) {
-    requestHeaders.set("x-tenant-slug", tenantSlug);
-  }
+  const host = request.headers.get("host");
+  const modeParam = searchParams.get("mode");
+  const classification = classifyHost(host, modeParam);
 
-  const isPublic = PUBLIC_PATHS.some((p) =>
-    p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(`${p}/`)
-  );
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   const session = token ? await verifySessionToken(token) : null;
 
-  // Redirect authenticated users away from /login to their role portal
-  if (pathname === "/login" && session) {
+  // On localhost / workers.dev, if already authenticated as SUPER_ADMIN and hitting super-admin routes,
+  // treat as PLATFORM_ADMIN so ?mode=admin login transitions cleanly into /super-admin.
+  let zone: HostZone = classification.zone;
+  const isLocalOrPreview =
+    classification.hostname === "localhost" ||
+    classification.hostname === "127.0.0.1" ||
+    classification.hostname.endsWith(".workers.dev");
+  if (
+    zone === "ROOT_MARKETING" &&
+    isLocalOrPreview &&
+    session?.role === "SUPER_ADMIN" &&
+    (pathname.startsWith("/super-admin") ||
+      pathname.startsWith("/api/schools") ||
+      pathname.startsWith("/api/leads") ||
+      pathname.startsWith("/api/auth"))
+  ) {
+    zone = "PLATFORM_ADMIN";
+  }
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-host-zone", zone);
+  if (classification.tenantSlug) {
+    requestHeaders.set("x-tenant-slug", classification.tenantSlug);
+  }
+
+  // =========================================================================
+  // ZONE 1: ROOT MARKETING DOMAIN (campuscore.website / www / localhost:3000)
+  // =========================================================================
+  if (zone === "ROOT_MARKETING") {
+    // /super-admin* on root domain -> redirect to admin subdomain login
+    if (pathname === "/super-admin" || pathname.startsWith("/super-admin/")) {
+      const adminUrl = buildSubdomainUrl(getAdminSubdomain(), "/login", host);
+      return NextResponse.redirect(adminUrl);
+    }
+
+    // School dashboard routes on root domain -> redirect to Find Your School Portal (/login)
+    if (matchesPrefix(pathname, SCHOOL_DASHBOARD_PREFIXES)) {
+      return NextResponse.redirect(new URL("/login", request.url));
+    }
+
+    // Public marketing routes & public endpoints
+    if (
+      pathname === "/" ||
+      pathname === "/book-demo" ||
+      pathname === "/login" ||
+      pathname === "/manifest.webmanifest" ||
+      pathname === "/api/health" ||
+      pathname.startsWith("/api/webhooks/")
+    ) {
+      return NextResponse.next({ request: { headers: requestHeaders } });
+    }
+
+    // /api/leads on root domain: POST only
+    if (pathname === "/api/leads" || pathname.startsWith("/api/leads/")) {
+      if (request.method === "POST") {
+        return NextResponse.next({ request: { headers: requestHeaders } });
+      }
+      return NextResponse.json(
+        { error: "Forbidden on marketing domain" },
+        { status: 403 }
+      );
+    }
+
+    // Block all other APIs and unknown tenant routes on root marketing domain
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "This API is only accessible from a school or admin portal." },
+        { status: 403 }
+      );
+    }
+
+    return NextResponse.redirect(new URL("/", request.url));
+  }
+
+  // =========================================================================
+  // ZONE 2: PLATFORM SUPER ADMIN SUBDOMAIN (admin.campuscore.website)
+  // =========================================================================
+  if (zone === "PLATFORM_ADMIN") {
+    const isAdminAllowedApi =
+      pathname.startsWith("/api/auth/") ||
+      pathname.startsWith("/api/schools") ||
+      pathname.startsWith("/api/leads") ||
+      pathname === "/api/health";
+
+    // Block all school-level dashboards on Platform Admin subdomain
+    if (matchesPrefix(pathname, SCHOOL_DASHBOARD_PREFIXES)) {
+      return NextResponse.redirect(
+        new URL(session?.role === "SUPER_ADMIN" ? "/super-admin" : "/login", request.url)
+      );
+    }
+
+    // Root "/" on admin subdomain -> /super-admin if logged in as SUPER_ADMIN, else /login
+    if (pathname === "/") {
+      const target =
+        session?.role === "SUPER_ADMIN"
+          ? "/super-admin"
+          : modeParam === "admin"
+          ? "/login?mode=admin"
+          : "/login";
+      return NextResponse.redirect(new URL(target, request.url));
+    }
+
+    // Public endpoints on admin subdomain
+    if (
+      pathname.startsWith("/api/auth/") ||
+      pathname === "/api/health"
+    ) {
+      return NextResponse.next({ request: { headers: requestHeaders } });
+    }
+
+    // /login on admin subdomain
+    if (pathname === "/login") {
+      if (session?.role === "SUPER_ADMIN") {
+        return NextResponse.redirect(new URL("/super-admin", request.url));
+      }
+      return NextResponse.next({ request: { headers: requestHeaders } });
+    }
+
+    // Block non-allowed APIs
+    if (pathname.startsWith("/api/") && !isAdminAllowedApi) {
+      return NextResponse.json(
+        { error: "Not available on Platform Admin portal." },
+        { status: 403 }
+      );
+    }
+
+    // Require SUPER_ADMIN session for /super-admin* and admin APIs
+    if (!session) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      return NextResponse.redirect(
+        new URL(modeParam === "admin" ? "/login?mode=admin" : "/login", request.url)
+      );
+    }
+
+    if (session.role !== "SUPER_ADMIN") {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json({ error: "Forbidden: Super Admin only" }, { status: 403 });
+      }
+      return NextResponse.redirect(new URL("/login?error=super_admin_only", request.url));
+    }
+
+    if (pathname === "/super-admin" || pathname.startsWith("/super-admin/") || isAdminAllowedApi) {
+      requestHeaders.set("x-user-id", session.userId);
+      requestHeaders.set("x-user-role", session.role);
+      return NextResponse.next({ request: { headers: requestHeaders } });
+    }
+
+    return NextResponse.redirect(new URL("/super-admin", request.url));
+  }
+
+  // =========================================================================
+  // ZONE 3: SCHOOL TENANT SUBDOMAIN (<school-slug>.campuscore.website)
+  // =========================================================================
+  const tenantSlug = classification.tenantSlug;
+
+  // Block /super-admin* completely on school subdomains
+  if (pathname === "/super-admin" || pathname.startsWith("/super-admin/")) {
+    return NextResponse.rewrite(new URL("/not-found", request.url));
+  }
+
+  // Root "/" on school subdomain -> role dashboard if logged in, else /login
+  if (pathname === "/") {
+    if (session && session.role !== "SUPER_ADMIN" && session.schoolSlug === tenantSlug) {
+      return NextResponse.redirect(new URL(ROLE_HOME_ROUTE[session.role], request.url));
+    }
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  const isTenantPublic =
+    pathname === "/login" ||
+    pathname === "/admission-enquiry" ||
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/api/auth/login" ||
+    pathname === "/api/auth/logout" ||
+    pathname === "/api/admissions/enquiry" ||
+    pathname.startsWith("/api/webhooks/") ||
+    pathname === "/api/integrations/biometric" ||
+    pathname === "/api/health";
+
+  // Redirect authenticated school users away from /login
+  if (pathname === "/login" && session && session.role !== "SUPER_ADMIN" && session.schoolSlug === tenantSlug) {
     return NextResponse.redirect(new URL(ROLE_HOME_ROUTE[session.role], request.url));
   }
 
-  if (isPublic) {
+  if (isTenantPublic) {
     return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
@@ -83,22 +238,29 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  if (tenantSlug && session.role !== "SUPER_ADMIN" && session.schoolSlug !== tenantSlug) {
+  // Block SUPER_ADMIN from accessing school subdomains
+  if (session.role === "SUPER_ADMIN") {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Super Admin cannot access school tenant portals." },
+        { status: 403 }
+      );
+    }
+    return NextResponse.redirect(new URL("/login?error=super_admin_blocked", request.url));
+  }
+
+  // Strict tenant isolation
+  if (tenantSlug && session.schoolSlug !== tenantSlug) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Tenant mismatch" }, { status: 403 });
     }
     return NextResponse.redirect(new URL("/login?error=tenant_mismatch", request.url));
   }
 
-  const isDashboardRoute = DASHBOARD_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
-  if (isDashboardRoute && !pathname.startsWith("/ops")) {
+  // Role-based dashboard prefix check
+  if (matchesPrefix(pathname, SCHOOL_DASHBOARD_PREFIXES) && !pathname.startsWith("/ops")) {
     const allowed = ROLE_ALLOWED_PREFIXES[session.role] ?? [];
-    const hasAccess = allowed.some(
-      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-    );
-    if (!hasAccess) {
+    if (!matchesPrefix(pathname, allowed)) {
       return NextResponse.redirect(new URL(ROLE_HOME_ROUTE[session.role], request.url));
     }
   }

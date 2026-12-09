@@ -63,7 +63,13 @@ export function AdminExpensesClient({
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Expense Ledger</CardTitle></CardHeader>
+        <CardHeader className="flex-wrap">
+          <CardTitle>Expense Ledger</CardTitle>
+          <div className="flex gap-2">
+            <a href="/api/fees/tally-export?format=xml"><Button size="sm" variant="outline">Tally XML</Button></a>
+            <a href="/api/fees/tally-export?format=csv"><Button size="sm" variant="outline">CSV Export</Button></a>
+          </div>
+        </CardHeader>
         <CardContent className="divide-y divide-slate-100">
           {expenses.map((ex) => (
             <div key={ex.id} className="flex items-center justify-between py-2.5 text-sm">

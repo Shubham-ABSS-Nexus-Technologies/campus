@@ -145,6 +145,12 @@ export function AccountantFeesClient({
         <Button variant={tab === "collections" ? "default" : "outline"} size="sm" onClick={() => setTab("collections")}>
           Daily Collection Report ({formatCurrencyINR(dailyTotal)})
         </Button>
+        <a href="/api/fees/tally-export?format=xml" className="ml-auto">
+          <Button variant="outline" size="sm">Tally Prime XML</Button>
+        </a>
+        <a href="/api/fees/tally-export?format=csv">
+          <Button variant="outline" size="sm">CSV Ledger</Button>
+        </a>
       </div>
 
       {msg && (

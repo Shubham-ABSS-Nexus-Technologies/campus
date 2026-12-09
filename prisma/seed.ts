@@ -716,7 +716,10 @@ async function main() {
 
   await prisma.school.update({
     where: { id: school.id },
-    data: { organizationId: org.id },
+    data: {
+      organizationId: org.id,
+      biometricApiKey: "bio_sunrise_demo_2026",
+    },
   });
 
   const branchWest = await prisma.school.upsert({
@@ -910,6 +913,102 @@ async function main() {
         parentNotified: true,
         recordedById: teacherUser.id,
       },
+    });
+  }
+
+  // 17. Step 9 Seed: Bus GPS, LMS Course (3 chapters/lessons) & Live Proctored Online Exam
+  await prisma.busRoute.updateMany({
+    where: { schoolId: school.id, routeName: "Route 01 - Dwarka Express" },
+    data: {
+      latitude: 28.5921,
+      longitude: 77.046,
+      speed: 32,
+      currentStop: "Sector 12 Metro",
+      tripStatus: "IN_TRANSIT",
+      gpsUpdatedAt: new Date(),
+    },
+  });
+
+  if ((await prisma.lmsCourse.count({ where: { schoolId: school.id } })) === 0) {
+    const course = await prisma.lmsCourse.create({
+      data: {
+        schoolId: school.id,
+        classLevelId: classes["Class 10"],
+        subjectId: subjects["MATH-101"],
+        teacherId: teacherUser.id,
+        title: "Class 10 Mathematics — CBSE Board Prep",
+        description: "Chapter-wise NCERT notes, formula sheets, and solved examples.",
+      },
+    });
+    const chapters = [
+      { title: "Chapter 1: Real Numbers", lessonTitle: "Euclid's Division Lemma (PDF Notes)", type: "PDF" },
+      { title: "Chapter 2: Polynomials", lessonTitle: "Zeroes of a Polynomial (Video Lecture)", type: "VIDEO" },
+      { title: "Chapter 4: Quadratic Equations", lessonTitle: "Discriminant & Roots Summary", type: "TEXT" },
+    ];
+    for (let i = 0; i < chapters.length; i++) {
+      const ch = await prisma.lmsChapter.create({
+        data: { schoolId: school.id, courseId: course.id, title: chapters[i].title, orderIndex: i + 1 },
+      });
+      await prisma.lmsLesson.create({
+        data: {
+          schoolId: school.id,
+          chapterId: ch.id,
+          title: chapters[i].lessonTitle,
+          contentType: chapters[i].type,
+          contentUrl: chapters[i].type === "TEXT" ? null : "https://ncert.nic.in/textbook.php",
+          bodyText: chapters[i].type === "TEXT" ? "b^2 - 4ac > 0 gives two distinct real roots." : null,
+          orderIndex: 1,
+        },
+      });
+    }
+  }
+
+  if ((await prisma.onlineExam.count({ where: { schoolId: school.id } })) === 0) {
+    const exam = await prisma.onlineExam.create({
+      data: {
+        schoolId: school.id,
+        classLevelId: classes["Class 10"],
+        subjectId: subjects["MATH-101"],
+        teacherId: teacherUser.id,
+        title: "Quadratic Equations — Proctored Quiz",
+        durationMinutes: 15,
+        totalMarks: 6,
+        proctoringEnabled: true,
+      },
+    });
+    await prisma.onlineQuestion.createMany({
+      data: [
+        {
+          schoolId: school.id,
+          examId: exam.id,
+          type: "MCQ",
+          prompt: "What is the discriminant of x^2 - 5x + 6 = 0?",
+          options: ["1", "-1", "25", "49"],
+          correctOptionIndex: 0,
+          marks: 2,
+          orderIndex: 1,
+        },
+        {
+          schoolId: school.id,
+          examId: exam.id,
+          type: "MCQ",
+          prompt: "How many real roots does x^2 + 4 = 0 have?",
+          options: ["2", "1", "0", "Infinite"],
+          correctOptionIndex: 2,
+          marks: 2,
+          orderIndex: 2,
+        },
+        {
+          schoolId: school.id,
+          examId: exam.id,
+          type: "MCQ",
+          prompt: "If one root of 2x^2 + kx - 6 = 0 is 2, find k.",
+          options: ["-1", "1", "2", "-2"],
+          correctOptionIndex: 0,
+          marks: 2,
+          orderIndex: 3,
+        },
+      ],
     });
   }
 

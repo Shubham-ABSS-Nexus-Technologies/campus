@@ -19,6 +19,7 @@ export async function PATCH(req: NextRequest) {
         affiliationNo: body.affiliationNo,
         logoUrl: body.logoUrl || null,
         principalSignature: body.principalSignature || null,
+        whatsappEnabled: Boolean(body.whatsappEnabled),
         phone: body.phone,
         email: body.email,
       },

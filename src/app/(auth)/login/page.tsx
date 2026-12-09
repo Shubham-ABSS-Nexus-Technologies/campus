@@ -1,153 +1,69 @@
-"use client";
+import { headers } from "next/headers";
+import { prisma } from "@/lib/prisma";
+import { classifyHost } from "@/lib/host";
+import { FindSchoolPortal } from "@/components/auth/FindSchoolPortal";
+import { SchoolUnavailableCard } from "@/components/auth/SchoolUnavailableCard";
+import { LoginClient } from "@/components/auth/LoginClient";
 
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { School, Lock, Mail, ArrowRight } from "lucide-react";
-import { Button, Card, CardContent, Input } from "@/components/ui/primitives";
+export const dynamic = "force-dynamic";
 
-const DEMO_ACCOUNTS = [
-  { role: "Super Admin", email: "superadmin@campus.com" },
-  { role: "Principal / Admin", email: "admin@sunrise.com" },
-  { role: "Teacher", email: "teacher@sunrise.com" },
-  { role: "Student", email: "student@sunrise.com" },
-  { role: "Parent", email: "parent@sunrise.com" },
-  { role: "Accountant", email: "accountant@sunrise.com" },
-  { role: "Gatekeeper", email: "gatekeeper@sunrise.com" },
-];
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mode?: string }>;
+}) {
+  const hdrs = await headers();
+  const params = await searchParams;
+  const host = hdrs.get("host");
+  const headerZone = hdrs.get("x-host-zone");
+  const headerSlug = hdrs.get("x-tenant-slug");
 
-export default function LoginPage() {
-  const router = useRouter();
-  const [email, setEmail] = useState("admin@sunrise.com");
-  const [password, setPassword] = useState("Password@123");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const classified = classifyHost(host, params.mode ?? null);
+  const zone = (headerZone as typeof classified.zone | null) ?? classified.zone;
+  const tenantSlug = headerSlug ?? classified.tenantSlug;
 
-  const showDemoLogin =
-    process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === "true" ||
-    (process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN !== "false" &&
-      process.env.NODE_ENV !== "production");
-
-  async function performLogin(loginEmail: string, loginPassword: string) {
-    setError("");
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Login failed");
-        setLoading(false);
-        return;
-      }
-      router.push(data.redirectTo);
-      router.refresh();
-    } catch {
-      setError("Network error. Please try again.");
-      setLoading(false);
-    }
+  if (zone === "ROOT_MARKETING") {
+    return <FindSchoolPortal currentHost={host} />;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    await performLogin(email, password);
+  if (zone === "PLATFORM_ADMIN") {
+    return <LoginClient mode="PLATFORM_ADMIN" />;
+  }
+
+  // SCHOOL_TENANT
+  const school = tenantSlug
+    ? await prisma.school.findUnique({
+        where: { slug: tenantSlug },
+        select: {
+          name: true,
+          slug: true,
+          logoUrl: true,
+          city: true,
+          board: true,
+          isActive: true,
+        },
+      })
+    : null;
+
+  if (!school || !school.isActive) {
+    return (
+      <SchoolUnavailableCard
+        slug={tenantSlug}
+        suspended={Boolean(school && !school.isActive)}
+      />
+    );
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-4">
-      <div className="w-full max-w-md space-y-6">
-        <div className="text-center text-white">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 shadow-lg">
-            <School className="h-6 w-6 text-white" />
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight">CampusCore ERP</h1>
-          <p className="mt-1 text-sm text-slate-300">
-            Unified Multi-Tenant K-12 School Management
-          </p>
-        </div>
-
-        <Card className="border-slate-800 bg-white/95 backdrop-blur">
-          <CardContent className="p-6 space-y-5">
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {error && (
-                <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-xs font-medium text-red-700">
-                  {error}
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700">Email Address</label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                  <Input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="pl-9"
-                    placeholder="you@sunrise.com"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700">Password</label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                  <Input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="pl-9"
-                  />
-                </div>
-              </div>
-
-              <Button type="submit" className="w-full" size="lg" disabled={loading}>
-                {loading ? "Signing in..." : "Sign In to Portal"}
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </form>
-
-            {/* 1-Click Demo Role Login */}
-            {showDemoLogin && (
-              <div className="border-t border-slate-200 pt-4">
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  1-Click Demo Login (Password: Password@123)
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {DEMO_ACCOUNTS.map((acc) => (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => {
-                        setEmail(acc.email);
-                        setPassword("Password@123");
-                        performLogin(acc.email, "Password@123");
-                      }}
-                      className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {acc.role}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="text-center text-xs text-slate-500">
-              Looking for admission?{" "}
-              <Link href="/admission-enquiry" className="font-semibold text-blue-600 hover:underline">
-                Submit Online Enquiry
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+    <LoginClient
+      mode="SCHOOL_TENANT"
+      school={{
+        name: school.name,
+        slug: school.slug,
+        logoUrl: school.logoUrl,
+        city: school.city,
+        board: school.board,
+      }}
+    />
   );
 }

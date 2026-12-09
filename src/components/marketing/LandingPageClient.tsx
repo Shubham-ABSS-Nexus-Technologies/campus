@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { buildSubdomainUrl, getAdminSubdomain } from "@/lib/host";
 import {
   School,
   ArrowRight,
@@ -197,7 +198,7 @@ export function LandingPageClient() {
               href="/login"
               className="rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
-              Login
+              Find School Portal
             </Link>
             <Link
               href="/book-demo"
@@ -484,8 +485,17 @@ export function LandingPageClient() {
           </div>
           <div className="flex gap-5">
             <Link href="/book-demo" className="hover:text-blue-600">Book Demo</Link>
-            <Link href="/login" className="hover:text-blue-600">Portal Login</Link>
-            <Link href="/admission-enquiry" className="hover:text-blue-600">Admission Enquiry</Link>
+            <Link href="/login" className="hover:text-blue-600">Find School Portal</Link>
+            <a
+              href={buildSubdomainUrl(
+                getAdminSubdomain(),
+                "/login",
+                typeof window !== "undefined" ? window.location.host : null
+              )}
+              className="text-slate-400 hover:text-blue-600"
+            >
+              Platform Admin
+            </a>
           </div>
           <p>© {new Date().getFullYear()} CampusCore Technologies. Made for Indian Schools.</p>
         </div>

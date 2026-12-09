@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/password";
+import { isCloudStorageConfigured } from "@/lib/storage";
+import { isWhatsAppConfigured } from "@/lib/whatsapp";
 
 const startedAt = Date.now();
 
@@ -56,6 +58,8 @@ export async function GET() {
         razorpay: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
         resend: Boolean(process.env.RESEND_API_KEY),
         gemini: Boolean(process.env.GEMINI_API_KEY),
+        storage: isCloudStorageConfigured(),
+        whatsapp: isWhatsAppConfigured(),
       },
     },
     { status }

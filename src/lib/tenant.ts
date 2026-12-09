@@ -1,25 +1,26 @@
 import { headers } from "next/headers";
 import { getSession } from "./auth";
 import { prisma } from "./prisma";
+import { classifyHost } from "./host";
+
+export {
+  type HostZone,
+  type HostClassification,
+  RESERVED_SUBDOMAINS,
+  getAppDomain,
+  getAdminSubdomain,
+  isReservedSubdomain,
+  classifyHost,
+  buildSubdomainUrl,
+} from "./host";
 
 /**
- * Extracts tenant subdomain from a Host header (e.g., sunrise.campuscore.app -> "sunrise").
- * Returns null on bare root domains (localhost:3000, campuscore.app).
+ * Extracts tenant subdomain from a Host header (e.g., sunrise.campuscore.website -> "sunrise").
+ * Returns null on root marketing or platform admin hosts.
  */
 export function extractSubdomainFromHost(host: string | null): string | null {
-  if (!host) return null;
-  const hostname = host.split(":")[0].toLowerCase();
-  const rootDomain = (process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "localhost:3000")
-    .split(":")[0]
-    .toLowerCase();
-
-  if (hostname === rootDomain || hostname === "localhost" || hostname === "127.0.0.1") {
-    return null;
-  }
-  if (hostname.endsWith(`.${rootDomain}`)) {
-    return hostname.replace(`.${rootDomain}`, "");
-  }
-  return null;
+  const { zone, tenantSlug } = classifyHost(host);
+  return zone === "SCHOOL_TENANT" ? tenantSlug : null;
 }
 
 /**

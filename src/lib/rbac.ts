@@ -117,6 +117,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Audit Logs", href: "/admin/audit-logs", icon: "ShieldAlert", group: "Governance" },
     { label: "Campus Helpdesk", href: "/admin/helpdesk", icon: "LifeBuoy", group: "Governance" },
     { label: "Roles & Permissions", href: "/admin/settings/roles", icon: "ShieldCheck", group: "Governance" },
+    { label: "Integrations Hub", href: "/admin/integrations", icon: "Sparkles", group: "Governance" },
     { label: "School Settings", href: "/admin/settings", icon: "Settings", group: "Governance" },
 
     { label: "Group Overview", href: "/ops/group-overview", icon: "Building2", group: "Operations Suite" },
@@ -131,6 +132,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "30s Class Attendance", href: "/teacher/attendance", icon: "CheckSquare" },
     { label: "My Timetable", href: "/teacher/timetable", icon: "Calendar" },
     { label: "Homework & Notices", href: "/teacher/homework", icon: "FileText" },
+    { label: "LMS & Online Exams", href: "/teacher/lms", icon: "BookOpen" },
     { label: "Marks Entry", href: "/teacher/marks", icon: "Award" },
     { label: "AI Teaching Tools", href: "/teacher/ai-tools", icon: "Sparkles", badge: "AI" },
     { label: "Helpdesk", href: "/teacher/helpdesk", icon: "LifeBuoy" },
@@ -139,6 +141,8 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "My Dashboard", href: "/student", icon: "LayoutDashboard" },
     { label: "Timetable", href: "/student/timetable", icon: "Calendar" },
     { label: "Homework & Leaves", href: "/student/homework", icon: "BookOpen" },
+    { label: "Study Material (LMS)", href: "/student/lms", icon: "FileText" },
+    { label: "Proctored Exams", href: "/student/online-exams", icon: "ShieldCheck" },
     { label: "Exam Results & NEP", href: "/student/results", icon: "Award" },
     { label: "Helpdesk", href: "/student/helpdesk", icon: "LifeBuoy" },
   ],
@@ -153,6 +157,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
   ACCOUNTANT: [
     { label: "Accounts Overview", href: "/accountant", icon: "LayoutDashboard" },
     { label: "Fee Management & Desk", href: "/accountant/fees", icon: "IndianRupee" },
+    { label: "Tally & Integrations", href: "/accountant/integrations", icon: "Download" },
   ],
   GATEKEEPER: [
     { label: "Gate Pass Scanner", href: "/gatekeeper", icon: "QrCode" },

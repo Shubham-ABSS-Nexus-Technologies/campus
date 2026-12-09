@@ -29,6 +29,10 @@ export default async function DriverPage() {
           driverName: r.driverName,
           stops: Array.isArray(r.stops) ? (r.stops as Array<{ name: string; pickupTime: string; dropTime: string }>) : [],
           studentCount: r.students.length,
+          tripStatus: r.tripStatus,
+          currentStop: r.currentStop,
+          latitude: r.latitude ? Number(r.latitude) : null,
+          longitude: r.longitude ? Number(r.longitude) : null,
         }))}
       />
     </div>

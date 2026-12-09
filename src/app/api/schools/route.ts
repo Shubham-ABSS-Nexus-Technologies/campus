@@ -4,6 +4,7 @@ import { BoardType, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { requireAuth } from "@/lib/auth";
+import { isReservedSubdomain } from "@/lib/tenant";
 
 const createSchoolSchema = z.object({
   name: z.string().min(3),
@@ -44,6 +45,13 @@ export async function POST(req: NextRequest) {
     }
 
     const d = parsed.data;
+    const normalizedSlug = d.slug.toLowerCase().trim();
+    if (isReservedSubdomain(normalizedSlug)) {
+      return NextResponse.json(
+        { error: `Subdomain "${normalizedSlug}" is reserved and cannot be used for a school.` },
+        { status: 400 }
+      );
+    }
     const passwordHash = await hashPassword("Demo@123");
 
     const school = await prisma.$transaction(async (tx) => {

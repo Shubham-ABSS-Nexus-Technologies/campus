@@ -10,6 +10,7 @@ const hwSchema = z.object({
   title: z.string().min(3),
   description: z.string().min(3),
   dueDate: z.string(),
+  attachmentUrl: z.string().optional(),
 });
 
 export async function GET() {
@@ -59,6 +60,7 @@ export async function POST(req: NextRequest) {
         teacherId: staff.id,
         title: parsed.data.title,
         description: parsed.data.description,
+        attachmentUrls: parsed.data.attachmentUrl ? [parsed.data.attachmentUrl] : [],
         dueDate: new Date(parsed.data.dueDate),
       },
     });

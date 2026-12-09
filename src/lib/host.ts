@@ -1,0 +1,123 @@
+export type HostZone = "ROOT_MARKETING" | "PLATFORM_ADMIN" | "SCHOOL_TENANT";
+
+export const RESERVED_SUBDOMAINS = [
+  "www",
+  "admin",
+  "hq",
+  "app",
+  "api",
+  "mail",
+  "smtp",
+  "cdn",
+  "static",
+  "assets",
+  "status",
+  "docs",
+  "help",
+  "support",
+  "billing",
+  "superadmin",
+] as const;
+
+export function getAppDomain(): string {
+  const configured = process.env.NEXT_PUBLIC_APP_DOMAIN ?? process.env.NEXT_PUBLIC_ROOT_DOMAIN;
+  if (configured && configured.trim().length > 0) {
+    return configured.split(":")[0].toLowerCase().trim();
+  }
+  return process.env.NODE_ENV === "production" ? "campuscore.website" : "localhost";
+}
+
+export function getAdminSubdomain(): string {
+  return (process.env.NEXT_PUBLIC_ADMIN_SUBDOMAIN ?? "admin").toLowerCase().trim();
+}
+
+export function isReservedSubdomain(slug: string): boolean {
+  const normalized = slug.toLowerCase().trim();
+  if ((RESERVED_SUBDOMAINS as readonly string[]).includes(normalized)) {
+    return true;
+  }
+  return normalized === getAdminSubdomain();
+}
+
+export interface HostClassification {
+  zone: HostZone;
+  tenantSlug: string | null;
+  hostname: string;
+}
+
+/**
+ * Classifies an incoming request host into one of 3 isolated zones:
+ * - ROOT_MARKETING: campuscore.website, www.campuscore.website, localhost:3000
+ * - PLATFORM_ADMIN: admin.campuscore.website, admin.localhost:3000, or localhost?mode=admin
+ * - SCHOOL_TENANT: <slug>.campuscore.website, <slug>.localhost:3000
+ */
+export function classifyHost(
+  host: string | null,
+  modeParam?: string | null
+): HostClassification {
+  const hostname = (host ?? "").split(":")[0].toLowerCase().trim();
+  const appDomain = getAppDomain();
+  const adminSubdomain = getAdminSubdomain();
+
+  if (
+    modeParam === "admin" &&
+    (hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".workers.dev"))
+  ) {
+    return { zone: "PLATFORM_ADMIN", tenantSlug: null, hostname };
+  }
+
+  if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "") {
+    return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };
+  }
+
+  if (hostname.endsWith(".localhost")) {
+    const sub = hostname.slice(0, -".localhost".length);
+    if (sub === adminSubdomain) {
+      return { zone: "PLATFORM_ADMIN", tenantSlug: null, hostname };
+    }
+    if (sub === "www" || sub === "") {
+      return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };
+    }
+    return { zone: "SCHOOL_TENANT", tenantSlug: sub, hostname };
+  }
+
+  if (hostname === appDomain || hostname === `www.${appDomain}`) {
+    return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };
+  }
+
+  if (hostname.endsWith(`.${appDomain}`)) {
+    const sub = hostname.slice(0, -`.${appDomain}`.length);
+    if (sub === adminSubdomain) {
+      return { zone: "PLATFORM_ADMIN", tenantSlug: null, hostname };
+    }
+    if (sub === "www" || sub === "") {
+      return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };
+    }
+    return { zone: "SCHOOL_TENANT", tenantSlug: sub, hostname };
+  }
+
+  return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };
+}
+
+/**
+ * Builds the full URL for a given subdomain on the current environment.
+ */
+export function buildSubdomainUrl(
+  subdomain: string,
+  path = "/login",
+  currentHost?: string | null
+): string {
+  const cleanSub = subdomain.toLowerCase().trim();
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  if (currentHost) {
+    const [rawHost, port] = currentHost.split(":");
+    const hostLower = rawHost.toLowerCase();
+    if (hostLower === "localhost" || hostLower.endsWith(".localhost") || hostLower === "127.0.0.1") {
+      const portSuffix = port ? `:${port}` : "";
+      return `http://${cleanSub}.localhost${portSuffix}${cleanPath}`;
+    }
+  }
+  const domain = getAppDomain();
+  const baseDomain = domain === "localhost" ? "campuscore.website" : domain;
+  return `https://${cleanSub}.${baseDomain}${cleanPath}`;
+}

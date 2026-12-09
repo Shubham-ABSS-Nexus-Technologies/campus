@@ -65,7 +65,38 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid credentials." }, { status: 401 });
     }
 
+    const hostZone = req.headers.get("x-host-zone");
     const tenantSlug = req.headers.get("x-tenant-slug");
+
+    if (hostZone === "ROOT_MARKETING") {
+      return NextResponse.json(
+        { error: "Please sign in from your dedicated school portal URL." },
+        { status: 403 }
+      );
+    }
+
+    if (hostZone === "PLATFORM_ADMIN" && user.role !== "SUPER_ADMIN") {
+      return NextResponse.json(
+        { error: "Only Platform Super Admin accounts can sign in here." },
+        { status: 403 }
+      );
+    }
+
+    if (hostZone === "SCHOOL_TENANT") {
+      if (user.role === "SUPER_ADMIN") {
+        return NextResponse.json(
+          { error: "Platform Super Admin accounts cannot sign in on a school portal." },
+          { status: 403 }
+        );
+      }
+      if (tenantSlug && user.school?.slug !== tenantSlug) {
+        return NextResponse.json(
+          { error: "This account does not belong to this school portal." },
+          { status: 403 }
+        );
+      }
+    }
+
     if (tenantSlug && user.role !== "SUPER_ADMIN" && user.school?.slug !== tenantSlug) {
       return NextResponse.json(
         { error: "This account does not belong to this school portal." },

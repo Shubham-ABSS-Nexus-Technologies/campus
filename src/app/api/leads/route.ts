@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendDemoLeadEmails, sendTenantWelcomeEmail } from "@/lib/mail";
+import { isReservedSubdomain } from "@/lib/tenant";
 
 const leadSchema = z.object({
   schoolName: z.string().min(3),
@@ -84,8 +85,11 @@ export async function PATCH(req: NextRequest) {
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "")
-        .slice(0, 20);
-      const slug = `${baseSlug}-${Math.random().toString(36).substring(2, 5)}`;
+        .slice(0, 20) || "school";
+      let slug = `${baseSlug}-${Math.random().toString(36).substring(2, 5)}`;
+      if (isReservedSubdomain(slug)) {
+        slug = `school-${slug}`;
+      }
       const passwordHash = await hashPassword("Password@123");
 
       const school = await prisma.$transaction(async (tx) => {

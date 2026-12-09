@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Plus, Check, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
+import { FileUploadButton } from "@/components/ui/FileUploadButton";
 
 export function TeacherHomeworkClient({
   sections,
@@ -28,6 +29,7 @@ export function TeacherHomeworkClient({
     title: "",
     description: "",
     dueDate: new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 10),
+    attachmentUrl: "",
   });
 
   const [noticeForm, setNoticeForm] = useState({ title: "", content: "" });
@@ -92,10 +94,12 @@ export function TeacherHomeworkClient({
               </div>
               <Input placeholder="Homework Title" required value={hwForm.title} onChange={(e) => setHwForm({ ...hwForm, title: e.target.value })} />
               <Input placeholder="Instructions / Chapter details" required value={hwForm.description} onChange={(e) => setHwForm({ ...hwForm, description: e.target.value })} />
-              <div className="flex items-center gap-2">
-                <Input type="date" value={hwForm.dueDate} onChange={(e) => setHwForm({ ...hwForm, dueDate: e.target.value })} />
-                <Button type="submit" className="shrink-0"><Plus className="h-4 w-4" /> Post</Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input type="date" value={hwForm.dueDate} onChange={(e) => setHwForm({ ...hwForm, dueDate: e.target.value })} className="w-40" />
+                <FileUploadButton label="Attach PDF/Img" onUploaded={(url) => setHwForm({ ...hwForm, attachmentUrl: url })} />
+                <Button type="submit" className="shrink-0 ml-auto"><Plus className="h-4 w-4" /> Post</Button>
               </div>
+              {hwForm.attachmentUrl && <p className="text-[11px] text-emerald-700 truncate">Attached: {hwForm.attachmentUrl}</p>}
             </form>
             <div className="divide-y divide-slate-100 pt-2">
               {homeworks.map((h) => (

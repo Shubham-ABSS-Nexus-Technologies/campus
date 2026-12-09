@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Save } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
+import { FileUploadButton } from "@/components/ui/FileUploadButton";
 
 export function SchoolSettingsClient({
   initial,
@@ -13,6 +14,7 @@ export function SchoolSettingsClient({
     affiliationNo: string;
     logoUrl: string;
     principalSignature: string;
+    whatsappEnabled: boolean;
     phone: string;
     email: string;
   };
@@ -32,7 +34,7 @@ export function SchoolSettingsClient({
 
   return (
     <Card>
-      <CardHeader><CardTitle>Institution Details</CardTitle></CardHeader>
+      <CardHeader><CardTitle>Institution Details &amp; Notifications</CardTitle></CardHeader>
       <CardContent>
         <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -56,12 +58,25 @@ export function SchoolSettingsClient({
             <Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
           </div>
           <div>
-            <label className="text-xs font-semibold text-slate-600">Logo URL</label>
-            <Input placeholder="https://..." value={form.logoUrl} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} />
+            <label className="text-xs font-semibold text-slate-600">School Logo URL</label>
+            <div className="flex gap-2 mt-1">
+              <Input placeholder="https://..." value={form.logoUrl} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} />
+              <FileUploadButton label="Upload Logo" accept=".png,.jpg,.jpeg" onUploaded={(url) => setForm({ ...form, logoUrl: url })} />
+            </div>
           </div>
           <div>
             <label className="text-xs font-semibold text-slate-600">Principal Signature Text</label>
             <Input value={form.principalSignature} onChange={(e) => setForm({ ...form, principalSignature: e.target.value })} />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.whatsappEnabled}
+                onChange={(e) => setForm({ ...form, whatsappEnabled: e.target.checked })}
+              />
+              Enable Meta WhatsApp Cloud API Alerts (Absent, Fee Receipts, Gate Pass &amp; Infirmary)
+            </label>
           </div>
           <div className="sm:col-span-2 flex items-center justify-between">
             {msg && <span className="text-xs font-medium text-emerald-700">{msg}</span>}

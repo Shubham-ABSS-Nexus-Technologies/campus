@@ -3,6 +3,7 @@ import { GatePassStatus, GatePassType, Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { sendWhatsAppMessage } from "@/lib/whatsapp";
 
 const createPassSchema = z.object({
   studentId: z.string().min(1),
@@ -55,6 +56,23 @@ export async function POST(req: NextRequest) {
         status: GatePassStatus.APPROVED,
       },
     });
+
+    try {
+      const [reqUser, school] = await Promise.all([
+        prisma.user.findUnique({ where: { id: session.userId }, select: { phone: true } }),
+        prisma.school.findUnique({ where: { id: schoolId }, select: { name: true, whatsappEnabled: true } }),
+      ]);
+      if (reqUser?.phone && school) {
+        void sendWhatsAppMessage({
+          toPhone: reqUser.phone,
+          templateName: "gatepass_approved",
+          bodyText: `${school.name}: Early-leave Gate Pass ${passCode} approved. Show QR at school gate.`,
+          schoolWhatsappEnabled: school.whatsappEnabled,
+        });
+      }
+    } catch {
+      // non-blocking
+    }
 
     return NextResponse.json({ gatePass }, { status: 201 });
   } catch {

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { sendAbsentAlertEmail } from "@/lib/mail";
+import { sendWhatsAppMessage } from "@/lib/whatsapp";
 
 const attendanceBatchSchema = z.object({
   sectionId: z.string().min(1),
@@ -125,9 +126,9 @@ export async function POST(req: NextRequest) {
         const absentStudents = await prisma.studentProfile.findMany({
           where: { id: { in: absentAlerts }, schoolId },
           include: {
-            school: { select: { name: true } },
+            school: { select: { name: true, whatsappEnabled: true } },
             parents: {
-              include: { parent: { include: { user: { select: { email: true, name: true } } } } },
+              include: { parent: { include: { user: { select: { email: true, name: true, phone: true } } } } },
               take: 1,
             },
           },
@@ -141,6 +142,14 @@ export async function POST(req: NextRequest) {
               studentName: `${stu.firstName} ${stu.lastName}`,
               schoolName: stu.school.name,
               date,
+            });
+          }
+          if (pUser?.phone) {
+            void sendWhatsAppMessage({
+              toPhone: pUser.phone,
+              templateName: "absent_alert",
+              bodyText: `${stu.school.name}: ${stu.firstName} ${stu.lastName} was marked ABSENT on ${date}.`,
+              schoolWhatsappEnabled: stu.school.whatsappEnabled,
             });
           }
         }
