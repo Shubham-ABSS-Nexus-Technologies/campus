@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/password";
-import { signSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { signSessionToken, SESSION_COOKIE_NAME, type RoleAssignmentClaim } from "@/lib/auth";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -10,6 +10,19 @@ const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
 });
+
+const ROLE_CODE_HOME: Record<string, string> = {
+  OWNER_CHAIRMAN: "/ops/group-overview",
+  CEO_DIRECTOR: "/ops/group-overview",
+  CENTRAL_ADMIN: "/ops/group-overview",
+  RECEPTIONIST: "/ops/front-desk",
+  ADMISSION_OFFICER: "/ops/front-desk",
+  WARDEN: "/ops/hostel",
+  LAB_ASSISTANT: "/ops/labs",
+  NURSE: "/ops/infirmary",
+  DRIVER: "/ops/driver",
+  LIBRARIAN: "/admin/library",
+};
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,6 +34,7 @@ export async function POST(req: NextRequest) {
         { status: 429 }
       );
     }
+
     const body = await req.json();
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
@@ -33,7 +47,13 @@ export async function POST(req: NextRequest) {
     const { email, password } = parsed.data;
     const user = await prisma.user.findUnique({
       where: { email: email.toLowerCase().trim() },
-      include: { school: true },
+      include: {
+        school: true,
+        roleAssignments: {
+          include: { roleDef: true },
+          orderBy: { isPrimary: "desc" },
+        },
+      },
     });
 
     if (!user || !user.isActive) {
@@ -45,7 +65,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid credentials." }, { status: 401 });
     }
 
-    // Enforce tenant subdomain match if accessed via a school subdomain
     const tenantSlug = req.headers.get("x-tenant-slug");
     if (tenantSlug && user.role !== "SUPER_ADMIN" && user.school?.slug !== tenantSlug) {
       return NextResponse.json(
@@ -66,6 +85,20 @@ export async function POST(req: NextRequest) {
       data: { lastLoginAt: new Date() },
     });
 
+    const assignments: RoleAssignmentClaim[] = user.roleAssignments
+      .filter((a) => a.roleDef.isEnabled)
+      .map((a) => ({
+        roleCode: a.roleDef.code,
+        displayName: a.roleDef.displayName,
+        branchId: a.branchId ?? user.schoolId,
+        branchName: user.school?.name ?? null,
+        permissions: a.roleDef.permissions,
+      }));
+
+    const primary = assignments[0];
+    const redirectTo =
+      (primary && ROLE_CODE_HOME[primary.roleCode]) ?? ROLE_HOME_ROUTE[user.role];
+
     const token = await signSessionToken({
       userId: user.id,
       email: user.email,
@@ -74,6 +107,11 @@ export async function POST(req: NextRequest) {
       schoolId: user.schoolId,
       schoolSlug: user.school?.slug ?? null,
       schoolName: user.school?.name ?? "CampusCore Platform",
+      organizationId: user.school?.organizationId ?? null,
+      activeRoleCode: primary?.roleCode ?? user.role,
+      activeRoleLabel: primary?.displayName,
+      activePermissions: primary?.permissions ?? [],
+      assignments,
     });
 
     const response = NextResponse.json({
@@ -82,10 +120,11 @@ export async function POST(req: NextRequest) {
         name: user.name,
         email: user.email,
         role: user.role,
+        activeRoleCode: primary?.roleCode ?? user.role,
         schoolId: user.schoolId,
         schoolName: user.school?.name ?? null,
       },
-      redirectTo: ROLE_HOME_ROUTE[user.role],
+      redirectTo,
     });
 
     response.cookies.set(SESSION_COOKIE_NAME, token, {

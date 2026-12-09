@@ -33,13 +33,15 @@ import {
   Library,
   Receipt,
   ShieldAlert,
+  ShieldCheck,
+  HeartPulse,
   LifeBuoy,
   Settings,
   ChevronDown,
   ChevronRight,
 } from "lucide-react";
 import type { SessionPayload } from "@/lib/auth";
-import { ROLE_LABELS, ROLE_NAV_ITEMS, type NavItem } from "@/lib/rbac";
+import { getNavItemsForSession, ROLE_LABELS, type NavItem } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -68,15 +70,19 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Library,
   Receipt,
   ShieldAlert,
+  ShieldCheck,
+  HeartPulse,
   LifeBuoy,
   Settings,
 };
 
 export function DashboardShell({
   session,
+  branches = [],
   children,
 }: {
   session: SessionPayload;
+  branches?: Array<{ id: string; name: string }>;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -84,7 +90,20 @@ export function DashboardShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
-  const navItems = ROLE_NAV_ITEMS[session.role] ?? [];
+  const navItems = getNavItemsForSession(session.role, session.activePermissions ?? []);
+
+  async function switchContext(payload: { roleCode?: string; branchId?: string }) {
+    const res = await fetch("/api/auth/switch-role", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      router.push(data.redirectTo);
+      router.refresh();
+    }
+  }
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -219,14 +238,34 @@ export function DashboardShell({
             </span>
           </div>
           <div className="flex items-center gap-2 text-xs">
-            {session.schoolSlug && (
-              <span className="hidden sm:inline-flex rounded-full bg-blue-50 px-2.5 py-1 font-medium text-blue-700 border border-blue-200">
-                {session.schoolSlug}.campuscore.app
+            {branches.length > 1 && (
+              <select
+                aria-label="Switch Branch"
+                value={session.schoolId ?? ""}
+                onChange={(e) => switchContext({ branchId: e.target.value })}
+                className="hidden md:block rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700"
+              >
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            )}
+            {(session.assignments?.length ?? 0) > 1 ? (
+              <select
+                aria-label="Switch Role"
+                value={session.activeRoleCode ?? ""}
+                onChange={(e) => switchContext({ roleCode: e.target.value })}
+                className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700"
+              >
+                {session.assignments?.map((a) => (
+                  <option key={a.roleCode} value={a.roleCode}>{a.displayName}</option>
+                ))}
+              </select>
+            ) : (
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+                {session.activeRoleLabel ?? ROLE_LABELS[session.role]}
               </span>
             )}
-            <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
-              {ROLE_LABELS[session.role]}
-            </span>
           </div>
         </header>
 

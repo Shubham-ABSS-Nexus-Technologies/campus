@@ -4,6 +4,14 @@ import { cookies } from "next/headers";
 
 export const SESSION_COOKIE_NAME = "campuscore_session";
 
+export interface RoleAssignmentClaim {
+  roleCode: string;
+  displayName: string;
+  branchId: string | null;
+  branchName: string | null;
+  permissions: string[];
+}
+
 export interface SessionPayload {
   userId: string;
   email: string;
@@ -12,6 +20,11 @@ export interface SessionPayload {
   schoolId: string | null;
   schoolSlug: string | null;
   schoolName: string | null;
+  organizationId?: string | null;
+  activeRoleCode?: string;
+  activeRoleLabel?: string;
+  activePermissions?: string[];
+  assignments?: RoleAssignmentClaim[];
 }
 
 function getAuthSecret(): Uint8Array {
@@ -53,4 +66,11 @@ export async function requireAuth(allowedRoles?: Role[]): Promise<SessionPayload
     throw new Error("FORBIDDEN");
   }
   return session;
+}
+
+export function hasActivePermission(session: SessionPayload, permissionKey: string): boolean {
+  if (session.role === Role.SUPER_ADMIN || session.role === Role.SCHOOL_ADMIN) {
+    return true;
+  }
+  return session.activePermissions?.includes(permissionKey) ?? false;
 }

@@ -116,7 +116,15 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
 
     { label: "Audit Logs", href: "/admin/audit-logs", icon: "ShieldAlert", group: "Governance" },
     { label: "Campus Helpdesk", href: "/admin/helpdesk", icon: "LifeBuoy", group: "Governance" },
+    { label: "Roles & Permissions", href: "/admin/settings/roles", icon: "ShieldCheck", group: "Governance" },
     { label: "School Settings", href: "/admin/settings", icon: "Settings", group: "Governance" },
+
+    { label: "Group Overview", href: "/ops/group-overview", icon: "Building2", group: "Operations Suite" },
+    { label: "Front Desk", href: "/ops/front-desk", icon: "UserPlus", group: "Operations Suite" },
+    { label: "Hostel Manager", href: "/ops/hostel", icon: "Building2", group: "Operations Suite" },
+    { label: "Lab Assets & Slots", href: "/ops/labs", icon: "Sparkles", group: "Operations Suite" },
+    { label: "Infirmary / Nurse", href: "/ops/infirmary", icon: "HeartPulse", group: "Operations Suite" },
+    { label: "Driver Trip Desk", href: "/ops/driver", icon: "Bus", group: "Operations Suite" },
   ],
   TEACHER: [
     { label: "Teacher Hub", href: "/teacher", icon: "LayoutDashboard" },
@@ -150,3 +158,27 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Gate Pass Scanner", href: "/gatekeeper", icon: "QrCode" },
   ],
 };
+
+export function getNavItemsForSession(
+  role: Role,
+  activePermissions: string[] = []
+): NavItem[] {
+  const base = ROLE_NAV_ITEMS[role] ?? [];
+  if (role === Role.SCHOOL_ADMIN || role === Role.SUPER_ADMIN) {
+    return base;
+  }
+
+  const extra: NavItem[] = [];
+  const has = (p: string) => activePermissions.includes(p);
+
+  if (has("org.overview")) extra.push({ label: "Group Overview", href: "/ops/group-overview", icon: "Building2" });
+  if (has("frontdesk.manage")) extra.push({ label: "Front Desk", href: "/ops/front-desk", icon: "UserPlus" });
+  if (has("hostel.manage")) extra.push({ label: "Hostel Manager", href: "/ops/hostel", icon: "Building2" });
+  if (has("lab.manage")) extra.push({ label: "Lab Assets", href: "/ops/labs", icon: "Sparkles" });
+  if (has("infirmary.view")) extra.push({ label: "Infirmary", href: "/ops/infirmary", icon: "HeartPulse" });
+  if (has("transport.drive")) extra.push({ label: "Driver Trip", href: "/ops/driver", icon: "Bus" });
+  if (has("library.manage")) extra.push({ label: "Library", href: "/admin/library", icon: "Library" });
+
+  const seen = new Set(base.map((i) => i.href));
+  return [...base, ...extra.filter((e) => !seen.has(e.href))];
+}

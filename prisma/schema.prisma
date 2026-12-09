@@ -204,12 +204,44 @@ enum LeadStatus {
   LOST
 }
 
+enum RoleTier {
+  PLATFORM
+  GROUP_LEADERSHIP
+  CAMPUS_LEADERSHIP
+  ACADEMIC
+  ADMIN_OPS
+  FACILITY_OPS
+  END_USER
+}
+
+enum RoleScope {
+  GLOBAL
+  ORG
+  BRANCH
+  DEPARTMENT
+  SECTION
+  SELF
+}
+
 // ============================================================================
-// PLATFORM & TENANT ROOT
+// PLATFORM, ORGANIZATION (MULTI-BRANCH) & TENANT ROOT
 // ============================================================================
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  branches School[]
+
+  @@map("organizations")
+}
 
 model School {
   id               String    @id @default(cuid())
+  organizationId   String?   @map("organization_id")
   name             String
   slug             String    @unique // Used as subdomain: <slug>.campuscore.app
   customDomain     String?   @unique @map("custom_domain")
@@ -232,7 +264,16 @@ model School {
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
   // Relations
+  organization        Organization?         @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   users               User[]
+  roleDefinitions     RoleDefinition[]
+  roleAssignments     UserRoleAssignment[]
+  visitorLogs         VisitorLog[]
+  hostelRooms         HostelRoom[]
+  hostelAllocations   HostelAllocation[]
+  labAssets           LabAsset[]
+  labBookings         LabBooking[]
+  medicalRecords      MedicalRecord[]
   auditLogs           AuditLog[]
   academicYears       AcademicYear[]
   classLevels         ClassLevel[]
@@ -319,6 +360,8 @@ model User {
   recordedExpenses    SchoolExpense[]
   createdTickets      HelpdeskTicket[]   @relation("TicketCreator")
   assignedTickets     HelpdeskTicket[]   @relation("TicketAssignee")
+  roleAssignments     UserRoleAssignment[]
+  recordedMedical     MedicalRecord[]    @relation("MedicalRecordedBy")
 
   @@index([schoolId])
   @@index([schoolId, role])
@@ -591,6 +634,8 @@ model StudentProfile {
   transport           StudentTransport?
   gatePasses          GatePass[]
   certificates        StudentCertificate[]
+  hostelAllocations   HostelAllocation[]
+  medicalRecords      MedicalRecord[]
 
   @@unique([schoolId, admissionNumber])
   @@unique([schoolId, sectionId, rollNumber])
@@ -1250,4 +1295,157 @@ model DemoLead {
 
   @@index([status, createdAt])
   @@map("demo_leads")
+}
+
+// ============================================================================
+// STEP 8: DYNAMIC PBAC (25 CONFIGURABLE ROLES) & OPERATIONS MICRO-MODULES
+// ============================================================================
+
+model RoleDefinition {
+  id             String    @id @default(cuid())
+  schoolId       String    @map("school_id")
+  code           String
+  displayName    String    @map("display_name")
+  tier           RoleTier
+  scope          RoleScope
+  isEnabled      Boolean   @default(true) @map("is_enabled")
+  isSystemPreset Boolean   @default(true) @map("is_system_preset")
+  permissions    String[]  @default([])
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  school      School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  assignments UserRoleAssignment[]
+
+  @@unique([schoolId, code])
+  @@index([schoolId, isEnabled])
+  @@map("role_definitions")
+}
+
+model UserRoleAssignment {
+  id             String   @id @default(cuid())
+  schoolId       String   @map("school_id")
+  userId         String   @map("user_id")
+  roleDefId      String   @map("role_def_id")
+  branchId       String?  @map("branch_id")
+  departmentName String?  @map("department_name")
+  sectionId      String?  @map("section_id")
+  routeId        String?  @map("route_id")
+  isPrimary      Boolean  @default(false) @map("is_primary")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleDef RoleDefinition @relation(fields: [roleDefId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleDefId])
+  @@index([schoolId, userId])
+  @@map("user_role_assignments")
+}
+
+model VisitorLog {
+  id          String    @id @default(cuid())
+  schoolId    String    @map("school_id")
+  visitorName String    @map("visitor_name")
+  phone       String
+  purpose     String
+  personToMeet String   @map("person_to_meet")
+  type        String    @default("VISITOR") // VISITOR | CALL_ENQUIRY
+  checkInAt   DateTime  @default(now()) @map("check_in_at")
+  checkOutAt  DateTime? @map("check_out_at")
+  notes       String?
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, checkInAt])
+  @@map("visitor_logs")
+}
+
+model HostelRoom {
+  id           String   @id @default(cuid())
+  schoolId     String   @map("school_id")
+  blockName    String   @map("block_name")
+  roomNumber   String   @map("room_number")
+  capacity     Int      @default(4)
+  occupiedBeds Int      @default(0) @map("occupied_beds")
+  wardenName   String?  @map("warden_name")
+
+  school      School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  allocations HostelAllocation[]
+
+  @@unique([schoolId, blockName, roomNumber])
+  @@index([schoolId])
+  @@map("hostel_rooms")
+}
+
+model HostelAllocation {
+  id         String   @id @default(cuid())
+  schoolId   String   @map("school_id")
+  roomId     String   @map("room_id")
+  studentId  String   @map("student_id")
+  bedNumber  String   @map("bed_number")
+  outpassStatus String @default("IN_HOSTEL") @map("outpass_status") // IN_HOSTEL | ON_LEAVE
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  room    HostelRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, studentId])
+  @@index([schoolId, roomId])
+  @@map("hostel_allocations")
+}
+
+model LabAsset {
+  id          String   @id @default(cuid())
+  schoolId    String   @map("school_id")
+  labName     String   @map("lab_name") // Physics Lab, Chemistry Lab, Computer Lab
+  itemName    String   @map("item_name")
+  quantity    Int      @default(1)
+  condition   String   @default("GOOD") // GOOD | NEEDS_REPAIR
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  school   School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  bookings LabBooking[]
+
+  @@index([schoolId, labName])
+  @@map("lab_assets")
+}
+
+model LabBooking {
+  id          String   @id @default(cuid())
+  schoolId    String   @map("school_id")
+  assetId     String?  @map("asset_id")
+  labName     String   @map("lab_name")
+  className   String   @map("class_name")
+  teacherName String   @map("teacher_name")
+  slotDate    DateTime @map("slot_date") @db.Date
+  slotTime    String   @map("slot_time")
+  topic       String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  school School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  asset  LabAsset? @relation(fields: [assetId], references: [id], onDelete: SetNull)
+
+  @@index([schoolId, slotDate])
+  @@map("lab_bookings")
+}
+
+model MedicalRecord {
+  id             String   @id @default(cuid())
+  schoolId       String   @map("school_id")
+  studentId      String   @map("student_id")
+  visitDate      DateTime @default(now()) @map("visit_date")
+  symptoms       String
+  treatment      String
+  notesEncrypted String?  @map("notes_encrypted") // AES-256-GCM encrypted medical notes
+  parentNotified Boolean  @default(false) @map("parent_notified")
+  recordedById   String   @map("recorded_by_id")
+
+  school     School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  recordedBy User           @relation("MedicalRecordedBy", fields: [recordedById], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, visitDate])
+  @@map("medical_records")
 }

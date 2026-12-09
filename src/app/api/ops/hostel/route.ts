@@ -1,0 +1,58 @@
+import { NextRequest, NextResponse } from "next/server";
+import { hasActivePermission, requireAuth } from "@/lib/auth";
+import { assertTenantId, prisma } from "@/lib/prisma";
+
+export async function POST(req: NextRequest) {
+  try {
+    const session = await requireAuth();
+    if (!hasActivePermission(session, "hostel.manage")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const schoolId = assertTenantId(session.schoolId);
+    const body = await req.json();
+
+    if (body.action === "CREATE_ROOM") {
+      const room = await prisma.hostelRoom.create({
+        data: {
+          schoolId,
+          blockName: body.blockName,
+          roomNumber: body.roomNumber,
+          capacity: Number(body.capacity) || 4,
+          wardenName: body.wardenName,
+        },
+      });
+      return NextResponse.json({ room }, { status: 201 });
+    }
+
+    if (body.action === "ALLOCATE") {
+      const alloc = await prisma.$transaction(async (tx) => {
+        const created = await tx.hostelAllocation.create({
+          data: {
+            schoolId,
+            roomId: body.roomId,
+            studentId: body.studentId,
+            bedNumber: body.bedNumber ?? "B1",
+          },
+        });
+        await tx.hostelRoom.update({
+          where: { id: body.roomId },
+          data: { occupiedBeds: { increment: 1 } },
+        });
+        return created;
+      });
+      return NextResponse.json({ alloc }, { status: 201 });
+    }
+
+    if (body.action === "TOGGLE_OUTPASS") {
+      await prisma.hostelAllocation.updateMany({
+        where: { id: body.allocationId, schoolId },
+        data: { outpassStatus: body.outpassStatus },
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
+  } catch {
+    return NextResponse.json({ error: "Hostel operation failed" }, { status: 400 });
+  }
+}

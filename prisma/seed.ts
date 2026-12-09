@@ -7,6 +7,8 @@ import {
   SubjectType,
 } from "@prisma/client";
 import { hashPassword } from "../src/lib/password";
+import { ROLE_PRESETS_25 } from "../src/lib/role-presets";
+import { encryptField } from "../src/lib/crypto";
 
 const prisma = new PrismaClient();
 
@@ -699,6 +701,215 @@ async function main() {
           notes: "Looking for QR gate pass & transport tracking.",
         },
       ],
+    });
+  }
+
+  // 16. Step 8 Seed: Sunrise Education Group (2 Branches), 25 Role Presets & Ops Records
+  const org = await prisma.organization.upsert({
+    where: { slug: "sunrise-group" },
+    update: {},
+    create: {
+      name: "Sunrise Education Group",
+      slug: "sunrise-group",
+    },
+  });
+
+  await prisma.school.update({
+    where: { id: school.id },
+    data: { organizationId: org.id },
+  });
+
+  const branchWest = await prisma.school.upsert({
+    where: { slug: "sunrise-west" },
+    update: { organizationId: org.id },
+    create: {
+      organizationId: org.id,
+      name: "Sunrise Public School (West Campus)",
+      slug: "sunrise-west",
+      board: BoardType.CBSE,
+      email: "west@sunrise.com",
+      phone: "+91-11-45678955",
+      city: "Gurugram",
+      state: "Haryana",
+      subscriptionPlan: "ENTERPRISE",
+    },
+  });
+
+  // Seed all 25 RoleDefinitions for main branch
+  const roleMap: Record<string, string> = {};
+  for (const preset of ROLE_PRESETS_25) {
+    const rd = await prisma.roleDefinition.upsert({
+      where: { schoolId_code: { schoolId: school.id, code: preset.code } },
+      update: {
+        displayName: preset.displayName,
+        tier: preset.tier,
+        scope: preset.scope,
+        permissions: preset.permissions,
+      },
+      create: {
+        schoolId: school.id,
+        code: preset.code,
+        displayName: preset.displayName,
+        tier: preset.tier,
+        scope: preset.scope,
+        isEnabled: preset.defaultEnabled,
+        isSystemPreset: true,
+        permissions: preset.permissions,
+      },
+    });
+    roleMap[preset.code] = rd.id;
+  }
+
+  // Multi-role assignment for Teacher (HoD + Class Teacher) & Principal
+  if (adminUser && roleMap["PRINCIPAL"]) {
+    await prisma.userRoleAssignment.upsert({
+      where: { userId_roleDefId: { userId: adminUser.id, roleDefId: roleMap["PRINCIPAL"] } },
+      update: {},
+      create: {
+        schoolId: school.id,
+        userId: adminUser.id,
+        roleDefId: roleMap["PRINCIPAL"],
+        branchId: school.id,
+        isPrimary: true,
+      },
+    });
+  }
+
+  if (roleMap["HOD"] && roleMap["CLASS_TEACHER"]) {
+    await prisma.userRoleAssignment.upsert({
+      where: { userId_roleDefId: { userId: teacherUser.id, roleDefId: roleMap["HOD"] } },
+      update: {},
+      create: {
+        schoolId: school.id,
+        userId: teacherUser.id,
+        roleDefId: roleMap["HOD"],
+        departmentName: "Mathematics",
+        isPrimary: true,
+      },
+    });
+    await prisma.userRoleAssignment.upsert({
+      where: { userId_roleDefId: { userId: teacherUser.id, roleDefId: roleMap["CLASS_TEACHER"] } },
+      update: {},
+      create: {
+        schoolId: school.id,
+        userId: teacherUser.id,
+        roleDefId: roleMap["CLASS_TEACHER"],
+        sectionId: section10A.id,
+        isPrimary: false,
+      },
+    });
+  }
+
+  // Sample Users for Key New Roles (Chairman, Warden, Nurse, Receptionist, Librarian, Driver, Lab Assistant)
+  const newRoleUsers = [
+    { email: "chairman@sunrise.com", name: "Shri R.K. Bansal (Chairman)", baseRole: Role.SCHOOL_ADMIN, roleCode: "OWNER_CHAIRMAN" },
+    { email: "warden@sunrise.com", name: "Suresh Tiwari (Hostel Warden)", baseRole: Role.TEACHER, roleCode: "WARDEN" },
+    { email: "nurse@sunrise.com", name: "Sister Anita Roy (Nurse)", baseRole: Role.TEACHER, roleCode: "NURSE" },
+    { email: "receptionist@sunrise.com", name: "Pooja Malhotra (Front Desk)", baseRole: Role.ACCOUNTANT, roleCode: "RECEPTIONIST" },
+    { email: "librarian@sunrise.com", name: "Alok Sen (Librarian)", baseRole: Role.TEACHER, roleCode: "LIBRARIAN" },
+    { email: "driver@sunrise.com", name: "Mahesh Yadav (Bus Driver)", baseRole: Role.GATEKEEPER, roleCode: "DRIVER" },
+    { email: "lab@sunrise.com", name: "Deepak Kumar (Lab Assistant)", baseRole: Role.TEACHER, roleCode: "LAB_ASSISTANT" },
+  ];
+
+  for (const nu of newRoleUsers) {
+    const u = await prisma.user.upsert({
+      where: { email: nu.email },
+      update: { passwordHash },
+      create: {
+        schoolId: school.id,
+        email: nu.email,
+        name: nu.name,
+        passwordHash,
+        role: nu.baseRole,
+      },
+    });
+    if (roleMap[nu.roleCode]) {
+      await prisma.userRoleAssignment.upsert({
+        where: { userId_roleDefId: { userId: u.id, roleDefId: roleMap[nu.roleCode] } },
+        update: {},
+        create: {
+          schoolId: school.id,
+          userId: u.id,
+          roleDefId: roleMap[nu.roleCode],
+          branchId: nu.roleCode === "OWNER_CHAIRMAN" ? branchWest.id : school.id,
+          isPrimary: true,
+        },
+      });
+    }
+  }
+
+  // Sample Operational Records (Front Desk, Hostel, Labs, Infirmary)
+  if ((await prisma.visitorLog.count({ where: { schoolId: school.id } })) === 0) {
+    await prisma.visitorLog.create({
+      data: {
+        schoolId: school.id,
+        visitorName: "Rajeev Khanna",
+        phone: "+91-9811554433",
+        purpose: "Class 6 Admission Enquiry",
+        personToMeet: "Admission Officer",
+        type: "VISITOR",
+      },
+    });
+  }
+
+  const hostelRoom = await prisma.hostelRoom.upsert({
+    where: { schoolId_blockName_roomNumber: { schoolId: school.id, blockName: "Tagore Bhawan", roomNumber: "104" } },
+    update: {},
+    create: {
+      schoolId: school.id,
+      blockName: "Tagore Bhawan",
+      roomNumber: "104",
+      capacity: 4,
+      occupiedBeds: 1,
+      wardenName: "Suresh Tiwari",
+    },
+  });
+
+  if (riya) {
+    await prisma.hostelAllocation.upsert({
+      where: { schoolId_studentId: { schoolId: school.id, studentId: riya.id } },
+      update: {},
+      create: {
+        schoolId: school.id,
+        roomId: hostelRoom.id,
+        studentId: riya.id,
+        bedNumber: "B2",
+      },
+    });
+  }
+
+  if ((await prisma.labAsset.count({ where: { schoolId: school.id } })) === 0) {
+    await prisma.labAsset.createMany({
+      data: [
+        { schoolId: school.id, labName: "Physics Lab", itemName: "Optical Bench Set", quantity: 12, condition: "GOOD" },
+        { schoolId: school.id, labName: "Chemistry Lab", itemName: "Digital Titration Burettes", quantity: 20, condition: "GOOD" },
+        { schoolId: school.id, labName: "Computer Lab", itemName: "Workstation PCs", quantity: 35, condition: "GOOD" },
+      ],
+    });
+    await prisma.labBooking.create({
+      data: {
+        schoolId: school.id,
+        labName: "Physics Lab",
+        className: "Class 10-A",
+        teacherName: "Priya Nair",
+        slotDate: new Date(),
+        slotTime: "10:15 - 11:00",
+        topic: "Refraction through Glass Prism",
+      },
+    });
+  }
+
+  if (riya && (await prisma.medicalRecord.count({ where: { schoolId: school.id } })) === 0) {
+    await prisma.medicalRecord.create({
+      data: {
+        schoolId: school.id,
+        studentId: riya.id,
+        symptoms: "Mild headache during morning assembly",
+        treatment: "Rested 20 mins in infirmary, hydrated",
+        notesEncrypted: encryptField("BP normal, no fever. Parent informed via SMS."),
+        parentNotified: true,
+        recordedById: teacherUser.id,
+      },
     });
   }
 

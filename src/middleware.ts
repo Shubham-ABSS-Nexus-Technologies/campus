@@ -24,6 +24,7 @@ const DASHBOARD_PREFIXES = [
   "/parent",
   "/accountant",
   "/gatekeeper",
+  "/ops",
 ];
 
 function extractTenantSlug(host: string | null): string | null {
@@ -92,7 +93,7 @@ export async function middleware(request: NextRequest) {
   const isDashboardRoute = DASHBOARD_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
-  if (isDashboardRoute) {
+  if (isDashboardRoute && !pathname.startsWith("/ops")) {
     const allowed = ROLE_ALLOWED_PREFIXES[session.role] ?? [];
     const hasAccess = allowed.some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
