@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Save, Trash2, AlertTriangle } from "lucide-react";
+import { Save, Trash2, AlertTriangle, Eye, EyeOff, ShieldAlert } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { getAppDomain } from "@/lib/host";
 
@@ -36,6 +36,8 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
   const [errMsg, setErrMsg] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<TenantRow | null>(null);
   const [confirmSlug, setConfirmSlug] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const domain = getAppDomain();
@@ -84,6 +86,7 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
         body: JSON.stringify({
           id: deleteTarget.id,
           confirmSlug,
+          adminPassword,
         }),
       });
       const data = await res.json();
@@ -95,6 +98,7 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
       setMsg(`Permanently deleted "${deleteTarget.name}" (${deleteTarget.slug}) and all its data.`);
       setDeleteTarget(null);
       setConfirmSlug("");
+      setAdminPassword("");
     } catch {
       setErrMsg("Network error while deleting school.");
     } finally {
@@ -137,63 +141,8 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
               <Button size="sm" onClick={() => saveSchool(s)}>
                 <Save className="h-4 w-4" /> Save Changes
               </Button>
-              <Button
-                size="sm"
-                variant="destructive"
-                onClick={() => {
-                  setDeleteTarget(s);
-                  setConfirmSlug("");
-                  setErrMsg("");
-                }}
-              >
-                <Trash2 className="h-4 w-4" /> Delete
-              </Button>
             </div>
           </CardHeader>
-          {deleteTarget?.id === s.id && (
-            <div className="mx-5 mb-3 rounded-lg border border-red-200 bg-red-50 p-4 space-y-3">
-              <div className="flex items-start gap-2 text-xs text-red-800">
-                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
-                <div>
-                  <p className="font-bold">Permanent Deletion Warning</p>
-                  <p>
-                    This will permanently delete <strong>{s.name}</strong> and ALL its users,
-                    students, staff, fee invoices, exam marks, LMS courses, and logs. Type{" "}
-                    <code className="rounded bg-red-100 px-1 py-0.5 font-mono font-semibold">
-                      {s.slug}
-                    </code>{" "}
-                    to confirm:
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  value={confirmSlug}
-                  onChange={(e) => setConfirmSlug(e.target.value)}
-                  placeholder={`Type "${s.slug}"`}
-                  className="max-w-xs bg-white"
-                />
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  disabled={deleting || confirmSlug.trim().toLowerCase() !== s.slug.toLowerCase()}
-                  onClick={handleConfirmDelete}
-                >
-                  {deleting ? "Deleting..." : "Confirm Permanent Delete"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setDeleteTarget(null);
-                    setConfirmSlug("");
-                  }}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          )}
           <CardContent className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
@@ -246,6 +195,104 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
                   );
                 })}
               </div>
+            </div>
+
+            {/* Danger Zone */}
+            <div className="border-t border-red-100 pt-3">
+              {deleteTarget?.id !== s.id ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                    <ShieldAlert className="h-4 w-4 text-red-500" />
+                    <span>
+                      <strong className="text-slate-700">Danger Zone:</strong> Permanently delete this school and all its data.
+                    </span>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-red-200 text-red-700 hover:bg-red-50"
+                    onClick={() => {
+                      setDeleteTarget(s);
+                      setConfirmSlug("");
+                      setAdminPassword("");
+                      setErrMsg("");
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Delete School...
+                  </Button>
+                </div>
+              ) : (
+                <div className="rounded-lg border border-red-200 bg-red-50 p-4 space-y-3">
+                  <div className="flex items-start gap-2 text-xs text-red-800">
+                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+                    <div>
+                      <p className="font-bold">Security Verification Required</p>
+                      <p>
+                        This will permanently erase <strong>{s.name}</strong> and ALL its users,
+                        students, staff, fees, exams, LMS courses, and logs. Enter the school slug{" "}
+                        <code className="rounded bg-red-100 px-1 py-0.5 font-mono font-semibold">
+                          {s.slug}
+                        </code>{" "}
+                        and your <strong>Super Admin password</strong> to confirm:
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2 max-w-xl">
+                    <Input
+                      value={confirmSlug}
+                      onChange={(e) => setConfirmSlug(e.target.value)}
+                      placeholder={`Type school slug "${s.slug}"`}
+                      className="bg-white"
+                    />
+                    <div className="relative">
+                      <Input
+                        type={showDeletePassword ? "text" : "password"}
+                        value={adminPassword}
+                        onChange={(e) => setAdminPassword(e.target.value)}
+                        placeholder="Your Super Admin password"
+                        className="bg-white pr-9"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowDeletePassword((v) => !v)}
+                        className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        aria-label={showDeletePassword ? "Hide password" : "Show password"}
+                      >
+                        {showDeletePassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      disabled={
+                        deleting ||
+                        confirmSlug.trim().toLowerCase() !== s.slug.toLowerCase() ||
+                        adminPassword.length < 6
+                      }
+                      onClick={handleConfirmDelete}
+                    >
+                      {deleting ? "Deleting..." : "Confirm Permanent Delete"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setDeleteTarget(null);
+                        setConfirmSlug("");
+                        setAdminPassword("");
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { BoardType, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { hashPassword } from "@/lib/password";
+import { hashPassword, verifyPassword } from "@/lib/password";
 import { requireAuth } from "@/lib/auth";
 import { isReservedSubdomain } from "@/lib/tenant";
 
@@ -143,14 +143,38 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    await requireAuth([Role.SUPER_ADMIN]);
-    const { id, confirmSlug } = (await req.json()) as {
+    const session = await requireAuth([Role.SUPER_ADMIN]);
+    const { id, confirmSlug, adminPassword } = (await req.json()) as {
       id?: string;
       confirmSlug?: string;
+      adminPassword?: string;
     };
 
     if (!id) {
       return NextResponse.json({ error: "School ID is required." }, { status: 400 });
+    }
+
+    if (!adminPassword || adminPassword.length < 6) {
+      return NextResponse.json(
+        { error: "Your Super Admin password is required to delete a school." },
+        { status: 400 }
+      );
+    }
+
+    const adminUser = await prisma.user.findUnique({
+      where: { id: session.userId },
+      select: { passwordHash: true, role: true },
+    });
+    if (!adminUser || adminUser.role !== Role.SUPER_ADMIN) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    }
+
+    const validPassword = await verifyPassword(adminPassword, adminUser.passwordHash);
+    if (!validPassword) {
+      return NextResponse.json(
+        { error: "Incorrect Super Admin password. Deletion blocked." },
+        { status: 403 }
+      );
     }
 
     const school = await prisma.school.findUnique({
