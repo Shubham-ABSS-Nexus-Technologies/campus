@@ -18,14 +18,13 @@ function isAllowedHostname(hostname: string | undefined): boolean {
   if (configured.length > 0) {
     return configured.some((pattern) => {
       if (pattern.startsWith("*.")) {
-        const suffix = pattern.slice(1); // ".campuscore.website"
+        const suffix = pattern.slice(1);
         return normalized.endsWith(suffix) || normalized === pattern.slice(2);
       }
       return normalized === pattern;
     });
   }
 
-  // Automatic allowlist from NEXT_PUBLIC_APP_DOMAIN
   const appDomain = getAppDomain();
   if (
     appDomain !== "localhost" &&
@@ -34,7 +33,6 @@ function isAllowedHostname(hostname: string | undefined): boolean {
     return true;
   }
 
-  // Allow localhost / *.localhost / 127.0.0.1 only outside production
   if (process.env.NODE_ENV !== "production") {
     if (
       normalized === "localhost" ||
@@ -57,8 +55,8 @@ export async function verifyTurnstileToken({
   expectedAction: string;
   clientIp?: string | null;
 }): Promise<TurnstileVerifyResult> {
-  const secret = process.env.TURNSTILE_SECRET;
-  if (!secret || secret.trim().length === 0) {
+  const secret = process.env.TURNSTILE_SECRET?.trim();
+  if (!secret) {
     console.warn(
       "[TURNSTILE] TURNSTILE_SECRET is not set — skipping server-side siteverify."
     );
@@ -69,31 +67,43 @@ export async function verifyTurnstileToken({
     return { ok: false, error: "Please complete the human verification check." };
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10_000);
+
   try {
-    const body = new URLSearchParams({
+    const cleanIp =
+      clientIp && clientIp !== "unknown" ? clientIp.split(",")[0].trim() : undefined;
+
+    const payload: Record<string, string> = {
       secret,
       response: token,
-      ...(clientIp ? { remoteip: clientIp } : {}),
-    });
+      ...(cleanIp ? { remoteip: cleanIp } : {}),
+    };
 
     const res = await fetch(
       "https://challenges.cloudflare.com/turnstile/v0/siteverify",
       {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        signal: AbortSignal.timeout(10_000),
-        body,
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify(payload),
       }
     );
 
     if (!res.ok) {
-      return { ok: false, error: "Verification service unavailable." };
+      const errText = await res.text().catch(() => "");
+      console.error("Turnstile siteverify HTTP error:", res.status, errText);
+      return {
+        ok: false,
+        error: `Verification service unavailable (HTTP ${res.status}).`,
+      };
     }
 
     const result = (await res.json()) as {
       success?: boolean;
       action?: string;
       hostname?: string;
+      "error-codes"?: string[];
     };
 
     if (
@@ -101,6 +111,13 @@ export async function verifyTurnstileToken({
       result.action !== expectedAction ||
       !isAllowedHostname(result.hostname)
     ) {
+      console.warn("Turnstile verification rejected:", {
+        success: result.success,
+        action: result.action,
+        expectedAction,
+        hostname: result.hostname,
+        errors: result["error-codes"],
+      });
       return {
         ok: false,
         error: "Human verification failed. Please retry.",
@@ -108,10 +125,13 @@ export async function verifyTurnstileToken({
     }
 
     return { ok: true };
-  } catch {
+  } catch (err) {
+    console.error("Turnstile siteverify exception:", err);
     return {
       ok: false,
       error: "Verification check timed out. Please retry.",
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
