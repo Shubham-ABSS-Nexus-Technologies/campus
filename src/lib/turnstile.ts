@@ -1,4 +1,22 @@
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { getAppDomain } from "./host";
+
+function getTurnstileSecret(): string | undefined {
+  let raw = process.env.TURNSTILE_SECRET;
+  if (!raw) {
+    try {
+      const ctx = getCloudflareContext();
+      const envRecord = ctx?.env as unknown as Record<string, unknown> | undefined;
+      if (envRecord?.TURNSTILE_SECRET) {
+        raw = String(envRecord.TURNSTILE_SECRET);
+      }
+    } catch {
+      // Not in Cloudflare Worker context
+    }
+  }
+  const cleaned = raw?.trim().replace(/^["']|["']$/g, "").trim();
+  return cleaned || undefined;
+}
 
 export interface TurnstileVerifyResult {
   ok: boolean;
@@ -55,7 +73,7 @@ export async function verifyTurnstileToken({
   expectedAction: string;
   clientIp?: string | null;
 }): Promise<TurnstileVerifyResult> {
-  const secret = process.env.TURNSTILE_SECRET?.trim();
+  const secret = getTurnstileSecret();
   if (!secret) {
     console.warn(
       "[TURNSTILE] TURNSTILE_SECRET is not set — skipping server-side siteverify."
