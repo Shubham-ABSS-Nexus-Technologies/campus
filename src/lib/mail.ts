@@ -137,7 +137,9 @@ export async function sendTenantWelcomeEmail(params: {
   adminName: string;
   schoolName: string;
   subdomainUrl: string;
+  tempPassword?: string;
 }) {
+  const passwordDisplay = params.tempPassword ?? "Password@123";
   await sendEmail({
     to: params.adminEmail,
     subject: `Welcome to CampusCore — ${params.schoolName} Portal Ready`,
@@ -147,7 +149,7 @@ export async function sendTenantWelcomeEmail(params: {
        <p>Your school portal for <strong>${params.schoolName}</strong> is now live!</p>
        <p><strong>Portal URL:</strong> ${params.subdomainUrl}<br/>
        <strong>Admin Email:</strong> ${params.adminEmail}<br/>
-       <strong>Temporary Password:</strong> Password@123</p>
+       <strong>Temporary Password:</strong> ${passwordDisplay}</p>
        <p>Please sign in and update your password &amp; school branding in Settings.</p>`
     ),
   });

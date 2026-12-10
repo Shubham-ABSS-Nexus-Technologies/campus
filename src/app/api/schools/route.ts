@@ -6,6 +6,7 @@ import { hashPassword, verifyPassword } from "@/lib/password";
 import { requireAuth } from "@/lib/auth";
 import { buildSubdomainUrl, isReservedSubdomain } from "@/lib/tenant";
 import { ROLE_PRESETS_25 } from "@/lib/role-presets";
+import { sendTenantWelcomeEmail } from "@/lib/mail";
 
 const createSchoolSchema = z.object({
   name: z.string().min(3),
@@ -144,6 +145,18 @@ export async function POST(req: NextRequest) {
     });
 
     const portalUrl = buildSubdomainUrl(school.slug, "/login", req.headers.get("host"));
+
+    try {
+      void sendTenantWelcomeEmail({
+        adminEmail: normalizedAdminEmail,
+        adminName: d.adminName.trim(),
+        schoolName: school.name,
+        subdomainUrl: portalUrl,
+        tempPassword: plainPassword,
+      });
+    } catch (mailErr) {
+      console.error("Non-blocking school welcome email error:", mailErr);
+    }
 
     return NextResponse.json(
       {
