@@ -1,8 +1,29 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus, Globe, CheckCircle2, XCircle } from "lucide-react";
-import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
+import {
+  Plus,
+  Globe,
+  CheckCircle2,
+  XCircle,
+  Copy,
+  Check,
+  ExternalLink,
+  Wand2,
+  Eye,
+  EyeOff,
+} from "lucide-react";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Input,
+  Select,
+  Badge,
+} from "@/components/ui/primitives";
+import { getAppDomain } from "@/lib/host";
 
 interface SchoolRow {
   id: string;
@@ -17,10 +38,31 @@ interface SchoolRow {
   _count: { students: number; users: number };
 }
 
+interface ProvisionedCredentials {
+  schoolName: string;
+  portalUrl: string;
+  adminEmail: string;
+  adminPassword: string;
+}
+
+function generateStrongPassword() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#";
+  let out = "Campus@";
+  for (let i = 0; i < 5; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
 export function SchoolOnboardingClient({ initialSchools }: { initialSchools: SchoolRow[] }) {
   const [schools, setSchools] = useState(initialSchools);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [showPass, setShowPass] = useState(false);
+  const [credentials, setCredentials] = useState<ProvisionedCredentials | null>(null);
+  const [copied, setCopied] = useState(false);
+
   const [form, setForm] = useState({
     name: "",
     slug: "",
@@ -30,23 +72,56 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
     city: "",
     adminName: "",
     adminEmail: "",
+    adminPassword: "",
   });
+
+  const domain = getAppDomain();
+  const displayDomain = domain === "localhost" ? "campuscore.website" : domain;
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
+    setError("");
     setLoading(true);
-    const res = await fetch("/api/schools", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch("/api/schools", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(
+          typeof data.error === "string"
+            ? data.error
+            : "Failed to onboard school. Please check all fields."
+        );
+        return;
+      }
+
+      if (data.credentials) {
+        setCredentials(data.credentials);
+        setCopied(false);
+      }
+
       const refreshed = await fetch("/api/schools").then((r) => r.json());
       setSchools(refreshed.schools ?? []);
       setShowForm(false);
-      setForm({ name: "", slug: "", board: "CBSE", email: "", phone: "", city: "", adminName: "", adminEmail: "" });
+      setForm({
+        name: "",
+        slug: "",
+        board: "CBSE",
+        email: "",
+        phone: "",
+        city: "",
+        adminName: "",
+        adminEmail: "",
+        adminPassword: "",
+      });
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   async function toggleActive(school: SchoolRow) {
@@ -62,6 +137,20 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
     }
   }
 
+  async function handleCopyCredentials() {
+    if (!credentials) return;
+    const text = [
+      `Welcome to CampusCore — ${credentials.schoolName}`,
+      `Portal URL: ${credentials.portalUrl}`,
+      `Principal Login Email: ${credentials.adminEmail}`,
+      `Temporary Password: ${credentials.adminPassword}`,
+      `(Please sign in and change your password after first login.)`,
+    ].join("\n");
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 3000);
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -72,11 +161,77 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
         </Button>
       </CardHeader>
       <CardContent className="space-y-4">
+        {credentials && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-emerald-900 font-semibold text-sm">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                School Provisioned! Ready-to-Share Principal Credentials
+              </div>
+              <button
+                type="button"
+                onClick={() => setCredentials(null)}
+                className="text-xs text-emerald-700 hover:underline cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-3 rounded-lg bg-white border border-emerald-200 p-3 text-xs">
+              <div>
+                <p className="text-slate-400 font-medium">Portal URL</p>
+                <p className="font-mono font-semibold text-slate-900 break-all">
+                  {credentials.portalUrl}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-400 font-medium">Principal Login Email</p>
+                <p className="font-mono font-semibold text-slate-900 break-all">
+                  {credentials.adminEmail}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-400 font-medium">Initial Password</p>
+                <p className="font-mono font-semibold text-slate-900">
+                  {credentials.adminPassword}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={handleCopyCredentials}>
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" /> Copied for WhatsApp / Email!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" /> Copy Credentials Message
+                  </>
+                )}
+              </Button>
+              <a
+                href={credentials.portalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+              >
+                Open School Portal <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          </div>
+        )}
+
         {showForm && (
           <form
             onSubmit={handleCreate}
-            className="grid gap-3 rounded-xl border border-blue-200 bg-blue-50/40 p-4 sm:grid-cols-2 lg:grid-cols-4"
+            className="grid gap-3 rounded-xl border border-red-200 bg-red-50/40 p-4 sm:grid-cols-2 lg:grid-cols-4"
           >
+            {error && (
+              <div className="sm:col-span-2 lg:col-span-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {error}
+              </div>
+            )}
             <Input
               placeholder="School Name"
               required
@@ -87,7 +242,12 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
               placeholder="Subdomain slug (e.g. oakridge)"
               required
               value={form.slug}
-              onChange={(e) => setForm({ ...form, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""),
+                })
+              }
             />
             <Select value={form.board} onChange={(e) => setForm({ ...form, board: e.target.value })}>
               <option value="CBSE">CBSE</option>
@@ -121,12 +281,41 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
             />
             <Input
               type="email"
-              placeholder="Principal Login Email"
+              placeholder="Principal Login Email (or Gmail)"
               required
               value={form.adminEmail}
               onChange={(e) => setForm({ ...form, adminEmail: e.target.value })}
             />
-            <div className="sm:col-span-2 lg:col-span-4 flex justify-end gap-2">
+            <div className="sm:col-span-2 flex gap-2">
+              <div className="relative flex-1">
+                <Input
+                  type={showPass ? "text" : "password"}
+                  placeholder="Initial Password (leave blank to auto-generate)"
+                  value={form.adminPassword}
+                  onChange={(e) => setForm({ ...form, adminPassword: e.target.value })}
+                  className="pr-9"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPass((v) => !v)}
+                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  aria-label={showPass ? "Hide password" : "Show password"}
+                >
+                  {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setForm({ ...form, adminPassword: generateStrongPassword() });
+                  setShowPass(true);
+                }}
+              >
+                <Wand2 className="h-4 w-4" /> Generate
+              </Button>
+            </div>
+            <div className="sm:col-span-2 flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setShowForm(false)}>
                 Cancel
               </Button>
@@ -157,9 +346,9 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
                     <div className="text-xs text-slate-500">{s.city ?? s.email}</div>
                   </td>
                   <td className="py-3 pr-4">
-                    <span className="inline-flex items-center gap-1 text-xs font-mono text-blue-700 bg-blue-50 px-2 py-1 rounded">
+                    <span className="inline-flex items-center gap-1 text-xs font-mono text-red-700 bg-red-50 px-2 py-1 rounded">
                       <Globe className="h-3 w-3" />
-                      {s.slug}.campuscore.app
+                      {s.slug}.{displayDomain}
                     </span>
                   </td>
                   <td className="py-3 pr-4">

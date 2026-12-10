@@ -4,7 +4,8 @@ import { BoardType, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { requireAuth } from "@/lib/auth";
-import { isReservedSubdomain } from "@/lib/tenant";
+import { buildSubdomainUrl, isReservedSubdomain } from "@/lib/tenant";
+import { ROLE_PRESETS_25 } from "@/lib/role-presets";
 
 const createSchoolSchema = z.object({
   name: z.string().min(3),
@@ -15,6 +16,7 @@ const createSchoolSchema = z.object({
   city: z.string().optional(),
   adminName: z.string().min(2),
   adminEmail: z.string().email(),
+  adminPassword: z.string().min(6).optional().or(z.literal("")),
 });
 
 export async function GET() {
@@ -46,31 +48,55 @@ export async function POST(req: NextRequest) {
 
     const d = parsed.data;
     const normalizedSlug = d.slug.toLowerCase().trim();
+    const normalizedAdminEmail = d.adminEmail.toLowerCase().trim();
+
     if (isReservedSubdomain(normalizedSlug)) {
       return NextResponse.json(
         { error: `Subdomain "${normalizedSlug}" is reserved and cannot be used for a school.` },
         { status: 400 }
       );
     }
-    const passwordHash = await hashPassword("Demo@123");
+
+    const [existingSlug, existingEmail] = await Promise.all([
+      prisma.school.findUnique({ where: { slug: normalizedSlug }, select: { id: true } }),
+      prisma.user.findUnique({ where: { email: normalizedAdminEmail }, select: { id: true } }),
+    ]);
+    if (existingSlug) {
+      return NextResponse.json(
+        { error: `Subdomain "${normalizedSlug}" is already taken.` },
+        { status: 409 }
+      );
+    }
+    if (existingEmail) {
+      return NextResponse.json(
+        { error: `Admin email "${normalizedAdminEmail}" is already registered.` },
+        { status: 409 }
+      );
+    }
+
+    const plainPassword =
+      d.adminPassword && d.adminPassword.trim().length >= 6
+        ? d.adminPassword.trim()
+        : `Campus@${Math.random().toString(36).slice(2, 6).toUpperCase()}26`;
+    const passwordHash = await hashPassword(plainPassword);
 
     const school = await prisma.$transaction(async (tx) => {
       const created = await tx.school.create({
         data: {
-          name: d.name,
-          slug: d.slug.toLowerCase(),
+          name: d.name.trim(),
+          slug: normalizedSlug,
           board: d.board,
-          email: d.email,
-          phone: d.phone,
-          city: d.city,
+          email: d.email.trim(),
+          phone: d.phone.trim(),
+          city: d.city?.trim() || undefined,
         },
       });
 
       await tx.user.create({
         data: {
           schoolId: created.id,
-          name: d.adminName,
-          email: d.adminEmail.toLowerCase(),
+          name: d.adminName.trim(),
+          email: normalizedAdminEmail,
           passwordHash,
           role: Role.SCHOOL_ADMIN,
         },
@@ -101,10 +127,36 @@ export async function POST(req: NextRequest) {
         })),
       });
 
+      await tx.roleDefinition.createMany({
+        data: ROLE_PRESETS_25.map((preset) => ({
+          schoolId: created.id,
+          code: preset.code,
+          displayName: preset.displayName,
+          tier: preset.tier,
+          scope: preset.scope,
+          isEnabled: preset.defaultEnabled,
+          isSystemPreset: true,
+          permissions: preset.permissions,
+        })),
+      });
+
       return created;
     });
 
-    return NextResponse.json({ school }, { status: 201 });
+    const portalUrl = buildSubdomainUrl(school.slug, "/login", req.headers.get("host"));
+
+    return NextResponse.json(
+      {
+        school,
+        credentials: {
+          schoolName: school.name,
+          portalUrl,
+          adminEmail: normalizedAdminEmail,
+          adminPassword: plainPassword,
+        },
+      },
+      { status: 201 }
+    );
   } catch (err) {
     console.error("Create school error:", err);
     return NextResponse.json({ error: "Failed to onboard school" }, { status: 500 });
