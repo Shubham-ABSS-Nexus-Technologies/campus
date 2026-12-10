@@ -74,28 +74,29 @@ export async function verifyTurnstileToken({
     const cleanIp =
       clientIp && clientIp !== "unknown" ? clientIp.split(",")[0].trim() : undefined;
 
-    const payload: Record<string, string> = {
-      secret,
-      response: token,
-      ...(cleanIp ? { remoteip: cleanIp } : {}),
-    };
+    const formData = new FormData();
+    formData.append("secret", secret);
+    formData.append("response", token);
+    if (cleanIp) {
+      formData.append("remoteip", cleanIp);
+    }
 
     const res = await fetch(
       "https://challenges.cloudflare.com/turnstile/v0/siteverify",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify(payload),
+        body: formData,
       }
     );
 
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      console.error("Turnstile siteverify HTTP error:", res.status, errText);
+      const safeSnippet = errText.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+      console.error("Turnstile siteverify HTTP error:", res.status, safeSnippet);
       return {
         ok: false,
-        error: `Verification service unavailable (HTTP ${res.status}).`,
+        error: `Verification service unavailable (HTTP ${res.status}${safeSnippet ? `: ${safeSnippet}` : ""}).`,
       };
     }
 
