@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { UserPlus, Upload, Search, CheckCircle } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
+import { StudentExcelImportBox } from "./StudentExcelImportBox";
 
 interface EnquiryRow {
   id: string;
@@ -156,7 +157,7 @@ export function AdmissionsDirectoryClient({
           Admission Enquiries ({enquiries.length})
         </Button>
         <Button variant={tab === "import" ? "default" : "outline"} size="sm" onClick={() => setTab("import")}>
-          <Upload className="h-3.5 w-3.5" /> Bulk CSV Import
+          <Upload className="h-3.5 w-3.5" /> Bulk Excel / CSV Import
         </Button>
       </div>
 
@@ -345,39 +346,16 @@ export function AdmissionsDirectoryClient({
       {tab === "import" && (
         <Card>
           <CardHeader>
-            <CardTitle>Bulk CSV Student Import</CardTitle>
+            <CardTitle>Bulk Excel / CSV Student Import</CardTitle>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleCsvImport} className="space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-slate-700">Target Section</label>
-                <Select
-                  value={csvSectionId}
-                  onChange={(e) => setCsvSectionId(e.target.value)}
-                  className="mt-1 max-w-xs"
-                >
-                  {sections.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-700">
-                  CSV Data (Header: firstName,lastName,email,dob,gender,bloodGroup)
-                </label>
-                <textarea
-                  rows={6}
-                  value={csvText}
-                  onChange={(e) => setCsvText(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-200 p-3 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                />
-              </div>
-              <Button type="submit">
-                <Upload className="h-4 w-4" /> Run Bulk Import
-              </Button>
-            </form>
+            <StudentExcelImportBox
+              sections={sections}
+              onSuccess={async (count) => {
+                setMsg(`Imported ${count} student(s) from Excel/CSV.`);
+                await refreshStudents();
+              }}
+            />
           </CardContent>
         </Card>
       )}

@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { ArrowUpRight, Upload } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Select, Badge } from "@/components/ui/primitives";
+import { StudentExcelImportBox } from "./StudentExcelImportBox";
 
 export function StudentLifecycleClient({
   students,
@@ -110,32 +111,18 @@ export function StudentLifecycleClient({
         </CardContent>
       </Card>
 
-      {/* CSV Import with Validation Preview */}
+      {/* Excel / CSV Import with Validation Preview */}
       <Card>
-        <CardHeader className="flex-wrap">
-          <CardTitle>Bulk CSV Import with Validation Preview</CardTitle>
-          <Select value={csvSectionId} onChange={(e) => setCsvSectionId(e.target.value)} className="w-60">
-            {sections.map((s) => <option key={s.id} value={s.id}>Target: {s.label}</option>)}
-          </Select>
+        <CardHeader>
+          <CardTitle>Bulk Excel / CSV Student Import</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <textarea
-            rows={5}
-            value={csvText}
-            onChange={(e) => setCsvText(e.target.value)}
-            className="w-full rounded-lg border border-slate-200 p-3 font-mono text-xs"
+        <CardContent>
+          <StudentExcelImportBox
+            sections={sections}
+            onSuccess={() => {
+              window.location.reload();
+            }}
           />
-          <div className="space-y-1">
-            {previewRows.map((pr) => (
-              <div key={pr.row} className="flex items-center justify-between text-xs border-b border-slate-100 py-1">
-                <span>Row {pr.row}: {pr.cols.join(" | ")}</span>
-                <Badge variant={pr.valid ? "success" : "danger"}>{pr.valid ? "Valid" : "Invalid"}</Badge>
-              </div>
-            ))}
-          </div>
-          <Button onClick={runImport}>
-            <Upload className="h-4 w-4" /> Import Validated Rows
-          </Button>
         </CardContent>
       </Card>
     </div>
