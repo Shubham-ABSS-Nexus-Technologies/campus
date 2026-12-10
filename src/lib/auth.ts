@@ -74,3 +74,23 @@ export function hasActivePermission(session: SessionPayload, permissionKey: stri
   }
   return session.activePermissions?.includes(permissionKey) ?? false;
 }
+
+export async function signShortLivedToken<T extends Record<string, unknown>>(
+  payload: T,
+  expiresIn = "5m"
+): Promise<string> {
+  return new SignJWT(payload)
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(expiresIn)
+    .sign(getAuthSecret());
+}
+
+export async function verifyShortLivedToken<T>(token: string): Promise<T | null> {
+  try {
+    const { payload } = await jwtVerify(token, getAuthSecret());
+    return payload as unknown as T;
+  } catch {
+    return null;
+  }
+}

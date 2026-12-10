@@ -121,3 +121,14 @@ export function buildSubdomainUrl(
   const baseDomain = domain === "localhost" ? "campuscore.website" : domain;
   return `https://${cleanSub}.${baseDomain}${cleanPath}`;
 }
+
+export function getGoogleCallbackUrl(host: string | null): string {
+  const rawHost = (host ?? "localhost:3000").toLowerCase();
+  const [hostname, port] = rawHost.split(":");
+  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "127.0.0.1") {
+    return `http://localhost${port ? `:${port}` : ":3000"}/api/auth/google/callback`;
+  }
+  const appDomain = getAppDomain();
+  const baseDomain = appDomain === "localhost" ? "campuscore.website" : appDomain;
+  return `https://${baseDomain}/api/auth/google/callback`;
+}

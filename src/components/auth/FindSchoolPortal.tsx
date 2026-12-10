@@ -1,17 +1,25 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { School, ArrowRight, Globe, ShieldCheck } from "lucide-react";
+import { School, ArrowRight, Search, ShieldCheck, MapPin } from "lucide-react";
 import { Button, Card, CardContent, Input } from "@/components/ui/primitives";
-import { buildSubdomainUrl, getAdminSubdomain, getAppDomain, isReservedSubdomain } from "@/lib/host";
+import { buildSubdomainUrl, getAdminSubdomain, isReservedSubdomain } from "@/lib/host";
+
+interface SchoolMatch {
+  id: string;
+  name: string;
+  slug: string;
+  city: string | null;
+  board: string;
+}
 
 export function FindSchoolPortal({ currentHost }: { currentHost: string | null }) {
-  const [slug, setSlug] = useState("");
+  const [query, setQuery] = useState("");
+  const [matches, setMatches] = useState<SchoolMatch[]>([]);
+  const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
 
-  const appDomain = getAppDomain();
-  const displayDomain = appDomain === "localhost" ? "campuscore.website" : appDomain;
   const adminUrl = buildSubdomainUrl(getAdminSubdomain(), "/login", currentHost);
 
   const showDemoHint =
@@ -19,25 +27,84 @@ export function FindSchoolPortal({ currentHost }: { currentHost: string | null }
     (process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN !== "false" &&
       process.env.NODE_ENV !== "production");
 
-  function handleContinue(e: React.FormEvent) {
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setMatches([]);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        setSearching(true);
+        const res = await fetch(`/api/schools/lookup?q=${encodeURIComponent(trimmed)}`);
+        if (res.ok) {
+          const data = await res.json();
+          setMatches(data.schools ?? []);
+        }
+      } catch {
+        // Ignore transient typing errors
+      } finally {
+        setSearching(false);
+      }
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  function goToSchoolLogin(slug: string) {
+    window.location.href = buildSubdomainUrl(slug, "/login", currentHost);
+  }
+
+  async function handleContinue(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    const cleaned = slug
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9-]/g, "");
+    const trimmed = query.trim();
 
-    if (cleaned.length < 2) {
-      setError("Please enter a valid school code (e.g. sunrise).");
-      return;
-    }
-    if (isReservedSubdomain(cleaned)) {
-      setError(`"${cleaned}" is a reserved system subdomain. Enter your school code.`);
+    if (trimmed.length < 2) {
+      setError("Please enter your school name or school code (e.g. Sunrise Public School or sunrise).");
       return;
     }
 
-    const targetUrl = buildSubdomainUrl(cleaned, "/login", currentHost);
-    window.location.href = targetUrl;
+    const slugCandidate = trimmed.toLowerCase().replace(/[^a-z0-9-]/g, "");
+    if (isReservedSubdomain(slugCandidate) && !trimmed.includes(" ")) {
+      setError(`"${slugCandidate}" is a reserved system subdomain. Enter your school name or code.`);
+      return;
+    }
+
+    try {
+      setSearching(true);
+      const res = await fetch(`/api/schools/lookup?q=${encodeURIComponent(trimmed)}`);
+      const data = await res.json();
+      const found: SchoolMatch[] = data.schools ?? [];
+      setMatches(found);
+
+      if (found.length === 0) {
+        setError(`No active school found matching "${trimmed}". Check the spelling or school code.`);
+        return;
+      }
+
+      const exact = found.find(
+        (s) =>
+          s.slug.toLowerCase() === trimmed.toLowerCase() ||
+          s.name.toLowerCase() === trimmed.toLowerCase()
+      );
+      if (exact) {
+        goToSchoolLogin(exact.slug);
+        return;
+      }
+
+      if (found.length === 1) {
+        goToSchoolLogin(found[0].slug);
+        return;
+      }
+
+      setError("Multiple schools matched. Please select your school below.");
+    } catch {
+      setError("Could not search schools right now. Please try again.");
+    } finally {
+      setSearching(false);
+    }
   }
 
   return (
@@ -49,7 +116,7 @@ export function FindSchoolPortal({ currentHost }: { currentHost: string | null }
           </div>
           <h1 className="text-2xl font-bold tracking-tight">Find Your School Portal</h1>
           <p className="mt-1 text-sm text-slate-300">
-            Enter your school&apos;s unique CampusCore code to sign in to your dedicated campus portal.
+            Enter your school name or portal code to jump straight to your school&apos;s login page.
           </p>
         </div>
 
@@ -64,28 +131,55 @@ export function FindSchoolPortal({ currentHost }: { currentHost: string | null }
 
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700">
-                  School Portal Code
+                  School Name or Code
                 </label>
-                <div className="flex items-center rounded-lg border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-blue-500 overflow-hidden">
-                  <div className="pl-3 text-slate-400">
-                    <Globe className="h-4 w-4" />
-                  </div>
+                <div className="relative">
+                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                   <Input
                     type="text"
                     required
-                    value={slug}
-                    onChange={(e) => setSlug(e.target.value)}
-                    placeholder="sunrise"
-                    className="border-0 focus-visible:ring-0 rounded-none"
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setError("");
+                    }}
+                    placeholder="e.g. Sunrise Public School or sunrise"
+                    className="pl-9"
                   />
-                  <span className="bg-slate-100 border-l border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 whitespace-nowrap">
-                    .{displayDomain}
-                  </span>
                 </div>
               </div>
 
-              <Button type="submit" className="w-full" size="lg">
-                Continue to School Portal
+              {matches.length > 0 && (
+                <div className="space-y-1.5 max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2">
+                  <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Matching Schools — Click to open login
+                  </p>
+                  {matches.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => goToSchoolLogin(s.slug)}
+                      className="w-full flex items-center justify-between rounded-md bg-white border border-slate-200 px-3 py-2 text-left hover:border-blue-400 hover:bg-blue-50 transition-colors cursor-pointer"
+                    >
+                      <div>
+                        <div className="text-xs font-semibold text-slate-900">{s.name}</div>
+                        <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                          <span>{s.board}</span>
+                          {s.city && (
+                            <span className="inline-flex items-center gap-0.5">
+                              <MapPin className="h-3 w-3" /> {s.city}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <ArrowRight className="h-4 w-4 text-blue-600 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <Button type="submit" className="w-full" size="lg" disabled={searching}>
+                {searching ? "Searching..." : "Continue to School Login"}
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </form>
@@ -97,9 +191,7 @@ export function FindSchoolPortal({ currentHost }: { currentHost: string | null }
                 </p>
                 <button
                   type="button"
-                  onClick={() => {
-                    window.location.href = buildSubdomainUrl("sunrise", "/login", currentHost);
-                  }}
+                  onClick={() => goToSchoolLogin("sunrise")}
                   className="w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors cursor-pointer"
                 >
                   Open Sunrise Public School Portal (sunrise)

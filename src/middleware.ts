@@ -88,8 +88,14 @@ export async function middleware(request: NextRequest) {
       pathname === "/login" ||
       pathname === "/manifest.webmanifest" ||
       pathname === "/api/health" ||
+      pathname === "/api/auth/google/callback" ||
       pathname.startsWith("/api/webhooks/")
     ) {
+      return NextResponse.next({ request: { headers: requestHeaders } });
+    }
+
+    // Public school name/code lookup on root marketing domain (GET only)
+    if (pathname === "/api/schools/lookup" && request.method === "GET") {
       return NextResponse.next({ request: { headers: requestHeaders } });
     }
 
@@ -217,6 +223,8 @@ export async function middleware(request: NextRequest) {
     pathname === "/manifest.webmanifest" ||
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/logout" ||
+    pathname === "/api/auth/google" ||
+    pathname === "/api/auth/google/exchange" ||
     pathname === "/api/admissions/enquiry" ||
     pathname.startsWith("/api/webhooks/") ||
     pathname === "/api/integrations/biometric" ||
