@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { Save } from "lucide-react";
+import { Save, Trash2, AlertTriangle } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
+import { getAppDomain } from "@/lib/host";
 
 const ALL_MODULES = [
   "ACADEMICS",
@@ -32,6 +33,13 @@ interface TenantRow {
 export function SuperAdminControlsClient({ initialSchools }: { initialSchools: TenantRow[] }) {
   const [schools, setSchools] = useState(initialSchools);
   const [msg, setMsg] = useState("");
+  const [errMsg, setErrMsg] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<TenantRow | null>(null);
+  const [confirmSlug, setConfirmSlug] = useState("");
+  const [deleting, setDeleting] = useState(false);
+
+  const domain = getAppDomain();
+  const displayDomain = domain === "localhost" ? "campuscore.website" : domain;
 
   function updateLocal(id: string, patch: Partial<TenantRow>) {
     setSchools((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
@@ -46,6 +54,7 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
   }
 
   async function saveSchool(s: TenantRow) {
+    setErrMsg("");
     const res = await fetch("/api/schools", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -63,11 +72,46 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
     }
   }
 
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setErrMsg("");
+    setMsg("");
+    setDeleting(true);
+    try {
+      const res = await fetch("/api/schools", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: deleteTarget.id,
+          confirmSlug,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrMsg(data.error ?? "Failed to delete school.");
+        return;
+      }
+      setSchools((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+      setMsg(`Permanently deleted "${deleteTarget.name}" (${deleteTarget.slug}) and all its data.`);
+      setDeleteTarget(null);
+      setConfirmSlug("");
+    } catch {
+      setErrMsg("Network error while deleting school.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       {msg && (
         <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2 text-xs font-medium text-emerald-800">
           {msg}
+        </div>
+      )}
+      {errMsg && (
+        <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-xs font-medium text-red-700">
+          {errMsg}
         </div>
       )}
       {schools.map((s) => (
@@ -76,10 +120,10 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
             <div>
               <CardTitle>{s.name}</CardTitle>
               <p className="text-xs text-slate-500">
-                {s.slug}.campuscore.app · {s.studentCount} / {s.studentCap} students
+                {s.slug}.{displayDomain} · {s.studentCount} / {s.studentCap} students
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge variant={s.isActive ? "success" : "danger"}>
                 {s.isActive ? "Active" : "Suspended"}
               </Badge>
@@ -93,8 +137,63 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
               <Button size="sm" onClick={() => saveSchool(s)}>
                 <Save className="h-4 w-4" /> Save Changes
               </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => {
+                  setDeleteTarget(s);
+                  setConfirmSlug("");
+                  setErrMsg("");
+                }}
+              >
+                <Trash2 className="h-4 w-4" /> Delete
+              </Button>
             </div>
           </CardHeader>
+          {deleteTarget?.id === s.id && (
+            <div className="mx-5 mb-3 rounded-lg border border-red-200 bg-red-50 p-4 space-y-3">
+              <div className="flex items-start gap-2 text-xs text-red-800">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+                <div>
+                  <p className="font-bold">Permanent Deletion Warning</p>
+                  <p>
+                    This will permanently delete <strong>{s.name}</strong> and ALL its users,
+                    students, staff, fee invoices, exam marks, LMS courses, and logs. Type{" "}
+                    <code className="rounded bg-red-100 px-1 py-0.5 font-mono font-semibold">
+                      {s.slug}
+                    </code>{" "}
+                    to confirm:
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  value={confirmSlug}
+                  onChange={(e) => setConfirmSlug(e.target.value)}
+                  placeholder={`Type "${s.slug}"`}
+                  className="max-w-xs bg-white"
+                />
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={deleting || confirmSlug.trim().toLowerCase() !== s.slug.toLowerCase()}
+                  onClick={handleConfirmDelete}
+                >
+                  {deleting ? "Deleting..." : "Confirm Permanent Delete"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setDeleteTarget(null);
+                    setConfirmSlug("");
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
           <CardContent className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
@@ -138,7 +237,7 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
                       onClick={() => toggleModule(s, mod)}
                       className={`rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer ${
                         enabled
-                          ? "border-blue-600 bg-blue-50 text-blue-700"
+                          ? "border-red-600 bg-red-50 text-red-700"
                           : "border-slate-200 bg-slate-50 text-slate-400"
                       }`}
                     >

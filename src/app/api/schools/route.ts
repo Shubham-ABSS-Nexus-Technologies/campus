@@ -140,3 +140,54 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Failed to update school" }, { status: 400 });
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  try {
+    await requireAuth([Role.SUPER_ADMIN]);
+    const { id, confirmSlug } = (await req.json()) as {
+      id?: string;
+      confirmSlug?: string;
+    };
+
+    if (!id) {
+      return NextResponse.json({ error: "School ID is required." }, { status: 400 });
+    }
+
+    const school = await prisma.school.findUnique({
+      where: { id },
+      select: { id: true, slug: true, name: true },
+    });
+    if (!school) {
+      return NextResponse.json({ error: "School not found." }, { status: 404 });
+    }
+
+    if (confirmSlug?.trim().toLowerCase() !== school.slug.toLowerCase()) {
+      return NextResponse.json(
+        { error: `Confirmation slug mismatch. Type "${school.slug}" to delete.` },
+        { status: 400 }
+      );
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.auditLog.deleteMany({ where: { schoolId: id } });
+      await tx.proctorLog.deleteMany({ where: { schoolId: id } });
+      await tx.onlineExamAttempt.deleteMany({ where: { schoolId: id } });
+      await tx.lmsProgress.deleteMany({ where: { schoolId: id } });
+      await tx.userRoleAssignment.deleteMany({ where: { schoolId: id } });
+      await tx.school.delete({ where: { id } });
+    });
+
+    return NextResponse.json({
+      deleted: true,
+      id: school.id,
+      name: school.name,
+      slug: school.slug,
+    });
+  } catch (err) {
+    console.error("Delete school error:", err);
+    return NextResponse.json(
+      { error: "Failed to delete school and its data." },
+      { status: 500 }
+    );
+  }
+}
