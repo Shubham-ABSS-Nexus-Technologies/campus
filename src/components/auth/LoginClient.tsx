@@ -3,8 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { School, Lock, Mail, ArrowRight, ShieldCheck, Eye, EyeOff } from "lucide-react";
-import { Button, Card, CardContent, Input } from "@/components/ui/primitives";
+import { School, ArrowRight, ShieldCheck, Eye, EyeOff } from "lucide-react";
 
 const DEMO_ACCOUNTS_BY_SLUG: Record<
   string,
@@ -106,202 +105,230 @@ export function LoginClient({
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-4">
-      <div className="w-full max-w-md space-y-6">
-        <div className="text-center text-white">
-          <div
-            className={`mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl shadow-lg overflow-hidden ${
-              isPlatformAdmin ? "bg-indigo-600" : "bg-blue-600"
-            }`}
-          >
-            {school?.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={school.logoUrl}
-                alt={school.name}
-                className="h-full w-full object-cover"
-              />
-            ) : isPlatformAdmin ? (
-              <ShieldCheck className="h-6 w-6 text-white" />
-            ) : (
-              <School className="h-6 w-6 text-white" />
-            )}
+    <div
+      className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-10"
+      style={{
+        backgroundColor: "#1e293b",
+        backgroundImage:
+          "radial-gradient(circle at 20% 20%, rgba(59, 130, 246, 0.35), transparent 45%), radial-gradient(circle at 80% 15%, rgba(16, 185, 129, 0.25), transparent 40%), linear-gradient(180deg, rgba(15, 23, 42, 0.72) 0%, rgba(30, 41, 59, 0.85) 55%, rgba(15, 23, 42, 0.94) 100%)",
+      }}
+    >
+      {/* Subtle architectural campus grid backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-15"
+        style={{
+          backgroundImage:
+            "linear-gradient(to right, rgba(255,255,255,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.12) 1px, transparent 1px)",
+          backgroundSize: "48px 48px",
+        }}
+      />
+
+      <div className="relative z-10 w-full max-w-5xl space-y-8">
+        {/* Top Institutional Welcome Banner */}
+        <div className="flex flex-col items-center text-center text-white">
+          <div className="mb-4 rounded-2xl bg-white/20 p-2 backdrop-blur-md shadow-xl ring-1 ring-white/30">
+            <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-xl bg-white shadow-inner">
+              {school?.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={school.logoUrl}
+                  alt={school.name}
+                  className="h-full w-full object-contain p-1.5"
+                />
+              ) : isPlatformAdmin ? (
+                <ShieldCheck className="h-10 w-10 text-indigo-600" />
+              ) : (
+                <School className="h-10 w-10 text-blue-600" />
+              )}
+            </div>
           </div>
 
-          {isPlatformAdmin ? (
-            <>
-              <h1 className="text-2xl font-bold tracking-tight">
-                CampusCore Platform Control
-              </h1>
-              <p className="mt-1 text-sm text-slate-300">
-                Super Admin Authentication Only
-              </p>
-            </>
-          ) : (
-            <>
-              <h1 className="text-2xl font-bold tracking-tight">
-                {school?.name ?? "CampusCore ERP"}
-              </h1>
-              <p className="mt-1 text-sm text-slate-300">
-                {school
-                  ? `${school.board}${school.city ? ` • ${school.city}` : ""} — School Portal`
-                  : "Unified Multi-Tenant K-12 School Management"}
-              </p>
-            </>
+          <p className="text-sm sm:text-base font-semibold uppercase tracking-[0.22em] text-white/90 drop-shadow">
+            WELCOME TO
+          </p>
+          <h1 className="mt-1 max-w-2xl text-3xl sm:text-5xl font-bold tracking-tight text-white drop-shadow-md leading-tight">
+            {isPlatformAdmin
+              ? "CampusCore Platform Control"
+              : school?.name ?? "CampusCore ERP"}
+          </h1>
+          {!isPlatformAdmin && school && (
+            <p className="mt-2 text-xs sm:text-sm font-medium text-slate-200/90 drop-shadow">
+              {school.board}
+              {school.city ? ` • ${school.city}` : ""}
+            </p>
           )}
         </div>
 
-        <Card className="border-slate-800 bg-white/95 backdrop-blur">
-          <CardContent className="p-6 space-y-5">
-            <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Split Two-Panel Dark Glassmorphism Authentication Section */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_290px] items-stretch">
+          {/* Left Card: Primary Credential Form */}
+          <div className="rounded-2xl border border-white/15 bg-black/55 p-6 sm:p-8 backdrop-blur-md shadow-2xl flex flex-col justify-between">
+            <div className="space-y-5">
+              <h2 className="text-xl font-bold text-white">Sign in here</h2>
+
               {error && (
-                <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-xs font-medium text-red-700">
+                <div className="rounded-lg border border-red-400/40 bg-red-950/70 px-3.5 py-2.5 text-xs font-medium text-red-100">
                   {error}
                 </div>
               )}
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700">Email Address</label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                  <Input
+              <form onSubmit={handleSubmit} className="space-y-4">
+                {/* Side-by-side Email & Password inputs */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <input
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="pl-9"
                     placeholder={
-                      isPlatformAdmin ? "superadmin@campus.com" : "you@school.com"
+                      isPlatformAdmin
+                        ? "Super Admin email"
+                        : "Registration id / email"
                     }
+                    className="h-12 w-full rounded-lg bg-white px-4 text-sm text-slate-900 placeholder:text-slate-500 shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-400"
                   />
-                </div>
-              </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700">Password</label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                  <Input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="pl-9 pr-10"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Password"
+                      className="h-12 w-full rounded-lg bg-white pl-4 pr-11 text-sm text-slate-900 placeholder:text-slate-500 shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-slate-700 hover:text-black cursor-pointer"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white shadow-md hover:bg-blue-500 disabled:bg-slate-400/70 transition-colors cursor-pointer"
+                >
+                  {loading
+                    ? "Signing in..."
+                    : isPlatformAdmin
+                    ? "Sign in to Platform Control"
+                    : "Sign in"}
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </form>
+
+              {/* 1-Click Demo Role Login */}
+              {showDemoLogin && !isPlatformAdmin && schoolDemoAccounts.length > 0 && (
+                <div className="border-t border-white/15 pt-4">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                    1-Click Demo Login (Password: Password@123)
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {schoolDemoAccounts.map((acc) => (
+                      <button
+                        key={acc.email}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => {
+                          setEmail(acc.email);
+                          setPassword("Password@123");
+                          performLogin(acc.email, "Password@123");
+                        }}
+                        className="rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/20 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {acc.role}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {showDemoLogin && isPlatformAdmin && (
+                <div className="border-t border-white/15 pt-4">
                   <button
                     type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-2.5 top-2 rounded p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    disabled={loading}
+                    onClick={() => {
+                      setEmail("superadmin@campus.com");
+                      setPassword("Password@123");
+                      performLogin("superadmin@campus.com", "Password@123");
+                    }}
+                    className="w-full rounded-lg border border-indigo-400/30 bg-indigo-500/20 px-3 py-2 text-xs font-medium text-indigo-100 hover:bg-indigo-500/30 transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
+                    1-Click Super Admin Demo Login
                   </button>
                 </div>
-              </div>
-
-              <Button type="submit" className="w-full" size="lg" disabled={loading}>
-                {loading
-                  ? "Signing in..."
-                  : isPlatformAdmin
-                  ? "Sign In to Platform Control"
-                  : "Sign In to School Portal"}
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </form>
-
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t border-slate-200" />
-              </div>
-              <div className="relative flex justify-center text-[11px] uppercase">
-                <span className="bg-white px-2 text-slate-400 font-medium">or</span>
-              </div>
+              )}
             </div>
 
-            <a
-              href="/api/auth/google"
-              className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50 transition-colors"
-            >
-              <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="#EA4335"
-                  d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.2.8 3.9 1.5l2.7-2.6C16.9 3.2 14.7 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M3.3 7.5l3.2 2.3C7.4 7.7 9.5 6.2 12 6.2c1.9 0 3.2.8 3.9 1.5l2.7-2.6C16.9 3.2 14.7 2.2 12 2.2 8.2 2.2 4.9 4.4 3.3 7.5z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M12 21.8c2.6 0 4.9-.9 6.5-2.4l-3-2.5c-.8.6-1.9 1-3.5 1-2.6 0-4.8-1.7-5.6-4.1l-3.2 2.5c1.6 3.2 4.9 5.5 8.8 5.5z"
-                />
-                <path
-                  fill="#4285F4"
-                  d="M21.4 12.2c0-.6-.1-1.1-.2-1.6H12v3.9h5.5c-.3 1.3-1.1 2.4-2.2 3.1l3 2.5c1.8-1.6 3.1-4.1 3.1-7.9z"
-                />
-              </svg>
-              Continue with Google (Gmail)
-            </a>
-
-            {showDemoLogin && !isPlatformAdmin && schoolDemoAccounts.length > 0 && (
-              <div className="border-t border-slate-200 pt-4">
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  1-Click Demo Login (Password: Password@123)
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {schoolDemoAccounts.map((acc) => (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => {
-                        setEmail(acc.email);
-                        setPassword("Password@123");
-                        performLogin(acc.email, "Password@123");
-                      }}
-                      className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {acc.role}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {showDemoLogin && isPlatformAdmin && (
-              <div className="border-t border-slate-200 pt-4">
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => {
-                    setEmail("superadmin@campus.com");
-                    setPassword("Password@123");
-                    performLogin("superadmin@campus.com", "Password@123");
-                  }}
-                  className="w-full rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  1-Click Super Admin Demo Login
-                </button>
-              </div>
-            )}
-
-            {!isPlatformAdmin && (
-              <div className="text-center text-xs text-slate-500">
-                Looking for admission?{" "}
-                <Link
-                  href="/admission-enquiry"
-                  className="font-semibold text-blue-600 hover:underline"
-                >
-                  Submit Online Enquiry
+            {/* Bottom Help Links Row */}
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-200/90">
+              {!isPlatformAdmin ? (
+                <Link href="/admission-enquiry" className="hover:text-white hover:underline">
+                  New Admission? Submit Online Enquiry
                 </Link>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+              ) : (
+                <span>Platform Owner Access Only</span>
+              )}
+              <span className="text-slate-300">Need assistance? Contact School Admin</span>
+            </div>
+          </div>
+
+          {/* Right Card: Social Sign-In ("Sign in with" + Circular Google G Button) */}
+          <div className="rounded-2xl border border-white/15 bg-black/55 p-6 sm:p-8 backdrop-blur-md shadow-2xl flex flex-col justify-between">
+            <h2 className="text-xl font-bold text-white">Sign in with</h2>
+
+            <div className="my-8 flex flex-col items-center justify-center gap-3">
+              <a
+                href="/api/auth/google"
+                aria-label="Sign in with Google"
+                title="Continue with Google (Gmail)"
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-xl hover:scale-105 transition-transform"
+              >
+                <svg className="h-8 w-8" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#EA4335"
+                    d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.2.8 3.9 1.5l2.7-2.6C16.9 3.2 14.7 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M3.3 7.5l3.2 2.3C7.4 7.7 9.5 6.2 12 6.2c1.9 0 3.2.8 3.9 1.5l2.7-2.6C16.9 3.2 14.7 2.2 12 2.2 8.2 2.2 4.9 4.4 3.3 7.5z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M12 21.8c2.6 0 4.9-.9 6.5-2.4l-3-2.5c-.8.6-1.9 1-3.5 1-2.6 0-4.8-1.7-5.6-4.1l-3.2 2.5c1.6 3.2 4.9 5.5 8.8 5.5z"
+                  />
+                  <path
+                    fill="#4285F4"
+                    d="M21.4 12.2c0-.6-.1-1.1-.2-1.6H12v3.9h5.5c-.3 1.3-1.1 2.4-2.2 3.1l3 2.5c1.8-1.6 3.1-4.1 3.1-7.9z"
+                  />
+                </svg>
+              </a>
+              <span className="text-xs font-medium text-slate-300">
+                Continue with Gmail
+              </span>
+            </div>
+
+            <div className="text-center text-[11px] text-slate-400">
+              Verified school email required
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom-Right Subtle Watermark */}
+      <div className="relative z-10 mt-6 w-full max-w-5xl text-right text-xs text-slate-300/75">
+        powered by <span className="font-semibold text-white/90">CampusCore</span>
       </div>
     </div>
   );
