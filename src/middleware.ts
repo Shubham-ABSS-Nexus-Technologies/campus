@@ -94,11 +94,6 @@ export async function middleware(request: NextRequest) {
       return NextResponse.next({ request: { headers: requestHeaders } });
     }
 
-    // Public school name/code lookup on root marketing domain (GET only)
-    if (pathname === "/api/schools/lookup" && request.method === "GET") {
-      return NextResponse.next({ request: { headers: requestHeaders } });
-    }
-
     // /api/leads on root domain: POST only
     if (pathname === "/api/leads" || pathname.startsWith("/api/leads/")) {
       if (request.method === "POST") {
