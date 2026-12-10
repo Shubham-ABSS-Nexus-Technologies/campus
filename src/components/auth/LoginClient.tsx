@@ -118,9 +118,9 @@ export function LoginClient({
     <div
       className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-10"
       style={{
-        backgroundColor: "#1e293b",
+        backgroundColor: "#1a1113",
         backgroundImage:
-          "radial-gradient(circle at 20% 20%, rgba(59, 130, 246, 0.35), transparent 45%), radial-gradient(circle at 80% 15%, rgba(16, 185, 129, 0.25), transparent 40%), linear-gradient(180deg, rgba(15, 23, 42, 0.72) 0%, rgba(30, 41, 59, 0.85) 55%, rgba(15, 23, 42, 0.94) 100%)",
+          "radial-gradient(circle at 20% 20%, rgba(220, 38, 38, 0.38), transparent 45%), radial-gradient(circle at 80% 15%, rgba(190, 18, 60, 0.28), transparent 40%), linear-gradient(180deg, rgba(24, 15, 18, 0.78) 0%, rgba(36, 20, 25, 0.88) 55%, rgba(15, 15, 20, 0.95) 100%)",
       }}
     >
       {/* Subtle architectural campus grid backdrop */}
@@ -147,9 +147,9 @@ export function LoginClient({
                   className="h-full w-full object-contain p-1.5"
                 />
               ) : isPlatformAdmin ? (
-                <ShieldCheck className="h-10 w-10 text-indigo-600" />
+                <ShieldCheck className="h-10 w-10 text-rose-700" />
               ) : (
-                <School className="h-10 w-10 text-blue-600" />
+                <School className="h-10 w-10 text-red-600" />
               )}
             </div>
           </div>
@@ -196,7 +196,7 @@ export function LoginClient({
                         ? "Super Admin email"
                         : "Registration id / email"
                     }
-                    className="h-12 w-full rounded-lg bg-white px-4 text-sm text-slate-900 placeholder:text-slate-500 shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-400"
+                    className="h-12 w-full rounded-lg bg-white px-4 text-sm text-slate-900 placeholder:text-slate-500 shadow-xs focus:outline-none focus:ring-2 focus:ring-red-500"
                   />
 
                   <div className="relative">
@@ -206,7 +206,7 @@ export function LoginClient({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Password"
-                      className="h-12 w-full rounded-lg bg-white pl-4 pr-11 text-sm text-slate-900 placeholder:text-slate-500 shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-400"
+                      className="h-12 w-full rounded-lg bg-white pl-4 pr-11 text-sm text-slate-900 placeholder:text-slate-500 shadow-xs focus:outline-none focus:ring-2 focus:ring-red-500"
                     />
                     <button
                       type="button"
@@ -233,7 +233,7 @@ export function LoginClient({
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white shadow-md hover:bg-blue-500 disabled:bg-slate-400/70 transition-colors cursor-pointer"
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-5 text-sm font-semibold text-white shadow-md hover:bg-red-500 disabled:bg-slate-400/70 transition-colors cursor-pointer"
                 >
                   {loading
                     ? "Signing in..."
@@ -280,7 +280,7 @@ export function LoginClient({
                       setPassword("Password@123");
                       performLogin("superadmin@campus.com", "Password@123");
                     }}
-                    className="w-full rounded-lg border border-indigo-400/30 bg-indigo-500/20 px-3 py-2 text-xs font-medium text-indigo-100 hover:bg-indigo-500/30 transition-colors cursor-pointer disabled:opacity-50"
+                    className="w-full rounded-lg border border-rose-400/30 bg-rose-500/20 px-3 py-2 text-xs font-medium text-rose-100 hover:bg-rose-500/30 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     1-Click Super Admin Demo Login
                   </button>
