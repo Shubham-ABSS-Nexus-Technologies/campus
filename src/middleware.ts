@@ -133,14 +133,9 @@ export async function middleware(request: NextRequest) {
       );
     }
 
-    // Root "/" on admin subdomain -> /super-admin if logged in as SUPER_ADMIN, else /login
+    // Root "/" on admin subdomain -> always open /login first
     if (pathname === "/") {
-      const target =
-        session?.role === "SUPER_ADMIN"
-          ? "/super-admin"
-          : modeParam === "admin"
-          ? "/login?mode=admin"
-          : "/login";
+      const target = modeParam === "admin" ? "/login?mode=admin" : "/login";
       return NextResponse.redirect(new URL(target, request.url));
     }
 
@@ -152,11 +147,8 @@ export async function middleware(request: NextRequest) {
       return NextResponse.next({ request: { headers: requestHeaders } });
     }
 
-    // /login on admin subdomain
+    // /login on admin subdomain -> always render login page instead of auto-redirecting
     if (pathname === "/login") {
-      if (session?.role === "SUPER_ADMIN") {
-        return NextResponse.redirect(new URL("/super-admin", request.url));
-      }
       return NextResponse.next({ request: { headers: requestHeaders } });
     }
 
