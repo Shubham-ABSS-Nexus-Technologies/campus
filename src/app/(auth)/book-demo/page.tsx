@@ -48,16 +48,16 @@ export default function BookDemoPage() {
     <div className="min-h-screen bg-slate-50 py-10 px-4">
       <div className="mx-auto max-w-xl space-y-6">
         <div className="flex items-center justify-between">
-          <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-blue-600">
+          <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-red-600">
             <ArrowLeft className="h-3.5 w-3.5" /> Back to CampusCore
           </Link>
-          <Link href="/login" className="text-xs font-semibold text-blue-600 hover:underline">
+          <Link href="/login" className="text-xs font-semibold text-red-600 hover:underline">
             Existing School? Login
           </Link>
         </div>
 
         <div className="text-center">
-          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600 text-white">
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-red-600 text-white">
             <School className="h-6 w-6" />
           </div>
           <h1 className="text-2xl font-bold text-slate-900">Book a Free Personalized Demo</h1>

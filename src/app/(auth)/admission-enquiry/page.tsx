@@ -66,7 +66,7 @@ export default function PublicEnquiryPage() {
     <div className="min-h-screen bg-slate-50 py-10 px-4">
       <div className="mx-auto max-w-xl space-y-6">
         <div className="text-center">
-          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600 text-white">
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-red-600 text-white">
             <School className="h-6 w-6" />
           </div>
           <h1 className="text-2xl font-bold text-slate-900">{schoolName}</h1>
@@ -82,7 +82,7 @@ export default function PublicEnquiryPage() {
                 <p className="text-sm text-slate-600">
                   Our admissions counselor will review your application and contact you shortly.
                 </p>
-                <Link href="/login" className="inline-block text-sm font-semibold text-blue-600 hover:underline">
+                <Link href="/login" className="inline-block text-sm font-semibold text-red-600 hover:underline">
                   Back to Portal Login
                 </Link>
               </div>

@@ -44,10 +44,10 @@ export function FindSchoolPortal({ currentHost }: { currentHost: string | null }
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-4">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-red-950 p-4">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center text-white">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 shadow-lg">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-red-600 shadow-lg">
             <School className="h-6 w-6 text-white" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight">Find Your School Portal</h1>
@@ -69,7 +69,7 @@ export function FindSchoolPortal({ currentHost }: { currentHost: string | null }
                 <label className="text-xs font-semibold text-slate-700">
                   School Portal Code
                 </label>
-                <div className="flex items-center rounded-lg border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-blue-500 overflow-hidden">
+                <div className="flex items-center rounded-lg border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-red-500 overflow-hidden">
                   <div className="pl-3 text-slate-400">
                     <Globe className="h-4 w-4" />
                   </div>
@@ -107,7 +107,7 @@ export function FindSchoolPortal({ currentHost }: { currentHost: string | null }
                       window.location.href = targetUrl;
                     }
                   }}
-                  className="w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors cursor-pointer"
+                  className="w-full rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 transition-colors cursor-pointer"
                 >
                   Open Sunrise Public School Portal (sunrise)
                 </button>
@@ -115,12 +115,12 @@ export function FindSchoolPortal({ currentHost }: { currentHost: string | null }
             )}
 
             <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
-              <Link href="/" className="hover:text-blue-600">
+              <Link href="/" className="hover:text-red-600">
                 ← Back to Home
               </Link>
               <a
                 href={adminUrl}
-                className="inline-flex items-center gap-1 text-slate-500 hover:text-blue-600"
+                className="inline-flex items-center gap-1 text-slate-500 hover:text-red-600"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Platform Admin

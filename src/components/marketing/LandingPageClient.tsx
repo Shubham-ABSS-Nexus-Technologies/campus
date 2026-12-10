@@ -180,17 +180,17 @@ export function LandingPageClient() {
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-600 text-white">
               <School className="h-5 w-5" />
             </div>
             <span className="text-lg font-bold tracking-tight text-slate-900">CampusCore</span>
           </Link>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
-            <a href="#features" className="hover:text-blue-600">Features</a>
-            <a href="#roles" className="hover:text-blue-600">Roles</a>
-            <a href="#pricing" className="hover:text-blue-600">Pricing</a>
-            <a href="#security" className="hover:text-blue-600">Security</a>
+            <a href="#features" className="hover:text-red-600">Features</a>
+            <a href="#roles" className="hover:text-red-600">Roles</a>
+            <a href="#pricing" className="hover:text-red-600">Pricing</a>
+            <a href="#security" className="hover:text-red-600">Security</a>
           </nav>
 
           <div className="flex items-center gap-2.5">
@@ -202,7 +202,7 @@ export function LandingPageClient() {
             </Link>
             <Link
               href="/book-demo"
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 shadow-xs"
+              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 shadow-xs"
             >
               Book a Free Demo
             </Link>
@@ -211,10 +211,10 @@ export function LandingPageClient() {
       </header>
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-blue-950 text-white py-20 lg:py-24">
+      <section className="relative overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-red-950 text-white py-20 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid gap-12 lg:grid-cols-2 items-center">
           <div className="space-y-6">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/15 border border-blue-400/30 px-3 py-1 text-xs font-semibold text-blue-200">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/15 border border-red-400/30 px-3 py-1 text-xs font-semibold text-red-200">
               <Sparkles className="h-3.5 w-3.5" /> Built for Indian K-12 Schools (Nursery – Class 12)
             </span>
             <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
@@ -226,7 +226,7 @@ export function LandingPageClient() {
             <div className="flex flex-wrap gap-3 pt-2">
               <Link
                 href="/book-demo"
-                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white hover:bg-blue-500 shadow-lg"
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3.5 text-sm font-semibold text-white hover:bg-red-500 shadow-lg"
               >
                 Book a Free Demo <ArrowRight className="h-4 w-4" />
               </Link>
@@ -258,7 +258,7 @@ export function LandingPageClient() {
               </div>
               <div className="rounded-xl bg-slate-800/80 p-4">
                 <p className="text-xs text-slate-400">Fee Collection</p>
-                <p className="text-2xl font-bold text-blue-400 mt-1">₹18.4L</p>
+                <p className="text-2xl font-bold text-red-400 mt-1">₹18.4L</p>
                 <p className="text-[11px] text-slate-400 mt-1">UPI, Card &amp; Cash Desk</p>
               </div>
               <div className="rounded-xl bg-slate-800/80 p-4">
@@ -294,7 +294,7 @@ export function LandingPageClient() {
                 onClick={() => setActiveRole(r)}
                 className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                   activeRole.key === r.key
-                    ? "bg-blue-600 text-white shadow-xs"
+                    ? "bg-red-600 text-white shadow-xs"
                     : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
                 }`}
               >
@@ -305,7 +305,7 @@ export function LandingPageClient() {
 
           <div className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm grid gap-6 md:grid-cols-5 items-center">
             <div className="md:col-span-3 space-y-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-blue-600">
+              <span className="text-xs font-bold uppercase tracking-wider text-red-600">
                 {activeRole.key} Portal
               </span>
               <h3 className="text-2xl font-bold text-slate-900">{activeRole.title}</h3>
@@ -338,9 +338,9 @@ export function LandingPageClient() {
               return (
                 <div
                   key={m.title}
-                  className="rounded-2xl border border-slate-200 p-6 hover:border-blue-300 hover:shadow-md transition-all"
+                  className="rounded-2xl border border-slate-200 p-6 hover:border-red-300 hover:shadow-md transition-all"
                 >
-                  <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                  <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-red-600">
                     <Icon className="h-5 w-5" />
                   </div>
                   <h3 className="font-bold text-slate-900">{m.title}</h3>
@@ -362,7 +362,7 @@ export function LandingPageClient() {
                 type="button"
                 onClick={() => setAnnualBilling(true)}
                 className={`rounded-full px-4 py-1.5 text-xs font-semibold cursor-pointer ${
-                  annualBilling ? "bg-blue-600 text-white" : "text-slate-600"
+                  annualBilling ? "bg-red-600 text-white" : "text-slate-600"
                 }`}
               >
                 Annual Billing (Save 20%)
@@ -371,7 +371,7 @@ export function LandingPageClient() {
                 type="button"
                 onClick={() => setAnnualBilling(false)}
                 className={`rounded-full px-4 py-1.5 text-xs font-semibold cursor-pointer ${
-                  !annualBilling ? "bg-blue-600 text-white" : "text-slate-600"
+                  !annualBilling ? "bg-red-600 text-white" : "text-slate-600"
                 }`}
               >
                 Monthly Billing
@@ -384,14 +384,14 @@ export function LandingPageClient() {
               <div
                 key={tier.name}
                 className={`rounded-2xl border p-7 flex flex-col justify-between bg-white ${
-                  tier.highlighted ? "border-blue-600 ring-2 ring-blue-600/15 shadow-lg" : "border-slate-200"
+                  tier.highlighted ? "border-red-600 ring-2 ring-red-600/15 shadow-lg" : "border-slate-200"
                 }`}
               >
                 <div className="space-y-4">
                   <div className="flex justify-between items-center">
                     <h3 className="text-lg font-bold text-slate-900">{tier.name}</h3>
                     {tier.highlighted && (
-                      <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700">
+                      <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-700">
                         Most Popular
                       </span>
                     )}
@@ -405,7 +405,7 @@ export function LandingPageClient() {
                       {" "}
                       / student / {annualBilling ? "year" : "month"}
                     </span>
-                    <p className="text-xs font-medium text-blue-700 mt-1">{tier.cap}</p>
+                    <p className="text-xs font-medium text-red-700 mt-1">{tier.cap}</p>
                   </div>
                   <ul className="space-y-2 pt-2 border-t border-slate-100">
                     {tier.features.map((f) => (
@@ -421,7 +421,7 @@ export function LandingPageClient() {
                   href="/book-demo"
                   className={`mt-6 block w-full rounded-xl py-2.5 text-center text-sm font-semibold ${
                     tier.highlighted
-                      ? "bg-blue-600 text-white hover:bg-blue-700"
+                      ? "bg-red-600 text-white hover:bg-red-700"
                       : "border border-slate-200 text-slate-800 hover:bg-slate-50"
                   }`}
                 >
@@ -441,7 +441,7 @@ export function LandingPageClient() {
             <div><p className="text-sm font-bold">Strict Tenant Isolation</p><p className="text-xs text-slate-400">Row-level school_id scoping</p></div>
           </div>
           <div className="flex items-center gap-3">
-            <Lock className="h-7 w-7 text-blue-400 shrink-0" />
+            <Lock className="h-7 w-7 text-red-400 shrink-0" />
             <div><p className="text-sm font-bold">AES-256-GCM Encryption</p><p className="text-xs text-slate-400">Aadhaar, PAN &amp; Salary protection</p></div>
           </div>
           <div className="flex items-center gap-3">
@@ -481,18 +481,18 @@ export function LandingPageClient() {
       <footer className="border-t border-slate-200 bg-slate-50 py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
           <div className="flex items-center gap-2 font-semibold text-slate-800">
-            <School className="h-4 w-4 text-blue-600" /> CampusCore K-12 SaaS
+            <School className="h-4 w-4 text-red-600" /> CampusCore K-12 SaaS
           </div>
           <div className="flex gap-5">
-            <Link href="/book-demo" className="hover:text-blue-600">Book Demo</Link>
-            <Link href="/login" className="hover:text-blue-600">Find School Portal</Link>
+            <Link href="/book-demo" className="hover:text-red-600">Book Demo</Link>
+            <Link href="/login" className="hover:text-red-600">Find School Portal</Link>
             <a
               href={buildSubdomainUrl(
                 getAdminSubdomain(),
                 "/login",
                 typeof window !== "undefined" ? window.location.host : null
               )}
-              className="text-slate-400 hover:text-blue-600"
+              className="text-slate-400 hover:text-red-600"
             >
               Platform Admin
             </a>
