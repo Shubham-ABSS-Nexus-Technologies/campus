@@ -225,8 +225,14 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/integrations/biometric" ||
     pathname === "/api/health";
 
-  // Redirect authenticated school users away from /login
-  if (pathname === "/login" && session && session.role !== "SUPER_ADMIN" && session.schoolSlug === tenantSlug) {
+  // Redirect authenticated school users away from /login unless explicitly opening portal login (?portal=1)
+  if (
+    pathname === "/login" &&
+    session &&
+    session.role !== "SUPER_ADMIN" &&
+    session.schoolSlug === tenantSlug &&
+    searchParams.get("portal") !== "1"
+  ) {
     return NextResponse.redirect(new URL(ROLE_HOME_ROUTE[session.role], request.url));
   }
 

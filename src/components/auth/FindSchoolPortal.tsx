@@ -36,8 +36,11 @@ export function FindSchoolPortal({ currentHost }: { currentHost: string | null }
       return;
     }
 
-    const targetUrl = buildSubdomainUrl(cleaned, "/login", currentHost);
-    window.location.href = targetUrl;
+    const targetUrl = buildSubdomainUrl(cleaned, "/login?portal=1", currentHost);
+    const opened = window.open(targetUrl, "_blank", "noopener,noreferrer");
+    if (!opened) {
+      window.location.href = targetUrl;
+    }
   }
 
   return (
@@ -98,7 +101,11 @@ export function FindSchoolPortal({ currentHost }: { currentHost: string | null }
                 <button
                   type="button"
                   onClick={() => {
-                    window.location.href = buildSubdomainUrl("sunrise", "/login", currentHost);
+                    const targetUrl = buildSubdomainUrl("sunrise", "/login?portal=1", currentHost);
+                    const opened = window.open(targetUrl, "_blank", "noopener,noreferrer");
+                    if (!opened) {
+                      window.location.href = targetUrl;
+                    }
                   }}
                   className="w-full rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors cursor-pointer"
                 >
