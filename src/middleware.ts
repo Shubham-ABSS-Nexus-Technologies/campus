@@ -124,6 +124,7 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/api/auth/") ||
       pathname.startsWith("/api/schools") ||
       pathname.startsWith("/api/leads") ||
+      pathname.startsWith("/api/super-admin") ||
       pathname === "/api/health";
 
     // Block all school-level dashboards on Platform Admin subdomain

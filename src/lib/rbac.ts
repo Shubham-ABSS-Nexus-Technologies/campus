@@ -95,6 +95,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Platform Overview", href: "/super-admin", icon: "LayoutDashboard" },
     { label: "Tenant SaaS Controls", href: "/super-admin/schools", icon: "Building2" },
     { label: "Demo Lead CRM", href: "/super-admin/leads", icon: "UserPlus" },
+    { label: "Account & Security", href: "/super-admin/settings", icon: "ShieldCheck" },
   ],
   SCHOOL_ADMIN: [
     { label: "Command Center", href: "/admin", icon: "LayoutDashboard", group: "Overview" },
