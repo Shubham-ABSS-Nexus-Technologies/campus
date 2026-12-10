@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Trash2, Plus, CheckCircle2 } from "lucide-react";
+import { Trash2, Plus, CheckCircle2, Wand2 } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 
 interface YearItem {
@@ -188,9 +188,36 @@ export function AcademicsManagerClient({
     setSlots((prev) => prev.filter((s) => s.id !== id));
   }
 
+  const [quickLoading, setQuickLoading] = useState(false);
+
+  async function runQuickAutoSetup() {
+    setQuickLoading(true);
+    setMsg("");
+    try {
+      const res = await fetch("/api/academics/quick-setup", { method: "POST" });
+      const data = await res.json();
+      if (res.ok) {
+        const [secRes, subRes, yrRes] = await Promise.all([
+          fetch("/api/academics/sections").then((r) => r.json()),
+          fetch("/api/academics/subjects").then((r) => r.json()),
+          fetch("/api/academics/years").then((r) => r.json()),
+        ]);
+        if (secRes.sections) setSections(secRes.sections);
+        if (subRes.subjects) setSubjects(subRes.subjects);
+        if (yrRes.years) setYears(yrRes.years);
+        setMsg(data.message ?? "Quick auto-setup completed!");
+      } else {
+        setMsg(data.error ?? "Auto-setup failed.");
+      }
+    } finally {
+      setQuickLoading(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+        <div className="flex flex-wrap gap-2">
         {(
           [
             ["sections", `Sections (${sections.length})`],
@@ -211,10 +238,21 @@ export function AcademicsManagerClient({
             {label}
           </Button>
         ))}
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={quickLoading}
+          onClick={runQuickAutoSetup}
+        >
+          <Wand2 className="h-3.5 w-3.5" />
+          {quickLoading ? "Auto-Setting Up..." : "1-Click Auto-Setup (Sections A/B & Subjects)"}
+        </Button>
       </div>
 
       {msg && (
-        <div className="rounded-lg bg-blue-50 border border-blue-200 px-4 py-2 text-xs font-medium text-blue-800">
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2 text-xs font-medium text-emerald-800">
           {msg}
         </div>
       )}

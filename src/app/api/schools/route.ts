@@ -5,8 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { requireAuth } from "@/lib/auth";
 import { buildSubdomainUrl, isReservedSubdomain } from "@/lib/tenant";
-import { ROLE_PRESETS_25 } from "@/lib/role-presets";
 import { sendTenantWelcomeEmail } from "@/lib/mail";
+import { provisionSchoolDefaults } from "@/lib/school-defaults";
 
 const createSchoolSchema = z.object({
   name: z.string().min(3),
@@ -103,43 +103,7 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Auto-provision Nursery - Class 12 & current Academic Year
-      await tx.academicYear.create({
-        data: {
-          schoolId: created.id,
-          name: "2026-2027",
-          startDate: new Date("2026-04-01"),
-          endDate: new Date("2027-03-31"),
-          isCurrent: true,
-        },
-      });
-
-      const classNames = [
-        { name: "Nursery", order: -2 },
-        { name: "LKG", order: -1 },
-        { name: "UKG", order: 0 },
-        ...Array.from({ length: 12 }, (_, i) => ({ name: `Class ${i + 1}`, order: i + 1 })),
-      ];
-      await tx.classLevel.createMany({
-        data: classNames.map((c) => ({
-          schoolId: created.id,
-          name: c.name,
-          displayOrder: c.order,
-        })),
-      });
-
-      await tx.roleDefinition.createMany({
-        data: ROLE_PRESETS_25.map((preset) => ({
-          schoolId: created.id,
-          code: preset.code,
-          displayName: preset.displayName,
-          tier: preset.tier,
-          scope: preset.scope,
-          isEnabled: preset.defaultEnabled,
-          isSystemPreset: true,
-          permissions: preset.permissions,
-        })),
-      });
+      await provisionSchoolDefaults(tx, created.id);
 
       return created;
     });
