@@ -3,6 +3,8 @@ import { EnquiryStatus, Gender, Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { getClientIp } from "@/lib/rate-limit";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 
 const enquirySchema = z.object({
   schoolSlug: z.string().optional(),
@@ -47,6 +49,18 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    const turnstile = await verifyTurnstileToken({
+      token: body?.turnstileToken,
+      expectedAction: "admission_enquiry",
+      clientIp: getClientIp(req.headers),
+    });
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { error: turnstile.error ?? "Human verification failed." },
+        { status: 403 }
+      );
+    }
+
     const parsed = enquirySchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });

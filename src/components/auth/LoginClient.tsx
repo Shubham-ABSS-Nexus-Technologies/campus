@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { School, ArrowRight, ShieldCheck, Eye, EyeOff } from "lucide-react";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 
 const DEMO_ACCOUNTS_BY_SLUG: Record<
   string,
@@ -52,8 +53,11 @@ export function LoginClient({
   );
   const [password, setPassword] = useState("Password@123");
   const [showPassword, setShowPassword] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const handleTurnstileToken = useCallback((t: string) => setTurnstileToken(t), []);
 
   useEffect(() => {
     const errParam = searchParams.get("error");
@@ -83,12 +87,17 @@ export function LoginClient({
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+        body: JSON.stringify({
+          email: loginEmail,
+          password: loginPassword,
+          turnstileToken,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "Login failed");
         setLoading(false);
+        setTurnstileReset((n) => n + 1);
         return;
       }
       router.push(data.redirectTo);
@@ -96,6 +105,7 @@ export function LoginClient({
     } catch {
       setError("Network error. Please try again.");
       setLoading(false);
+      setTurnstileReset((n) => n + 1);
     }
   }
 
@@ -212,6 +222,13 @@ export function LoginClient({
                     </button>
                   </div>
                 </div>
+
+                <TurnstileWidget
+                  action="login"
+                  theme="light"
+                  onToken={handleTurnstileToken}
+                  resetCounter={turnstileReset}
+                />
 
                 <button
                   type="submit"

@@ -7,6 +7,7 @@ import { hashPassword } from "@/lib/password";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendDemoLeadEmails, sendTenantWelcomeEmail } from "@/lib/mail";
 import { isReservedSubdomain } from "@/lib/tenant";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 
 const leadSchema = z.object({
   schoolName: z.string().min(3),
@@ -40,7 +41,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 });
     }
 
-    const parsed = leadSchema.safeParse(await req.json());
+    const body = await req.json();
+    const turnstile = await verifyTurnstileToken({
+      token: body?.turnstileToken,
+      expectedAction: "book_demo",
+      clientIp: ip,
+    });
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { error: turnstile.error ?? "Human verification failed." },
+        { status: 403 }
+      );
+    }
+
+    const parsed = leadSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
     }

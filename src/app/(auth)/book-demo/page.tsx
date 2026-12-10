@@ -1,14 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import Link from "next/link";
 import { School, CheckCircle2, ArrowLeft } from "lucide-react";
 import { Button, Card, CardContent, Input, Select } from "@/components/ui/primitives";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 
 export default function BookDemoPage() {
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const handleTurnstileToken = useCallback((t: string) => setTurnstileToken(t), []);
   const [form, setForm] = useState({
     schoolName: "",
     contactName: "",
@@ -28,13 +32,15 @@ export default function BookDemoPage() {
     const res = await fetch("/api/leads", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
+      body: JSON.stringify({ ...form, turnstileToken }),
     });
     setLoading(false);
     if (res.ok) {
       setSubmitted(true);
     } else {
-      setError("Please check all required fields and try again.");
+      const data = await res.json().catch(() => ({}));
+      setError(data.error ?? "Please check all required fields and try again.");
+      setTurnstileReset((n) => n + 1);
     }
   }
 
@@ -135,6 +141,12 @@ export default function BookDemoPage() {
                     <Input placeholder="e.g. UPI Fee Collection, NEP 2020 Reports, Transport" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
                   </div>
                 </div>
+                <TurnstileWidget
+                  action="book_demo"
+                  theme="light"
+                  onToken={handleTurnstileToken}
+                  resetCounter={turnstileReset}
+                />
                 <Button type="submit" className="w-full" size="lg" disabled={loading}>
                   {loading ? "Submitting..." : "Schedule Free Demo"}
                 </Button>

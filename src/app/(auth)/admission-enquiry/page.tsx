@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { School, CheckCircle2 } from "lucide-react";
 import { Button, Card, CardContent, Input, Select } from "@/components/ui/primitives";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 
 interface ClassOpt {
   id: string;
@@ -14,6 +15,10 @@ export default function PublicEnquiryPage() {
   const [classes, setClasses] = useState<ClassOpt[]>([]);
   const [schoolName, setSchoolName] = useState("Sunrise Public School");
   const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const handleTurnstileToken = useCallback((t: string) => setTurnstileToken(t), []);
   const [form, setForm] = useState({
     applyingForClassId: "",
     studentName: "",
@@ -42,12 +47,19 @@ export default function PublicEnquiryPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setError("");
     const res = await fetch("/api/admissions/enquiry", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
+      body: JSON.stringify({ ...form, turnstileToken }),
     });
-    if (res.ok) setSubmitted(true);
+    if (res.ok) {
+      setSubmitted(true);
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error ?? "Submission failed. Please try again.");
+      setTurnstileReset((n) => n + 1);
+    }
   }
 
   return (
@@ -76,6 +88,11 @@ export default function PublicEnquiryPage() {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
+                {error && (
+                  <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-xs text-red-700">
+                    {error}
+                  </div>
+                )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <label className="text-xs font-semibold text-slate-700">Student Name</label>
@@ -150,6 +167,12 @@ export default function PublicEnquiryPage() {
                     onChange={(e) => setForm({ ...form, previousSchool: e.target.value })}
                   />
                 </div>
+                <TurnstileWidget
+                  action="admission_enquiry"
+                  theme="light"
+                  onToken={handleTurnstileToken}
+                  resetCounter={turnstileReset}
+                />
                 <Button type="submit" className="w-full" size="lg">
                   Submit Admission Enquiry
                 </Button>

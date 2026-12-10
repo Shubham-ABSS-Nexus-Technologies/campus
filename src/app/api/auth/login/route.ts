@@ -5,6 +5,7 @@ import { verifyPassword } from "@/lib/password";
 import { signSessionToken, SESSION_COOKIE_NAME, type RoleAssignmentClaim } from "@/lib/auth";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -36,6 +37,18 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
+    const turnstile = await verifyTurnstileToken({
+      token: body?.turnstileToken,
+      expectedAction: "login",
+      clientIp: ip,
+    });
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { error: turnstile.error ?? "Human verification failed." },
+        { status: 403 }
+      );
+    }
+
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
