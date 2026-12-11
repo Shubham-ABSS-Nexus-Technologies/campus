@@ -1,6 +1,6 @@
 import { Role } from "@prisma/client";
 import { SignJWT, jwtVerify } from "jose";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 export const SESSION_COOKIE_NAME = "campuscore_session";
 
@@ -29,7 +29,9 @@ export interface SessionPayload {
 
 function getAuthSecret(): Uint8Array {
   const secret =
-    process.env.AUTH_SECRET ?? "campuscore-super-secret-dev-key-change-in-prod-2026";
+    process.env.AUTH_SECRET ??
+    process.env.JWT_SECRET ??
+    "campuscore-super-secret-dev-key-change-in-prod-2026";
   return new TextEncoder().encode(secret);
 }
 
@@ -51,6 +53,16 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
 }
 
 export async function getSession(): Promise<SessionPayload | null> {
+  const hdrs = await headers();
+  const authHeader = hdrs.get("authorization");
+  if (authHeader && /^bearer\s+/i.test(authHeader)) {
+    const bearer = authHeader.replace(/^bearer\s+/i, "").trim();
+    if (bearer) {
+      const verified = await verifySessionToken(bearer);
+      if (verified) return verified;
+    }
+  }
+
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;

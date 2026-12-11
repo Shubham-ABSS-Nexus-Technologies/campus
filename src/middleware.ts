@@ -38,7 +38,12 @@ export async function middleware(request: NextRequest) {
   const modeParam = searchParams.get("mode");
   const classification = classifyHost(host, modeParam);
 
-  const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const authHeader = request.headers.get("authorization");
+  const bearerToken =
+    authHeader && /^bearer\s+/i.test(authHeader)
+      ? authHeader.replace(/^bearer\s+/i, "").trim()
+      : null;
+  const token = bearerToken || request.cookies.get(SESSION_COOKIE_NAME)?.value;
   const session = token ? await verifySessionToken(token) : null;
 
   // On localhost / workers.dev, if already authenticated as SUPER_ADMIN and hitting super-admin routes,
@@ -86,9 +91,12 @@ export async function middleware(request: NextRequest) {
       pathname === "/" ||
       pathname === "/book-demo" ||
       pathname === "/login" ||
+      pathname === "/privacy-policy" ||
+      pathname === "/delete-account" ||
       pathname === "/manifest.webmanifest" ||
       pathname === "/api/health" ||
       pathname === "/api/auth/google/callback" ||
+      (pathname === "/api/mobile/bootstrap" && request.method === "GET") ||
       pathname.startsWith("/api/webhooks/")
     ) {
       return NextResponse.next({ request: { headers: requestHeaders } });
@@ -213,6 +221,9 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/auth/logout" ||
     pathname === "/api/auth/google" ||
     pathname === "/api/auth/google/exchange" ||
+    pathname === "/api/mobile/bootstrap" ||
+    pathname === "/api/mobile/login" ||
+    pathname === "/api/mobile/webview-session" ||
     pathname === "/api/admissions/enquiry" ||
     pathname.startsWith("/api/webhooks/") ||
     pathname === "/api/integrations/biometric" ||

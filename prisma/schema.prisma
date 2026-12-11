@@ -323,6 +323,7 @@ model School {
   libraryIssues       LibraryIssue[]
   schoolExpenses      SchoolExpense[]
   helpdeskTickets     HelpdeskTicket[]
+  devicePushTokens    DevicePushToken[]
 
   @@map("schools")
 }
@@ -372,6 +373,7 @@ model User {
   assignedTickets     HelpdeskTicket[]   @relation("TicketAssignee")
   roleAssignments     UserRoleAssignment[]
   recordedMedical     MedicalRecord[]    @relation("MedicalRecordedBy")
+  devicePushTokens    DevicePushToken[]
 
   @@index([schoolId])
   @@index([schoolId, role])
@@ -1616,4 +1618,21 @@ model ProctorLog {
 
   @@index([schoolId, attemptId])
   @@map("proctor_logs")
+}
+
+model DevicePushToken {
+  id        String   @id @default(cuid())
+  schoolId  String   @map("school_id")
+  userId    String   @map("user_id")
+  token     String
+  platform  String   @default("android") // android | ios | web
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, token])
+  @@index([schoolId, userId])
+  @@map("device_push_tokens")
 }
