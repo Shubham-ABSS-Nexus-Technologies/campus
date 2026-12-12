@@ -37,6 +37,13 @@ export function FindSchoolPortal({ currentHost }: { currentHost: string | null }
     }
 
     const targetUrl = buildSubdomainUrl(cleaned, "/login?portal=1", currentHost);
+    const isAndroidApp =
+      typeof navigator !== "undefined" &&
+      navigator.userAgent.includes("CampusCoreAndroidApp");
+    if (isAndroidApp) {
+      window.location.href = targetUrl;
+      return;
+    }
     const opened = window.open(targetUrl, "_blank", "noopener,noreferrer");
     if (!opened) {
       window.location.href = targetUrl;
@@ -102,6 +109,13 @@ export function FindSchoolPortal({ currentHost }: { currentHost: string | null }
                   type="button"
                   onClick={() => {
                     const targetUrl = buildSubdomainUrl("sunrise", "/login?portal=1", currentHost);
+                    const isAndroidApp =
+                      typeof navigator !== "undefined" &&
+                      navigator.userAgent.includes("CampusCoreAndroidApp");
+                    if (isAndroidApp) {
+                      window.location.href = targetUrl;
+                      return;
+                    }
                     const opened = window.open(targetUrl, "_blank", "noopener,noreferrer");
                     if (!opened) {
                       window.location.href = targetUrl;

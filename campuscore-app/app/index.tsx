@@ -230,7 +230,29 @@ export default function CampusCoreWebApp() {
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
         pullToRefreshEnabled
+        setSupportMultipleWindows={false}
         applicationNameForUserAgent="CampusCoreAndroidApp/1.0"
+        injectedJavaScriptBeforeContentLoaded={`
+          (function() {
+            var origOpen = window.open;
+            window.open = function(url) {
+              if (url && typeof url === 'string') {
+                window.location.href = url;
+                return null;
+              }
+              return origOpen ? origOpen.apply(window, arguments) : null;
+            };
+          })();
+          true;
+        `}
+        onOpenWindow={(e: { nativeEvent?: { targetUrl?: string } }) => {
+          const targetUrl = e?.nativeEvent?.targetUrl;
+          if (targetUrl) {
+            webViewRef.current?.injectJavaScript(
+              `window.location.href = ${JSON.stringify(targetUrl)}; true;`
+            );
+          }
+        }}
         onLoadProgress={(e) => setProgress(e.nativeEvent.progress)}
         onNavigationStateChange={handleNavigationStateChange}
         onShouldStartLoadWithRequest={handleShouldStartLoad}
