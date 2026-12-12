@@ -1,4 +1,4 @@
-import { Role } from "@prisma/client";
+import type { Role } from "@prisma/client";
 
 export interface NavItem {
   label: string;
@@ -170,7 +170,7 @@ export function getNavItemsForSession(
   activePermissions: string[] = []
 ): NavItem[] {
   const base = ROLE_NAV_ITEMS[role] ?? [];
-  if (role === Role.SCHOOL_ADMIN || role === Role.SUPER_ADMIN) {
+  if (role === "SCHOOL_ADMIN" || role === "SUPER_ADMIN") {
     return base;
   }
 

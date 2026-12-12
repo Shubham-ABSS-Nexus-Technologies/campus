@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  outputFileTracingExcludes: {
+    "*": [
+      "node_modules/.prisma/client/libquery_engine-*",
+      "node_modules/@prisma/engines/**",
+    ],
+  },
   images: {
     remotePatterns: [
       {

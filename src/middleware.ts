@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifySessionToken, SESSION_COOKIE_NAME } from "./lib/auth";
+import { verifySessionToken, SESSION_COOKIE_NAME } from "./lib/jwt";
 import { ROLE_ALLOWED_PREFIXES, ROLE_HOME_ROUTE } from "./lib/rbac";
 import {
   buildSubdomainUrl,

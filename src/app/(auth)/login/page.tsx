@@ -1,5 +1,4 @@
 import { headers } from "next/headers";
-import { prisma } from "@/lib/prisma";
 import { classifyHost } from "@/lib/host";
 import { FindSchoolPortal } from "@/components/auth/FindSchoolPortal";
 import { SchoolUnavailableCard } from "@/components/auth/SchoolUnavailableCard";
@@ -30,20 +29,30 @@ export default async function LoginPage({
     return <LoginClient mode="PLATFORM_ADMIN" />;
   }
 
-  // SCHOOL_TENANT
-  const school = tenantSlug
-    ? await prisma.school.findUnique({
-        where: { slug: tenantSlug },
-        select: {
-          name: true,
-          slug: true,
-          logoUrl: true,
-          city: true,
-          board: true,
-          isActive: true,
-        },
-      })
-    : null;
+  // SCHOOL_TENANT: lazily import Prisma only for tenant subdomains
+  let school: {
+    name: string;
+    slug: string;
+    logoUrl: string | null;
+    city: string | null;
+    board: string;
+    isActive: boolean;
+  } | null = null;
+
+  if (tenantSlug) {
+    const { prisma } = await import("@/lib/prisma");
+    school = await prisma.school.findUnique({
+      where: { slug: tenantSlug },
+      select: {
+        name: true,
+        slug: true,
+        logoUrl: true,
+        city: true,
+        board: true,
+        isActive: true,
+      },
+    });
+  }
 
   if (!school || !school.isActive) {
     return (
