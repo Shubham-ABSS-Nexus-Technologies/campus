@@ -9,6 +9,7 @@ interface QuickModule {
   webPath: string;
   nativeScreen: string;
   icon: string;
+  group?: string;
 }
 
 function buildQuickModules(session: SessionPayload): QuickModule[] {
@@ -17,56 +18,26 @@ function buildQuickModules(session: SessionPayload): QuickModule[] {
 
   if (activeRole === "DRIVER") {
     return [
-      { label: "Driver Trip & GPS", webPath: "/ops/driver", nativeScreen: "DriverTrip", icon: "Bus" },
-      { label: "Helpdesk", webPath: "/teacher/helpdesk", nativeScreen: "WebView", icon: "LifeBuoy" },
+      { label: "Driver Trip & GPS", webPath: "/ops/driver", nativeScreen: "DriverTrip", icon: "Bus", group: "Operations" },
+      { label: "Helpdesk", webPath: "/teacher/helpdesk", nativeScreen: "WebView", icon: "LifeBuoy", group: "Support" },
     ];
   }
 
-  if (role === Role.STUDENT) {
-    return [
-      { label: "Study Material (LMS)", webPath: "/student/lms", nativeScreen: "WebView", icon: "BookOpen" },
-      { label: "Proctored Exams", webPath: "/student/online-exams", nativeScreen: "WebView", icon: "ShieldCheck" },
-      { label: "Homework & Leaves", webPath: "/student/homework", nativeScreen: "WebView", icon: "FileText" },
-      { label: "Exam Results & NEP", webPath: "/student/results", nativeScreen: "WebView", icon: "Award" },
-      { label: "Timetable", webPath: "/student/timetable", nativeScreen: "WebView", icon: "Calendar" },
-    ];
-  }
-
-  if (role === Role.PARENT) {
-    return [
-      { label: "Pay School Fees", webPath: "/parent/fees", nativeScreen: "WebView", icon: "Wallet" },
-      { label: "Report Cards (NEP)", webPath: "/parent/results", nativeScreen: "WebView", icon: "Award" },
-      { label: "Gate Pass & Bus", webPath: "/parent/gatepass", nativeScreen: "WebView", icon: "QrCode" },
-      { label: "Notices & Leaves", webPath: "/parent/notices", nativeScreen: "WebView", icon: "Bell" },
-      { label: "Helpdesk", webPath: "/parent/helpdesk", nativeScreen: "WebView", icon: "LifeBuoy" },
-    ];
-  }
-
-  if (role === Role.TEACHER) {
-    return [
-      { label: "30s Class Attendance", webPath: "/teacher/attendance", nativeScreen: "TeacherAttendance", icon: "CheckSquare" },
-      { label: "LMS & Online Exams", webPath: "/teacher/lms", nativeScreen: "WebView", icon: "BookOpen" },
-      { label: "Homework & Notices", webPath: "/teacher/homework", nativeScreen: "WebView", icon: "FileText" },
-      { label: "Marks Entry", webPath: "/teacher/marks", nativeScreen: "WebView", icon: "Award" },
-      { label: "AI Teaching Tools", webPath: "/teacher/ai-tools", nativeScreen: "WebView", icon: "Sparkles" },
-    ];
-  }
-
-  if (role === Role.GATEKEEPER) {
-    return [
-      { label: "QR Gate Pass Verify", webPath: "/gatekeeper", nativeScreen: "GatekeeperScan", icon: "QrCode" },
-      { label: "Driver Trip Desk", webPath: "/ops/driver", nativeScreen: "DriverTrip", icon: "Bus" },
-    ];
-  }
-
-  // SCHOOL_ADMIN / ACCOUNTANT — return top role nav modules
   const navItems = ROLE_NAV_ITEMS[role] ?? [];
-  return navItems.slice(0, 8).map((item) => ({
-    label: item.label,
-    webPath: item.href,
-    nativeScreen: "WebView",
-    icon: item.icon,
-  }));
+  return navItems.map((item) => {
+    let nativeScreen = "WebView";
+    if (item.href === "/teacher/attendance") nativeScreen = "TeacherAttendance";
+    else if (item.href === "/gatekeeper") nativeScreen = "GatekeeperScan";
+    else if (item.href === "/ops/driver") nativeScreen = "DriverTrip";
+
+    return {
+      label: item.label,
+      webPath: item.href,
+      nativeScreen,
+      icon: item.icon,
+      group: item.group,
+    };
+  });
 }
 
 export async function GET() {

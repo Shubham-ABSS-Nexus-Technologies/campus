@@ -183,7 +183,7 @@ export default function SchoolFinderScreen() {
 
       {loading && schools.length === 0 ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#818cf8" />
+          <ActivityIndicator size="large" color="#ef4444" />
           <Text style={styles.loadingText}>Finding campuses...</Text>
         </View>
       ) : (
@@ -219,7 +219,7 @@ export default function SchoolFinderScreen() {
                 {item.logoUrl ? (
                   <Image source={{ uri: item.logoUrl }} style={styles.schoolLogo} />
                 ) : (
-                  <School size={24} color="#4f46e5" />
+                  <School size={24} color="#dc2626" />
                 )}
               </View>
 
@@ -241,7 +241,7 @@ export default function SchoolFinderScreen() {
                 <Text style={styles.slugText}>{item.slug}.campuscore.website</Text>
               </View>
 
-              <ArrowRight size={18} color="#4f46e5" />
+              <ArrowRight size={18} color="#dc2626" />
             </Pressable>
           )}
         />
@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 16,
-    backgroundColor: "#4f46e5",
+    backgroundColor: "#dc2626",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 10,
@@ -301,7 +301,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#4f46e5",
+    backgroundColor: "#dc2626",
     borderRadius: 12,
     height: 46,
     gap: 8,
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
   },
   fallbackBtn: {
     marginTop: 12,
-    backgroundColor: "#4f46e5",
+    backgroundColor: "#dc2626",
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 10,
@@ -406,7 +406,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 12,
-    backgroundColor: "#eef2ff",
+    backgroundColor: "#fef2f2",
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
@@ -431,7 +431,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   boardPill: {
-    backgroundColor: "#eef2ff",
+    backgroundColor: "#fef2f2",
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
@@ -439,7 +439,7 @@ const styles = StyleSheet.create({
   boardText: {
     fontSize: 10,
     fontWeight: "700",
-    color: "#4338ca",
+    color: "#b91c1c",
   },
   cityRow: {
     flexDirection: "row",

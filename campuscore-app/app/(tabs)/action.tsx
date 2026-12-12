@@ -127,7 +127,7 @@ function TeacherAttendanceAction({ schoolSlug }: { schoolSlug: string }) {
       ) : null}
 
       {loading ? (
-        <ActivityIndicator size="large" color="#4f46e5" style={{ marginTop: 30 }} />
+        <ActivityIndicator size="large" color="#dc2626" style={{ marginTop: 30 }} />
       ) : (
         <View style={{ gap: 8 }}>
           {students.map((st) => (
@@ -221,7 +221,7 @@ function GatekeeperScannerAction({ schoolSlug }: { schoolSlug: string }) {
       <Text style={styles.title}>QR Gate Pass Scanner</Text>
       {!permission?.granted ? (
         <View style={styles.card}>
-          <QrCode size={36} color="#4f46e5" />
+          <QrCode size={36} color="#dc2626" />
           <Text style={styles.cardSub}>Camera permission is needed to scan student QR gate passes.</Text>
           <Pressable style={styles.primaryBtn} onPress={requestPermission}>
             <Text style={styles.primaryBtnText}>Enable Camera</Text>
@@ -416,7 +416,7 @@ function StudentParentIdAction({ schoolSlug }: { schoolSlug: string }) {
         ) : (
           routes.map((r) => (
             <View key={r.id} style={styles.routeRow}>
-              <Bus size={18} color="#4f46e5" />
+              <Bus size={18} color="#dc2626" />
               <View style={{ flex: 1 }}>
                 <Text style={styles.routeName}>{r.routeName}</Text>
                 <Text style={styles.cardSub}>
@@ -473,7 +473,7 @@ function AdminCommandAction({ schoolSlug }: { schoolSlug: string }) {
       ) : null}
       <View style={styles.card}>
         <View style={styles.rowHeader}>
-          <Users size={18} color="#4f46e5" />
+          <Users size={18} color="#dc2626" />
           <Text style={styles.cardTitle}>Pending Leave Requests ({leaves.length})</Text>
         </View>
         {leaves.length === 0 ? (
@@ -555,7 +555,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#cbd5e1",
   },
-  secChipActive: { backgroundColor: "#4f46e5", borderColor: "#4f46e5" },
+  secChipActive: { backgroundColor: "#dc2626", borderColor: "#dc2626" },
   secChipText: { fontSize: 12, fontWeight: "700", color: "#334155" },
   secChipTextActive: { color: "#ffffff" },
   studentRow: {
@@ -587,7 +587,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "#4f46e5",
+    backgroundColor: "#dc2626",
     height: 48,
     borderRadius: 12,
     marginTop: 6,
@@ -616,7 +616,7 @@ const styles = StyleSheet.create({
   cameraBox: { height: 280, borderRadius: 16, overflow: "hidden", backgroundColor: "#000" },
   camera: { flex: 1 },
   rescanBtn: {
-    backgroundColor: "#4f46e5",
+    backgroundColor: "#dc2626",
     paddingVertical: 12,
     alignItems: "center",
   },

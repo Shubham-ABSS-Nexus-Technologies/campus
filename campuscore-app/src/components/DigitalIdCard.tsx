@@ -94,7 +94,7 @@ export function DigitalIdCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: "#1e1b4b",
+    backgroundColor: "#1a1113",
     borderRadius: 18,
     padding: 16,
     gap: 14,
@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   rolePill: {
-    backgroundColor: "#4f46e5",
+    backgroundColor: "#dc2626",
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: 999,
@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   codeText: {
-    color: "#c7d2fe",
+    color: "#fecaca",
     fontSize: 12,
     fontWeight: "600",
   },

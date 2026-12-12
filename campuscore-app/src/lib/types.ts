@@ -42,6 +42,7 @@ export interface QuickModule {
   webPath: string;
   nativeScreen: string;
   icon: string;
+  group?: string;
 }
 
 export interface MobileDashboardData {

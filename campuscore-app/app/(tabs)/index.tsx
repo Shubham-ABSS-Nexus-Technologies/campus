@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -16,16 +16,28 @@ import {
   Award,
   Bell,
   BookOpen,
+  Briefcase,
+  Building2,
   Bus,
   Calendar,
   CheckSquare,
   ChevronDown,
+  FileBadge,
   FileText,
+  GraduationCap,
+  HeartPulse,
+  LayoutDashboard,
+  Library,
   LifeBuoy,
   QrCode,
+  Receipt,
   School,
+  Settings,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
+  UserPlus,
+  Users,
   Wallet,
 } from "lucide-react-native";
 import { apiRequest } from "@/lib/api";
@@ -33,32 +45,58 @@ import { useAuth } from "@/lib/auth-context";
 import type { MobileDashboardData, QuickModule } from "@/lib/types";
 
 function renderModuleIcon(iconName: string) {
-  const props = { size: 22, color: "#4f46e5" };
+  const props = { size: 22, color: "#dc2626" };
   switch (iconName) {
-    case "CheckSquare":
-      return <CheckSquare {...props} />;
-    case "Wallet":
-      return <Wallet {...props} />;
-    case "Award":
-      return <Award {...props} />;
+    case "LayoutDashboard":
+      return <LayoutDashboard {...props} />;
     case "BookOpen":
       return <BookOpen {...props} />;
     case "Calendar":
       return <Calendar {...props} />;
-    case "FileText":
-      return <FileText {...props} />;
-    case "QrCode":
-      return <QrCode {...props} />;
+    case "GraduationCap":
+      return <GraduationCap {...props} />;
+    case "UserPlus":
+      return <UserPlus {...props} />;
+    case "Users":
+      return <Users {...props} />;
+    case "FileBadge":
+      return <FileBadge {...props} />;
+    case "Briefcase":
+      return <Briefcase {...props} />;
+    case "Wallet":
+      return <Wallet {...props} />;
+    case "CheckSquare":
+      return <CheckSquare {...props} />;
     case "Bus":
       return <Bus {...props} />;
-    case "Sparkles":
-      return <Sparkles {...props} />;
+    case "Library":
+      return <Library {...props} />;
+    case "Receipt":
+      return <Receipt {...props} />;
+    case "ShieldAlert":
+      return <ShieldAlert {...props} />;
+    case "LifeBuoy":
+      return <LifeBuoy {...props} />;
     case "ShieldCheck":
       return <ShieldCheck {...props} />;
+    case "Sparkles":
+      return <Sparkles {...props} />;
+    case "Settings":
+      return <Settings {...props} />;
+    case "Building2":
+      return <Building2 {...props} />;
+    case "HeartPulse":
+      return <HeartPulse {...props} />;
+    case "FileText":
+      return <FileText {...props} />;
+    case "Award":
+      return <Award {...props} />;
+    case "QrCode":
+      return <QrCode {...props} />;
     case "Bell":
       return <Bell {...props} />;
     default:
-      return <LifeBuoy {...props} />;
+      return <LayoutDashboard {...props} />;
   }
 }
 
@@ -88,6 +126,21 @@ export default function HomeTabScreen() {
     void loadDashboard();
   }, [loadDashboard]);
 
+  const groupedModules = useMemo(() => {
+    const modules = data?.quickModules ?? [];
+    const groups: Array<{ title: string; items: QuickModule[] }> = [];
+    for (const m of modules) {
+      const title = m.group ?? "Campus Modules";
+      let existing = groups.find((g) => g.title === title);
+      if (!existing) {
+        existing = { title, items: [] };
+        groups.push(existing);
+      }
+      existing.items.push(m);
+    }
+    return groups;
+  }, [data?.quickModules]);
+
   function handleModulePress(mod: QuickModule) {
     if (mod.nativeScreen && mod.nativeScreen !== "WebView") {
       router.push("/(tabs)/action");
@@ -114,7 +167,7 @@ export default function HomeTabScreen() {
             {school?.logoUrl ? (
               <Image source={{ uri: school.logoUrl }} style={styles.logo} />
             ) : (
-              <School size={20} color="#4f46e5" />
+              <School size={20} color="#dc2626" />
             )}
           </View>
           <View style={styles.headerText}>
@@ -147,13 +200,13 @@ export default function HomeTabScreen() {
               setRefreshing(true);
               void loadDashboard();
             }}
-            tintColor="#4f46e5"
+            tintColor="#dc2626"
           />
         }
       >
         {loading && !data ? (
           <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color="#4f46e5" />
+            <ActivityIndicator size="large" color="#dc2626" />
           </View>
         ) : (
           <>
@@ -168,29 +221,31 @@ export default function HomeTabScreen() {
               ))}
             </View>
 
-            {/* Modules Launcher Grid */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Campus Modules</Text>
-              <View style={styles.modulesGrid}>
-                {(data?.quickModules ?? []).map((mod) => (
-                  <Pressable
-                    key={`${mod.label}-${mod.webPath}`}
-                    style={({ pressed }) => [
-                      styles.moduleCard,
-                      pressed && styles.modulePressed,
-                    ]}
-                    onPress={() => handleModulePress(mod)}
-                  >
-                    <View style={styles.moduleIconBox}>
-                      {renderModuleIcon(mod.icon)}
-                    </View>
-                    <Text style={styles.moduleLabel} numberOfLines={2}>
-                      {mod.label}
-                    </Text>
-                  </Pressable>
-                ))}
+            {/* Grouped Modules Launcher matching Website Sidebar */}
+            {groupedModules.map((group) => (
+              <View key={group.title} style={styles.section}>
+                <Text style={styles.sectionTitle}>{group.title}</Text>
+                <View style={styles.modulesGrid}>
+                  {group.items.map((mod) => (
+                    <Pressable
+                      key={`${mod.label}-${mod.webPath}`}
+                      style={({ pressed }) => [
+                        styles.moduleCard,
+                        pressed && styles.modulePressed,
+                      ]}
+                      onPress={() => handleModulePress(mod)}
+                    >
+                      <View style={styles.moduleIconBox}>
+                        {renderModuleIcon(mod.icon)}
+                      </View>
+                      <Text style={styles.moduleLabel} numberOfLines={2}>
+                        {mod.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
-            </View>
+            ))}
 
             {/* Latest School Notices */}
             <View style={styles.section}>
@@ -293,7 +348,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#4f46e5",
+    backgroundColor: "#dc2626",
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
@@ -317,9 +372,9 @@ const styles = StyleSheet.create({
   },
   kpiLabel: { fontSize: 11, fontWeight: "600", color: "#64748b" },
   kpiValue: { fontSize: 22, fontWeight: "800", color: "#0f172a" },
-  kpiSub: { fontSize: 11, color: "#4f46e5", fontWeight: "600" },
+  kpiSub: { fontSize: 11, color: "#dc2626", fontWeight: "600" },
   section: { gap: 10 },
-  sectionTitle: { fontSize: 15, fontWeight: "800", color: "#0f172a" },
+  sectionTitle: { fontSize: 14, fontWeight: "800", color: "#0f172a", textTransform: "uppercase", letterSpacing: 0.5 },
   modulesGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -341,7 +396,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 12,
-    backgroundColor: "#eef2ff",
+    backgroundColor: "#fef2f2",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -367,12 +422,12 @@ const styles = StyleSheet.create({
   },
   noticeTitle: { flex: 1, fontSize: 13, fontWeight: "700", color: "#0f172a" },
   pinPill: {
-    backgroundColor: "#eef2ff",
+    backgroundColor: "#fef2f2",
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
   },
-  pinText: { fontSize: 9, fontWeight: "800", color: "#4338ca" },
+  pinText: { fontSize: 9, fontWeight: "800", color: "#b91c1c" },
   noticeBody: { fontSize: 12, color: "#475569", lineHeight: 17 },
   emptyNotice: {
     backgroundColor: "#ffffff",
@@ -403,9 +458,9 @@ const styles = StyleSheet.create({
     borderColor: "#e2e8f0",
   },
   roleOptionActive: {
-    backgroundColor: "#eef2ff",
-    borderColor: "#4f46e5",
+    backgroundColor: "#fef2f2",
+    borderColor: "#dc2626",
   },
   roleOptionText: { fontSize: 14, fontWeight: "600", color: "#334155" },
-  roleOptionTextActive: { color: "#4338ca", fontWeight: "800" },
+  roleOptionTextActive: { color: "#b91c1c", fontWeight: "800" },
 });

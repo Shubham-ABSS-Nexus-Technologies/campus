@@ -76,7 +76,7 @@ export default function SchoolLoginScreen() {
                 {school.logoUrl ? (
                   <Image source={{ uri: school.logoUrl }} style={styles.logoImg} />
                 ) : (
-                  <School size={34} color="#4f46e5" />
+                  <School size={34} color="#dc2626" />
                 )}
               </View>
             </View>
@@ -92,7 +92,7 @@ export default function SchoolLoginScreen() {
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>Sign in to Portal</Text>
               <Pressable onPress={handleChangeSchool} style={styles.changeBtn}>
-                <RefreshCw size={12} color="#4f46e5" />
+                <RefreshCw size={12} color="#dc2626" />
                 <Text style={styles.changeText}>Change School</Text>
               </Pressable>
             </View>
@@ -222,7 +222,7 @@ const styles = StyleSheet.create({
     resizeMode: "contain",
   },
   welcomeLabel: {
-    color: "#a5b4fc",
+    color: "#fecaca",
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 2.5,
@@ -262,12 +262,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
-    backgroundColor: "#eef2ff",
+    backgroundColor: "#fef2f2",
   },
   changeText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#4f46e5",
+    color: "#dc2626",
   },
   errorBox: {
     backgroundColor: "#fef2f2",
@@ -309,7 +309,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#4f46e5",
+    backgroundColor: "#dc2626",
     height: 50,
     borderRadius: 12,
     gap: 8,

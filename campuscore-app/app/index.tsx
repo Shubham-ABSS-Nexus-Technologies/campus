@@ -17,7 +17,7 @@ export default function IndexGate() {
   if (!isReady && !timedOut) {
     return (
       <View style={styles.container}>
-        <ActivityIndicator size="large" color="#6366f1" />
+        <ActivityIndicator size="large" color="#dc2626" />
         <Text style={styles.text}>Loading CampusCore...</Text>
       </View>
     );

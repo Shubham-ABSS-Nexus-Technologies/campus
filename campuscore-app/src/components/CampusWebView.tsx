@@ -149,7 +149,7 @@ export function CampusWebView({ path = "/" }: { path?: string }) {
   if (loadingBridge) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#4f46e5" />
+        <ActivityIndicator size="large" color="#dc2626" />
         <Text style={styles.loadingText}>Connecting securely to {school?.name}...</Text>
       </View>
     );
@@ -182,7 +182,7 @@ export function CampusWebView({ path = "/" }: { path?: string }) {
             style={styles.miniBack}
             onPress={() => webViewRef.current?.goBack()}
           >
-            <ArrowLeft size={14} color="#4f46e5" />
+            <ArrowLeft size={14} color="#dc2626" />
             <Text style={styles.miniBackText}>Back</Text>
           </Pressable>
           <Pressable onPress={() => webViewRef.current?.reload()}>
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
   },
   progressFill: {
     height: 3,
-    backgroundColor: "#4f46e5",
+    backgroundColor: "#dc2626",
   },
   miniBar: {
     flexDirection: "row",
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   miniBackText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#4f46e5",
+    color: "#dc2626",
   },
   center: {
     flex: 1,
@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#4f46e5",
+    backgroundColor: "#dc2626",
     paddingHorizontal: 18,
     paddingVertical: 11,
     borderRadius: 12,

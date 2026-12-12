@@ -64,7 +64,7 @@ export default function ProfileTabScreen() {
 
         <View style={styles.card}>
           <Pressable style={styles.menuRow} onPress={handleSwitchSchool}>
-            <RefreshCw size={18} color="#4f46e5" />
+            <RefreshCw size={18} color="#dc2626" />
             <Text style={styles.menuText}>Switch School Portal</Text>
           </Pressable>
 
@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#cbd5e1",
   },
-  roleChipActive: { backgroundColor: "#4f46e5", borderColor: "#4f46e5" },
+  roleChipActive: { backgroundColor: "#dc2626", borderColor: "#dc2626" },
   roleChipText: { fontSize: 12, fontWeight: "700", color: "#334155" },
   roleChipTextActive: { color: "#ffffff" },
   menuRow: {
