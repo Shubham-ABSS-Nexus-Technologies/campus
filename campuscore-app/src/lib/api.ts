@@ -1,6 +1,7 @@
 import { getAuthToken, getSelectedSchool } from "./storage";
 
 const DEFAULT_DOMAIN = "campuscore.website";
+const REQUEST_TIMEOUT_MS = 8000;
 
 export function getApiDomain(): string {
   const configured = process.env.EXPO_PUBLIC_API_DOMAIN;
@@ -45,19 +46,32 @@ export async function apiRequest<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const res = await fetch(`${baseUrl}${normalizedPath}`, {
-    ...rest,
-    headers,
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const errMsg =
-      typeof data?.error === "string"
-        ? data.error
-        : `Request failed (HTTP ${res.status})`;
-    throw new Error(errMsg);
+  try {
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+    const res = await fetch(`${baseUrl}${normalizedPath}`, {
+      ...rest,
+      headers,
+      signal: controller.signal,
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const errMsg =
+        typeof data?.error === "string"
+          ? `${data.error} (HTTP ${res.status})`
+          : `Request failed (HTTP ${res.status})`;
+      throw new Error(errMsg);
+    }
+    return data as T;
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error("Server request timed out (8s). Check your internet connection.");
+    }
+    throw err instanceof Error ? err : new Error("Network request failed.");
+  } finally {
+    clearTimeout(timeoutId);
   }
-  return data as T;
 }

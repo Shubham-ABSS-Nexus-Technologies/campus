@@ -5,15 +5,29 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
 
-void SplashScreen.preventAutoHideAsync();
-
 function RootNavigator() {
   const { isReady } = useAuth();
 
   useEffect(() => {
+    const fallbackTimer = setTimeout(() => {
+      try {
+        void SplashScreen.hideAsync();
+      } catch {
+        // ignore in Expo Go
+      }
+    }, 1500);
+
     if (isReady) {
-      void SplashScreen.hideAsync();
+      try {
+        void SplashScreen.hideAsync();
+      } catch {
+        // ignore
+      } finally {
+        clearTimeout(fallbackTimer);
+      }
     }
+
+    return () => clearTimeout(fallbackTimer);
   }, [isReady]);
 
   return (

@@ -49,11 +49,15 @@ export function CampusWebView({ path = "/" }: { path?: string }) {
     setError("");
     setLoadingBridge(true);
     try {
-      const net = await Network.getNetworkStateAsync();
-      if (net.isConnected === false) {
-        setIsOffline(true);
-        setLoadingBridge(false);
-        return;
+      try {
+        const net = await Network.getNetworkStateAsync();
+        if (net.isConnected === false) {
+          setIsOffline(true);
+          setLoadingBridge(false);
+          return;
+        }
+      } catch {
+        // Proceed if expo-network check is unavailable in Expo Go
       }
       setIsOffline(false);
 

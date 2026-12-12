@@ -43,23 +43,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [homeRoute, setHomeRoute] = useState<string>("/");
 
   useEffect(() => {
+    let mounted = true;
+    const timeoutId = setTimeout(() => {
+      if (mounted) setIsReady(true);
+    }, 1500);
+
     (async () => {
-      const [storedToken, storedSchool, storedMeta] = await Promise.all([
-        getAuthToken(),
-        getSelectedSchool(),
-        getSessionMeta(),
-      ]);
-      setToken(storedToken);
-      setSchool(storedSchool);
-      if (storedMeta) {
-        setUser(storedMeta.user);
-        setActiveRole(storedMeta.activeRole);
-        setRoles(storedMeta.roles);
-        setPermissions(storedMeta.permissions);
-        setHomeRoute(storedMeta.homeRoute);
+      try {
+        const [storedToken, storedSchool, storedMeta] = await Promise.all([
+          getAuthToken(),
+          getSelectedSchool(),
+          getSessionMeta(),
+        ]);
+        if (!mounted) return;
+        setToken(storedToken);
+        setSchool(storedSchool);
+        if (storedMeta) {
+          setUser(storedMeta.user);
+          setActiveRole(storedMeta.activeRole);
+          setRoles(storedMeta.roles);
+          setPermissions(storedMeta.permissions);
+          setHomeRoute(storedMeta.homeRoute);
+        }
+      } catch {
+        // Fallback cleanly on storage error
+      } finally {
+        clearTimeout(timeoutId);
+        if (mounted) setIsReady(true);
       }
-      setIsReady(true);
     })();
+
+    return () => {
+      mounted = false;
+      clearTimeout(timeoutId);
+    };
   }, []);
 
   const selectSchool = useCallback(async (chosen: SchoolInfo) => {

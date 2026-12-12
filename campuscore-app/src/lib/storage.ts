@@ -7,12 +7,27 @@ const SCHOOL_KEY = "campuscore_selected_school";
 const SESSION_META_KEY = "campuscore_session_meta";
 
 export async function saveAuthToken(token: string): Promise<void> {
-  await SecureStore.setItemAsync(TOKEN_KEY, token);
+  try {
+    await SecureStore.setItemAsync(TOKEN_KEY, token);
+  } catch {
+    // Fallback to AsyncStorage if SecureStore is unavailable
+    try {
+      await AsyncStorage.setItem(TOKEN_KEY, token);
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export async function getAuthToken(): Promise<string | null> {
   try {
-    return await SecureStore.getItemAsync(TOKEN_KEY);
+    const val = await SecureStore.getItemAsync(TOKEN_KEY);
+    if (val) return val;
+  } catch {
+    // ignore and try AsyncStorage fallback
+  }
+  try {
+    return await AsyncStorage.getItem(TOKEN_KEY);
   } catch {
     return null;
   }
@@ -24,16 +39,25 @@ export async function clearAuthToken(): Promise<void> {
   } catch {
     // ignore
   }
+  try {
+    await AsyncStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // ignore
+  }
 }
 
 export async function saveSelectedSchool(school: SchoolInfo): Promise<void> {
-  await AsyncStorage.setItem(SCHOOL_KEY, JSON.stringify(school));
+  try {
+    await AsyncStorage.setItem(SCHOOL_KEY, JSON.stringify(school));
+  } catch {
+    // ignore
+  }
 }
 
 export async function getSelectedSchool(): Promise<SchoolInfo | null> {
-  const raw = await AsyncStorage.getItem(SCHOOL_KEY);
-  if (!raw) return null;
   try {
+    const raw = await AsyncStorage.getItem(SCHOOL_KEY);
+    if (!raw) return null;
     return JSON.parse(raw) as SchoolInfo;
   } catch {
     return null;
@@ -41,7 +65,11 @@ export async function getSelectedSchool(): Promise<SchoolInfo | null> {
 }
 
 export async function clearSelectedSchool(): Promise<void> {
-  await AsyncStorage.removeItem(SCHOOL_KEY);
+  try {
+    await AsyncStorage.removeItem(SCHOOL_KEY);
+  } catch {
+    // ignore
+  }
 }
 
 export interface StoredSessionMeta {
@@ -53,13 +81,17 @@ export interface StoredSessionMeta {
 }
 
 export async function saveSessionMeta(meta: StoredSessionMeta): Promise<void> {
-  await AsyncStorage.setItem(SESSION_META_KEY, JSON.stringify(meta));
+  try {
+    await AsyncStorage.setItem(SESSION_META_KEY, JSON.stringify(meta));
+  } catch {
+    // ignore
+  }
 }
 
 export async function getSessionMeta(): Promise<StoredSessionMeta | null> {
-  const raw = await AsyncStorage.getItem(SESSION_META_KEY);
-  if (!raw) return null;
   try {
+    const raw = await AsyncStorage.getItem(SESSION_META_KEY);
+    if (!raw) return null;
     return JSON.parse(raw) as StoredSessionMeta;
   } catch {
     return null;
@@ -67,5 +99,9 @@ export async function getSessionMeta(): Promise<StoredSessionMeta | null> {
 }
 
 export async function clearSessionMeta(): Promise<void> {
-  await AsyncStorage.removeItem(SESSION_META_KEY);
+  try {
+    await AsyncStorage.removeItem(SESSION_META_KEY);
+  } catch {
+    // ignore
+  }
 }

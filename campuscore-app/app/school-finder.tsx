@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -11,52 +11,108 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ArrowRight, MapPin, School, Search } from "lucide-react-native";
+import { ArrowRight, MapPin, RefreshCw, School, Search } from "lucide-react-native";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { SchoolInfo } from "@/lib/types";
+
+const SUNRISE_FALLBACK: SchoolInfo = {
+  id: "sunrise-fallback",
+  slug: "sunrise",
+  name: "Sunrise Public School",
+  logoUrl: null,
+  board: "CBSE",
+  city: "New Delhi",
+  primaryColor: "#dc2626",
+  portalUrl: "https://sunrise.campuscore.website",
+};
 
 export default function SchoolFinderScreen() {
   const router = useRouter();
   const { selectSchool } = useAuth();
   const [query, setQuery] = useState("");
   const [schools, setSchools] = useState<SchoolInfo[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const res = await apiRequest<{ schools: SchoolInfo[] }>(
-          `/api/mobile/bootstrap?q=${encodeURIComponent(query.trim())}`,
-          { useRoot: true }
-        );
-        if (!cancelled) {
-          setSchools(res.schools ?? []);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error ? err.message : "Could not reach CampusCore servers."
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }, 250);
+  const fetchSchools = useCallback(async (searchText: string) => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await apiRequest<{ schools: SchoolInfo[] }>(
+        `/api/mobile/bootstrap?q=${encodeURIComponent(searchText.trim())}`,
+        { useRoot: true }
+      );
+      setSchools(res.schools ?? []);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not reach CampusCore servers."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [query]);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchSchools(query);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [fetchSchools, query]);
 
   async function handlePickSchool(school: SchoolInfo) {
     await selectSchool(school);
     router.replace("/login");
+  }
+
+  async function handleContinue() {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setError("Please enter your school code (e.g. sunrise) or school name.");
+      return;
+    }
+
+    setError("");
+    setSubmitting(true);
+    try {
+      const res = await apiRequest<{ schools: SchoolInfo[] }>(
+        `/api/mobile/bootstrap?q=${encodeURIComponent(trimmed)}`,
+        { useRoot: true }
+      );
+      const found = res.schools ?? [];
+      setSchools(found);
+
+      if (found.length === 0) {
+        setError(`No active school found matching "${trimmed}".`);
+        return;
+      }
+
+      const exact = found.find(
+        (s) =>
+          s.slug.toLowerCase() === trimmed.toLowerCase() ||
+          s.name.toLowerCase() === trimmed.toLowerCase()
+      );
+      if (exact) {
+        await handlePickSchool(exact);
+        return;
+      }
+      if (found.length === 1) {
+        await handlePickSchool(found[0]);
+        return;
+      }
+      setError("Multiple schools matched — tap your school below.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to look up school."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -67,7 +123,7 @@ export default function SchoolFinderScreen() {
         </View>
         <Text style={styles.title}>Find Your School</Text>
         <Text style={styles.subtitle}>
-          Search your school name, city, or portal code (e.g. sunrise) to continue
+          Enter your School Code (e.g. sunrise) or School Name to continue
         </Text>
       </View>
 
@@ -75,22 +131,57 @@ export default function SchoolFinderScreen() {
         <Search size={18} color="#64748b" />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search school name or code..."
+          placeholder="School code (sunrise) or name..."
           placeholderTextColor="#94a3b8"
           value={query}
-          onChangeText={setQuery}
+          onChangeText={(t) => {
+            setQuery(t);
+            if (error) setError("");
+          }}
           autoCapitalize="none"
           autoCorrect={false}
+          returnKeyType="go"
+          onSubmitEditing={() => void handleContinue()}
         />
       </View>
+
+      <Pressable
+        style={[styles.continueBtn, submitting && { opacity: 0.7 }]}
+        disabled={submitting}
+        onPress={() => void handleContinue()}
+      >
+        {submitting ? (
+          <ActivityIndicator color="#ffffff" />
+        ) : (
+          <>
+            <Text style={styles.continueText}>Continue</Text>
+            <ArrowRight size={17} color="#ffffff" />
+          </>
+        )}
+      </Pressable>
 
       {error ? (
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>{error}</Text>
+          <View style={styles.errorActions}>
+            <Pressable
+              style={styles.retryChip}
+              onPress={() => void fetchSchools(query)}
+            >
+              <RefreshCw size={12} color="#ffffff" />
+              <Text style={styles.retryChipText}>Retry</Text>
+            </Pressable>
+            <Pressable
+              style={styles.fallbackChip}
+              onPress={() => void handlePickSchool(SUNRISE_FALLBACK)}
+            >
+              <Text style={styles.fallbackChipText}>Use Demo: sunrise</Text>
+            </Pressable>
+          </View>
         </View>
       ) : null}
 
-      {loading ? (
+      {loading && schools.length === 0 ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color="#818cf8" />
           <Text style={styles.loadingText}>Finding campuses...</Text>
@@ -104,8 +195,16 @@ export default function SchoolFinderScreen() {
             <View style={styles.emptyBox}>
               <Text style={styles.emptyTitle}>No matching schools found</Text>
               <Text style={styles.emptySub}>
-                Try searching &ldquo;sunrise&rdquo; or check your school portal code.
+                Try &ldquo;sunrise&rdquo; or tap below to connect to the Sunrise demo school.
               </Text>
+              <Pressable
+                style={styles.fallbackBtn}
+                onPress={() => void handlePickSchool(SUNRISE_FALLBACK)}
+              >
+                <Text style={styles.fallbackChipText}>
+                  Open Sunrise Public School (sunrise)
+                </Text>
+              </Pressable>
             </View>
           }
           renderItem={({ item }) => (
@@ -114,7 +213,7 @@ export default function SchoolFinderScreen() {
                 styles.schoolCard,
                 pressed && styles.schoolCardPressed,
               ]}
-              onPress={() => handlePickSchool(item)}
+              onPress={() => void handlePickSchool(item)}
             >
               <View style={styles.schoolLogoWrap}>
                 {item.logoUrl ? (
@@ -159,20 +258,20 @@ const styles = StyleSheet.create({
   },
   header: {
     alignItems: "center",
-    paddingTop: 20,
-    paddingBottom: 18,
+    paddingTop: 18,
+    paddingBottom: 14,
   },
   brandBadge: {
-    width: 56,
-    height: 56,
+    width: 54,
+    height: 54,
     borderRadius: 16,
     backgroundColor: "#4f46e5",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 12,
+    marginBottom: 10,
   },
   title: {
-    fontSize: 24,
+    fontSize: 23,
     fontWeight: "800",
     color: "#ffffff",
   },
@@ -180,8 +279,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#94a3b8",
     textAlign: "center",
-    marginTop: 6,
-    paddingHorizontal: 12,
+    marginTop: 5,
+    paddingHorizontal: 10,
   },
   searchBox: {
     flexDirection: "row",
@@ -189,25 +288,79 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     borderRadius: 14,
     paddingHorizontal: 14,
-    height: 50,
+    height: 48,
     gap: 10,
-    marginBottom: 14,
+    marginBottom: 10,
   },
   searchInput: {
     flex: 1,
     fontSize: 15,
     color: "#0f172a",
   },
-  errorBox: {
-    backgroundColor: "#450a0a",
-    borderRadius: 10,
-    padding: 12,
+  continueBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#4f46e5",
+    borderRadius: 12,
+    height: 46,
+    gap: 8,
     marginBottom: 12,
   },
+  continueText: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  errorBox: {
+    backgroundColor: "#7f1d1d",
+    borderWidth: 1,
+    borderColor: "#ef4444",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    gap: 10,
+  },
   errorText: {
-    color: "#fecaca",
+    color: "#fee2e2",
     fontSize: 12,
     fontWeight: "600",
+  },
+  errorActions: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  retryChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "#dc2626",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  retryChipText: {
+    color: "#ffffff",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  fallbackChip: {
+    backgroundColor: "#1e293b",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  fallbackChipText: {
+    color: "#ffffff",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  fallbackBtn: {
+    marginTop: 12,
+    backgroundColor: "#4f46e5",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
   },
   center: {
     flex: 1,
@@ -225,7 +378,7 @@ const styles = StyleSheet.create({
   },
   emptyBox: {
     alignItems: "center",
-    paddingVertical: 40,
+    paddingVertical: 30,
   },
   emptyTitle: {
     color: "#ffffff",

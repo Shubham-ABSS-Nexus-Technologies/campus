@@ -3,18 +3,18 @@ import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import { apiRequest } from "./api";
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
-});
-
 export async function registerDevicePushToken(schoolSlug: string): Promise<void> {
   try {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+        shouldShowBanner: true,
+        shouldShowList: true,
+      }),
+    });
+
     if (Platform.OS === "android") {
       await Notifications.setNotificationChannelAsync("default", {
         name: "CampusCore Alerts",
@@ -49,6 +49,6 @@ export async function registerDevicePushToken(schoolSlug: string): Promise<void>
       }),
     });
   } catch {
-    // Non-blocking: push token registration can fail on simulators/Expo Go without projectId
+    // Non-blocking: push notifications are unsupported in some Expo Go environments
   }
 }
