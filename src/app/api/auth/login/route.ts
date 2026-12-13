@@ -171,10 +171,15 @@ export async function POST(req: NextRequest) {
       redirectTo,
     });
 
+    const proto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+    const isHttps =
+      proto === "https" ||
+      (proto !== "http" && process.env.NODE_ENV === "production");
+
     response.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: isHttps,
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
     });

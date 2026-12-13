@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession, signSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
+import { getRequestProto } from "@/lib/host";
 
 const ROLE_CODE_HOME: Record<string, string> = {
   OWNER_CHAIRMAN: "/ops/group-overview",
@@ -57,7 +58,7 @@ export async function POST(req: NextRequest) {
   response.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: getRequestProto(req.headers) === "https",
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
   });

@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { signShortLivedToken, verifyShortLivedToken } from "@/lib/auth";
-import { getGoogleCallbackUrl, type HostZone } from "@/lib/host";
+import {
+  getGoogleCallbackUrl,
+  getRequestHost,
+  getRequestOrigin,
+  type HostZone,
+} from "@/lib/host";
 
 interface OAuthStatePayload {
   origin: string;
@@ -17,7 +22,7 @@ export async function GET(req: NextRequest) {
   const state = stateToken
     ? await verifyShortLivedToken<OAuthStatePayload>(stateToken)
     : null;
-  const targetOrigin = state?.origin ?? req.nextUrl.origin;
+  const targetOrigin = state?.origin ?? getRequestOrigin(req.headers);
 
   if (oauthError || !code || !state) {
     return NextResponse.redirect(`${targetOrigin}/login?error=google_auth_failed`);
@@ -37,7 +42,7 @@ export async function GET(req: NextRequest) {
         code,
         client_id: clientId,
         client_secret: clientSecret,
-        redirect_uri: getGoogleCallbackUrl(req.headers.get("host")),
+        redirect_uri: getGoogleCallbackUrl(getRequestHost(req.headers)),
         grant_type: "authorization_code",
       }),
     });

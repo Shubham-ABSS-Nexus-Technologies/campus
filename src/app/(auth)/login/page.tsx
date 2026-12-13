@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { classifyHost } from "@/lib/host";
+import { classifyHost, getRequestHost } from "@/lib/host";
 import { FindSchoolPortal } from "@/components/auth/FindSchoolPortal";
 import { SchoolUnavailableCard } from "@/components/auth/SchoolUnavailableCard";
 import { LoginClient } from "@/components/auth/LoginClient";
@@ -13,7 +13,7 @@ export default async function LoginPage({
 }) {
   const hdrs = await headers();
   const params = await searchParams;
-  const host = hdrs.get("host");
+  const host = getRequestHost(hdrs);
   const headerZone = hdrs.get("x-host-zone");
   const headerSlug = hdrs.get("x-tenant-slug");
 

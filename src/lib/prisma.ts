@@ -43,9 +43,19 @@ function createPrismaClient(): PrismaClient {
   });
 }
 
+function isCloudflareWorkerContext(): boolean {
+  try {
+    const ctx = getCloudflareContext();
+    return Boolean(ctx?.env);
+  } catch {
+    return false;
+  }
+}
+
 function getPrismaInstance(): PrismaClient {
-  // In Cloudflare Workers (production), never reuse WebSocket/I/O pools across requests
-  if (process.env.NODE_ENV === "production") {
+  // In Cloudflare Workers, never reuse WebSocket/I/O pools across requests.
+  // On Node.js VPS (PM2 / next start / next dev), reuse the singleton pool.
+  if (process.env.NODE_ENV === "production" && isCloudflareWorkerContext()) {
     return createPrismaClient();
   }
   if (!globalForPrisma.prisma) {

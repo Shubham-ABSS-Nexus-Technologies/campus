@@ -47,6 +47,7 @@ export async function GET() {
   return NextResponse.json(
     {
       status: dbConnected ? "ok" : "degraded",
+      db: dbConnected,
       uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
       timestamp: new Date().toISOString(),
       hasDatabaseUrl,

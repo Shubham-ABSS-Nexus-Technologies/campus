@@ -8,6 +8,7 @@ import {
   type SessionPayload,
 } from "@/lib/auth";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
+import { getRequestOrigin, getRequestProto } from "@/lib/host";
 
 function sanitizeNextPath(raw: string | null, fallback: string): string {
   if (!raw) return fallback;
@@ -19,6 +20,8 @@ function sanitizeNextPath(raw: string | null, fallback: string): string {
 }
 
 export async function GET(req: NextRequest) {
+  const origin = getRequestOrigin(req.headers);
+  const isHttps = getRequestProto(req.headers) === "https";
   const bridgeParam = req.nextUrl.searchParams.get("bridge");
   const tenantSlug = req.headers.get("x-tenant-slug");
 
@@ -41,11 +44,11 @@ export async function GET(req: NextRequest) {
       ROLE_HOME_ROUTE[bridge.session.role] ?? "/"
     );
     const cookieJwt = await signSessionToken(bridge.session);
-    const response = NextResponse.redirect(new URL(nextPath, req.url));
+    const response = NextResponse.redirect(new URL(nextPath, origin));
     response.cookies.set(SESSION_COOKIE_NAME, cookieJwt, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: isHttps,
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
     });
@@ -75,7 +78,6 @@ export async function GET(req: NextRequest) {
     "2m"
   );
 
-  const origin = req.nextUrl.origin;
   const redirectUrl = `${origin}${nextPath}`;
   const bridgeUrl = `${origin}/api/mobile/webview-session?bridge=${encodeURIComponent(
     bridgeToken
@@ -90,7 +92,7 @@ export async function GET(req: NextRequest) {
   response.cookies.set(SESSION_COOKIE_NAME, cookieJwt, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttps,
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
   });

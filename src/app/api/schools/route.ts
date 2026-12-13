@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { requireAuth } from "@/lib/auth";
 import { buildSubdomainUrl, isReservedSubdomain } from "@/lib/tenant";
+import { getRequestHost } from "@/lib/host";
 import { sendTenantWelcomeEmail } from "@/lib/mail";
 import { provisionSchoolDefaults } from "@/lib/school-defaults";
 
@@ -108,7 +109,7 @@ export async function POST(req: NextRequest) {
       return created;
     });
 
-    const portalUrl = buildSubdomainUrl(school.slug, "/login", req.headers.get("host"));
+    const portalUrl = buildSubdomainUrl(school.slug, "/login", getRequestHost(req.headers));
 
     try {
       void sendTenantWelcomeEmail({

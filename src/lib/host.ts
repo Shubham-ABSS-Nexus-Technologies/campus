@@ -22,9 +22,48 @@ export const RESERVED_SUBDOMAINS = [
 export function getAppDomain(): string {
   const configured = process.env.NEXT_PUBLIC_APP_DOMAIN ?? process.env.NEXT_PUBLIC_ROOT_DOMAIN;
   if (configured && configured.trim().length > 0) {
-    return configured.split(":")[0].toLowerCase().trim();
+    return configured
+      .trim()
+      .replace(/^https?:\/\//i, "")
+      .replace(/\/.*$/, "")
+      .split(":")[0]
+      .toLowerCase()
+      .trim();
   }
   return process.env.NODE_ENV === "production" ? "campuscore.website" : "localhost";
+}
+
+export function getRequestHost(hdrs: { get(name: string): string | null }): string | null {
+  const forwarded = hdrs.get("x-forwarded-host");
+  if (forwarded && forwarded.trim().length > 0) {
+    return forwarded.split(",")[0].trim();
+  }
+  const host = hdrs.get("host");
+  return host && host.trim().length > 0 ? host.trim() : null;
+}
+
+export function getRequestProto(
+  hdrs: { get(name: string): string | null },
+  resolvedHost?: string | null
+): "http" | "https" {
+  const forwardedProto = hdrs.get("x-forwarded-proto");
+  if (forwardedProto && forwardedProto.trim().length > 0) {
+    const first = forwardedProto.split(",")[0].trim().toLowerCase();
+    if (first === "https" || first === "http") {
+      return first;
+    }
+  }
+  const hostname = (resolvedHost ?? getRequestHost(hdrs) ?? "").split(":")[0].toLowerCase().trim();
+  if (hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".localhost")) {
+    return "http";
+  }
+  return process.env.NODE_ENV === "production" ? "https" : "http";
+}
+
+export function getRequestOrigin(hdrs: { get(name: string): string | null }): string {
+  const host = getRequestHost(hdrs);
+  const proto = getRequestProto(hdrs, host);
+  return `${proto}://${host ?? "localhost:3000"}`;
 }
 
 export function getAdminSubdomain(): string {

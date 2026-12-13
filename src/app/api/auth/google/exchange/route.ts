@@ -7,6 +7,7 @@ import {
   type RoleAssignmentClaim,
 } from "@/lib/auth";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
+import { getRequestOrigin, getRequestProto } from "@/lib/host";
 
 const ROLE_CODE_HOME: Record<string, string> = {
   OWNER_CHAIRMAN: "/ops/group-overview",
@@ -28,13 +29,15 @@ interface ExchangePayload {
 }
 
 export async function GET(req: NextRequest) {
+  const origin = getRequestOrigin(req.headers);
+  const isHttps = getRequestProto(req.headers) === "https";
   const token = req.nextUrl.searchParams.get("token");
   const payload = token
     ? await verifyShortLivedToken<ExchangePayload>(token)
     : null;
 
   if (!payload?.userId) {
-    return NextResponse.redirect(new URL("/login?error=google_auth_failed", req.url));
+    return NextResponse.redirect(new URL("/login?error=google_auth_failed", origin));
   }
 
   const user = await prisma.user.findUnique({
@@ -49,7 +52,7 @@ export async function GET(req: NextRequest) {
   });
 
   if (!user || !user.isActive) {
-    return NextResponse.redirect(new URL("/login?error=account_not_found", req.url));
+    return NextResponse.redirect(new URL("/login?error=account_not_found", origin));
   }
 
   await prisma.user.update({
@@ -86,11 +89,11 @@ export async function GET(req: NextRequest) {
     assignments,
   });
 
-  const response = NextResponse.redirect(new URL(redirectTo, req.url));
+  const response = NextResponse.redirect(new URL(redirectTo, origin));
   response.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttps,
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
   });

@@ -1,24 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { classifyHost, getGoogleCallbackUrl } from "@/lib/host";
+import {
+  classifyHost,
+  getGoogleCallbackUrl,
+  getRequestHost,
+  getRequestOrigin,
+} from "@/lib/host";
 import { signShortLivedToken } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
-  const host = req.headers.get("host");
+  const host = getRequestHost(req.headers);
+  const origin = getRequestOrigin(req.headers);
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
 
   if (!clientId || !clientSecret) {
-    return NextResponse.redirect(new URL("/login?error=google_not_configured", req.url));
+    return NextResponse.redirect(new URL("/login?error=google_not_configured", origin));
   }
 
   const classified = classifyHost(host, req.nextUrl.searchParams.get("mode"));
-  const protocol =
-    classified.hostname === "localhost" ||
-    classified.hostname.endsWith(".localhost") ||
-    classified.hostname === "127.0.0.1"
-      ? "http"
-      : "https";
-  const origin = `${protocol}://${host ?? "localhost:3000"}`;
 
   const state = await signShortLivedToken(
     {
