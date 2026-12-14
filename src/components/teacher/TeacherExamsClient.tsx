@@ -5,6 +5,11 @@ import Link from "next/link";
 import { Calendar, ShieldCheck, ExternalLink } from "lucide-react";
 import { StudentTabs } from "@/components/student/StudentTabs";
 import { TeacherMarksClient } from "@/components/modules/TeacherMarksClient";
+import {
+  TeacherPerformanceReports,
+  type TeacherMarkAnalyticsRow,
+  type StudentAttendanceSummaryRow,
+} from "./TeacherPerformanceReports";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 
 interface ScheduleSummary {
@@ -23,16 +28,21 @@ export function TeacherExamsClient({
   hasOnlineExam,
   schedules,
   onlineExamCount,
+  marks,
+  attendanceSummaries,
 }: {
   isCollege: boolean;
   hasOnlineExam: boolean;
   schedules: ScheduleSummary[];
   onlineExamCount: number;
+  marks: TeacherMarkAnalyticsRow[];
+  attendanceSummaries: StudentAttendanceSummaryRow[];
 }) {
   const [activeTab, setActiveTab] = useState("marks");
 
   const tabs = [
     { id: "marks", label: "Bulk Marks Entry" },
+    { id: "performance", label: "Performance & Reports" },
     { id: "schedule", label: "Exam & Invigilation Schedule", badge: schedules.length || undefined },
     ...(hasOnlineExam
       ? [{ id: "online", label: "Online Exam Builder", badge: onlineExamCount || undefined }]
@@ -60,6 +70,13 @@ export function TeacherExamsClient({
             theoryMax: s.theoryMax,
             practicalMax: s.practicalMax,
           }))}
+        />
+      )}
+
+      {activeTab === "performance" && (
+        <TeacherPerformanceReports
+          marks={marks}
+          attendanceSummaries={attendanceSummaries}
         />
       )}
 
