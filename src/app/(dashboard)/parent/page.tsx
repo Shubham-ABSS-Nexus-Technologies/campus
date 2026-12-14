@@ -1,116 +1,248 @@
-import { redirect } from "next/navigation";
-import { Role } from "@prisma/client";
-import { Users, CheckSquare, Bus, MapPin } from "lucide-react";
-import { getSession } from "@/lib/auth";
-import { assertTenantId, prisma } from "@/lib/prisma";
+import Link from "next/link";
+import { DayOfWeek } from "@prisma/client";
+import {
+  CheckSquare,
+  Bus,
+  MapPin,
+  Calendar,
+  BookOpen,
+  CreditCard,
+  Megaphone,
+  User,
+} from "lucide-react";
+import { prisma } from "@/lib/prisma";
+import { getParentContext } from "@/lib/parent-context";
+import { ChildSwitcher } from "@/components/parent/ChildSwitcher";
 import { Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui/primitives";
 
-export default async function ParentDashboard() {
-  const session = await getSession();
-  if (!session || session.role !== Role.PARENT) redirect("/login");
-  const schoolId = assertTenantId(session.schoolId);
+const DAY_MAP = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"] as const;
 
-  const [parent, busRoutes] = await Promise.all([
-    prisma.parentProfile.findFirst({
-      where: { schoolId, userId: session.userId },
-      include: {
-        children: {
-          include: {
-            student: {
-              include: {
-                section: { include: { classLevel: true } },
-                attendanceRecords: { orderBy: { date: "desc" }, take: 5 },
-              },
-            },
-          },
-        },
-      },
+export default async function ParentDashboard() {
+  const { schoolId, children, activeChild, flags } = await getParentContext();
+  const isCollege = flags.institutionType === "COLLEGE";
+  const todayDow = DAY_MAP[new Date().getDay()];
+
+  const [attendance, slots, homeworks, invoices, notices, busRoutes] = await Promise.all([
+    activeChild
+      ? prisma.attendanceRecord.findMany({
+          where: { schoolId, studentId: activeChild.id },
+          orderBy: { date: "desc" },
+          take: 30,
+        })
+      : [],
+    activeChild && todayDow !== "SUNDAY"
+      ? prisma.timetableSlot.findMany({
+          where: { schoolId, sectionId: activeChild.sectionId, dayOfWeek: todayDow as DayOfWeek },
+          include: { subject: true },
+          orderBy: { periodNumber: "asc" },
+        })
+      : Promise.resolve([]),
+    activeChild
+      ? prisma.homework.findMany({
+          where: { schoolId, sectionId: activeChild.sectionId },
+          include: { subject: true },
+          orderBy: { dueDate: "asc" },
+          take: 4,
+        })
+      : [],
+    activeChild
+      ? prisma.feeInvoice.findMany({
+          where: { schoolId, studentId: activeChild.id, status: { in: ["PENDING", "PARTIAL", "OVERDUE"] } },
+        })
+      : [],
+    prisma.notice.findMany({
+      where: { schoolId },
+      orderBy: { publishedAt: "desc" },
+      take: 4,
     }),
     prisma.busRoute.findMany({ where: { schoolId, isActive: true } }),
   ]);
 
+  const totalDays = attendance.length;
+  const presentDays = attendance.filter((a) => a.status === "PRESENT" || a.status === "LATE").length;
+  const attendancePct = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 100;
+  const pendingFee = invoices.reduce(
+    (s, inv) => s + Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount)),
+    0
+  );
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Parent Portal</h1>
-        <p className="text-sm text-slate-500">Track your ward&apos;s daily attendance, fees, and report cards.</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Parent Portal</h1>
+          <p className="text-sm text-slate-500">
+            Monitor attendance, academics, exams, fees, and live bus tracking.
+          </p>
+        </div>
+        <Link
+          href="/parent/profile"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          <User className="h-3.5 w-3.5 text-red-600" /> Parent Profile
+        </Link>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {parent?.children.map(({ student }) => (
-          <Card key={student.id}>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Users className="h-5 w-5 text-blue-600" />
-                {student.firstName} {student.lastName}
-              </CardTitle>
-              <Badge variant="outline">
-                {student.section.classLevel.name} - {student.section.name}
-              </Badge>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="text-xs text-slate-500">
-                Admission #{student.admissionNumber} · Roll #{student.rollNumber}
+      <ChildSwitcher
+        activeChildId={activeChild?.id ?? null}
+        childrenList={children.map(({ student }) => ({
+          id: student.id,
+          name: `${student.firstName} ${student.lastName}`,
+          classLabel: `${student.section.classLevel.name}-${student.section.name}`,
+          rollNumber: student.rollNumber,
+        }))}
+      />
+
+      {/* Active Child KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Ward Attendance</p>
+              <p className="text-2xl font-bold text-emerald-700 mt-1">{attendancePct}%</p>
+              <p className="text-xs text-slate-400">{presentDays}/{totalDays} days</p>
+            </div>
+            <CheckSquare className="h-8 w-8 text-emerald-600" />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Today&apos;s Classes</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{slots.length}</p>
+              <Link href="/parent/academics" className="text-xs font-semibold text-red-600 hover:underline">
+                Timetable →
+              </Link>
+            </div>
+            <Calendar className="h-8 w-8 text-red-600" />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">
+                {isCollege ? "Active Assignments" : "Pending Homework"}
               </p>
-              <div className="space-y-1.5">
-                <p className="text-xs font-semibold text-slate-700 flex items-center gap-1">
-                  <CheckSquare className="h-3.5 w-3.5 text-emerald-600" /> Recent Attendance
-                </p>
-                {student.attendanceRecords.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {student.attendanceRecords.map((a) => (
-                      <Badge
-                        key={a.id}
-                        variant={a.status === "PRESENT" ? "success" : a.status === "LATE" ? "warning" : "danger"}
-                      >
-                        {new Date(a.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}: {a.status}
-                      </Badge>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-400">No attendance records yet.</p>
-                )}
+              <p className="text-2xl font-bold text-slate-900 mt-1">{homeworks.length}</p>
+              <Link href="/parent/academics?tab=homework" className="text-xs font-semibold text-red-600 hover:underline">
+                View Tasks →
+              </Link>
+            </div>
+            <BookOpen className="h-8 w-8 text-amber-600" />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Pending Fee Dues</p>
+              <p className="text-2xl font-bold text-red-600 mt-1">₹{pendingFee.toLocaleString("en-IN")}</p>
+              <Link href="/parent/fees" className="text-xs font-semibold text-red-600 hover:underline">
+                Pay / Receipts →
+              </Link>
+            </div>
+            <CreditCard className="h-8 w-8 text-red-600" />
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Attendance Log + Notices */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CheckSquare className="h-4 w-4 text-emerald-600" />
+              Recent Attendance
+            </CardTitle>
+            <Link href="/parent/academics?tab=attendance" className="text-xs font-semibold text-red-600 hover:underline">
+              Full Log →
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {attendance.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {attendance.slice(0, 14).map((a) => (
+                  <Badge
+                    key={a.id}
+                    variant={a.status === "PRESENT" ? "success" : a.status === "LATE" ? "warning" : "danger"}
+                  >
+                    {new Date(a.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}: {a.status}
+                  </Badge>
+                ))}
               </div>
-            </CardContent>
-          </Card>
-        ))}
+            ) : (
+              <p className="text-sm text-slate-500">No attendance records yet.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Megaphone className="h-4 w-4 text-red-600" />
+              Recent School Circulars
+            </CardTitle>
+            <Link href="/parent/notices" className="text-xs font-semibold text-red-600 hover:underline">
+              All Notices →
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {notices.length > 0 ? (
+              notices.map((n) => (
+                <div key={n.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs">
+                  <p className="font-bold text-slate-900">{n.title}</p>
+                  <p className="text-slate-600 mt-0.5 line-clamp-2">{n.content}</p>
+                </div>
+              ))
+            ) : (
+              <p className="text-sm text-slate-500">No notices posted yet.</p>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       {/* Live Bus GPS Tracking */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Bus className="h-5 w-5 text-amber-600" />
-            Live School Bus GPS Tracker
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {busRoutes.map((r) => (
-            <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 text-sm">
-              <div>
-                <p className="font-semibold text-slate-900">{r.routeName} ({r.vehicleNumber})</p>
-                <p className="text-xs text-slate-500">
-                  Current Stop: {r.currentStop ?? "Campus"} · Speed: {r.speed ?? 0} km/h
-                  {r.gpsUpdatedAt ? ` · Updated ${new Date(r.gpsUpdatedAt).toLocaleTimeString("en-IN")}` : ""}
-                </p>
+      {flags.hasTransport && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Bus className="h-5 w-5 text-amber-600" />
+              Live School Bus GPS Tracker
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {busRoutes.map((r) => (
+              <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 text-sm">
+                <div>
+                  <p className="font-semibold text-slate-900">{r.routeName} ({r.vehicleNumber})</p>
+                  <p className="text-xs text-slate-500">
+                    Current Stop: {r.currentStop ?? "Campus"} · Speed: {r.speed ?? 0} km/h
+                    {r.gpsUpdatedAt ? ` · Updated ${new Date(r.gpsUpdatedAt).toLocaleTimeString("en-IN")}` : ""}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant={r.tripStatus === "IN_TRANSIT" ? "success" : "outline"}>{r.tripStatus}</Badge>
+                  {r.latitude && r.longitude && (
+                    <a
+                      href={`https://maps.google.com/?q=${r.latitude},${r.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
+                    >
+                      <MapPin className="h-3.5 w-3.5" /> Map
+                    </a>
+                  )}
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Badge variant={r.tripStatus === "IN_TRANSIT" ? "success" : "outline"}>{r.tripStatus}</Badge>
-                {r.latitude && r.longitude && (
-                  <a
-                    href={`https://maps.google.com/?q=${Number(r.latitude)},${Number(r.longitude)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
-                  >
-                    <MapPin className="h-3.5 w-3.5" /> View on Map
-                  </a>
-                )}
-              </div>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+            ))}
+            {busRoutes.length === 0 && (
+              <p className="text-sm text-slate-500">No active bus routes configured yet.</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

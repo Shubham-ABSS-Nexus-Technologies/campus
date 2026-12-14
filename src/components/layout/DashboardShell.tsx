@@ -276,9 +276,15 @@ export function DashboardShell({
                 {session.activeRoleLabel ?? ROLE_LABELS[session.role]}
               </span>
             )}
-            {(session.role === "STUDENT" || session.role === "TEACHER") && (
+            {(session.role === "STUDENT" || session.role === "TEACHER" || session.role === "PARENT") && (
               <Link
-                href={session.role === "STUDENT" ? "/student/settings" : "/teacher/settings"}
+                href={
+                  session.role === "STUDENT"
+                    ? "/student/settings"
+                    : session.role === "TEACHER"
+                    ? "/teacher/settings"
+                    : "/parent/settings"
+                }
                 title="Account Settings"
                 className="rounded-full border border-slate-200 bg-slate-50 p-1.5 text-slate-600 hover:bg-slate-100 hover:text-red-600 transition-colors"
               >

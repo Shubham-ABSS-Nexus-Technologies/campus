@@ -219,6 +219,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/manifest.webmanifest" ||
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/logout" ||
+    pathname === "/api/auth/forgot-password" ||
     pathname === "/api/auth/google" ||
     pathname === "/api/auth/google/exchange" ||
     pathname === "/api/mobile/bootstrap" ||

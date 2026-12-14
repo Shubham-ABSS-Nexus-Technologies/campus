@@ -57,6 +57,12 @@ export function LoginClient({
   const [turnstileReset, setTurnstileReset] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotStep, setForgotStep] = useState<"request" | "reset">("request");
+  const [forgotOtp, setForgotOtp] = useState("");
+  const [forgotNewPassword, setForgotNewPassword] = useState("");
+  const [forgotMsg, setForgotMsg] = useState("");
   const handleTurnstileToken = useCallback((t: string) => setTurnstileToken(t), []);
 
   useEffect(() => {
@@ -230,19 +236,112 @@ export function LoginClient({
                   resetCounter={turnstileReset}
                 />
 
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-5 text-sm font-semibold text-white shadow-md hover:bg-red-500 disabled:bg-slate-400/70 transition-colors cursor-pointer"
-                >
-                  {loading
-                    ? "Signing in..."
-                    : isPlatformAdmin
-                    ? "Sign in to Platform Control"
-                    : "Sign in"}
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              </form>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-5 text-sm font-semibold text-white shadow-md hover:bg-red-500 disabled:bg-slate-400/70 transition-colors cursor-pointer"
+                  >
+                    {loading
+                      ? "Signing in..."
+                      : isPlatformAdmin
+                      ? "Sign in to Platform Control"
+                      : "Sign in"}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotEmail(email);
+                        setForgotStep("request");
+                        setForgotMsg("");
+                        setForgotOpen((prev) => !prev);
+                      }}
+                      className="text-xs font-medium text-red-200 hover:text-white underline cursor-pointer"
+                    >
+                      {forgotOpen ? "Close Password Reset" : "Forgot Password?"}
+                    </button>
+                  </div>
+                </form>
+
+                {forgotOpen && (
+                  <div className="rounded-lg border border-white/20 bg-slate-950/80 p-4 space-y-3 text-xs text-white">
+                    <p className="font-semibold">Reset Password via Email OTP</p>
+                    {forgotStep === "request" ? (
+                      <div className="space-y-2">
+                        <input
+                          type="email"
+                          value={forgotEmail}
+                          onChange={(e) => setForgotEmail(e.target.value)}
+                          placeholder="Registered email"
+                          className="h-9 w-full rounded bg-white px-3 text-slate-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setForgotMsg("");
+                            const res = await fetch("/api/auth/forgot-password", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ step: "request", email: forgotEmail }),
+                            });
+                            const data = await res.json();
+                            setForgotMsg(data.message ?? data.error ?? "");
+                            if (res.ok) setForgotStep("reset");
+                          }}
+                          className="w-full rounded bg-red-600 py-2 font-semibold text-white hover:bg-red-500 cursor-pointer"
+                        >
+                          Send 6-Digit OTP
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <input
+                          type="text"
+                          value={forgotOtp}
+                          onChange={(e) => setForgotOtp(e.target.value)}
+                          placeholder="6-digit OTP"
+                          className="h-9 w-full rounded bg-white px-3 text-slate-900"
+                        />
+                        <input
+                          type="password"
+                          value={forgotNewPassword}
+                          onChange={(e) => setForgotNewPassword(e.target.value)}
+                          placeholder="New password (min 6 chars)"
+                          className="h-9 w-full rounded bg-white px-3 text-slate-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setForgotMsg("");
+                            const res = await fetch("/api/auth/forgot-password", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                step: "reset",
+                                email: forgotEmail,
+                                otp: forgotOtp,
+                                newPassword: forgotNewPassword,
+                              }),
+                            });
+                            const data = await res.json();
+                            setForgotMsg(data.message ?? data.error ?? "");
+                            if (res.ok) {
+                              setForgotOpen(false);
+                              setForgotOtp("");
+                              setForgotNewPassword("");
+                            }
+                          }}
+                          className="w-full rounded bg-emerald-600 py-2 font-semibold text-white hover:bg-emerald-500 cursor-pointer"
+                        >
+                          Verify OTP &amp; Reset Password
+                        </button>
+                      </div>
+                    )}
+                    {forgotMsg && <p className="text-emerald-300">{forgotMsg}</p>}
+                  </div>
+                )}
 
               {/* 1-Click Demo Role Login */}
               {showDemoLogin && !isPlatformAdmin && schoolDemoAccounts.length > 0 && (

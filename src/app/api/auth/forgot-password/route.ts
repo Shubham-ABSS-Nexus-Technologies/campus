@@ -1,0 +1,109 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import { sendEmail } from "@/lib/mail";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+
+export async function POST(req: NextRequest) {
+  try {
+    const ip = getClientIp(req.headers);
+    const rl = checkRateLimit(`forgot:${ip}`, 10, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "Too many requests. Wait a minute." }, { status: 429 });
+    }
+
+    const body = await req.json();
+    const step = body.step as "request" | "reset";
+    const email = String(body.email ?? "").toLowerCase().trim();
+
+    if (!email) {
+      return NextResponse.json({ error: "Email is required." }, { status: 400 });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        isActive: true,
+        resetOtpHash: true,
+        resetOtpExpiresAt: true,
+      },
+    });
+
+    if (step === "request") {
+      if (user && user.isActive) {
+        const otp = String(Math.floor(100000 + Math.random() * 900000));
+        const otpHash = await hashPassword(otp);
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            resetOtpHash: otpHash,
+            resetOtpExpiresAt: new Date(Date.now() + 15 * 60_000),
+          },
+        });
+
+        await sendEmail({
+          to: user.email,
+          subject: "CampusCore Password Reset OTP",
+          html: `<p>Hello <strong>${user.name}</strong>,</p><p>Your one-time password (OTP) to reset your CampusCore password is:</p><h2 style="letter-spacing:4px;color:#dc2626;">${otp}</h2><p>This OTP is valid for 15 minutes.</p>`,
+        });
+      }
+
+      // Always return generic success to prevent email enumeration
+      return NextResponse.json({
+        ok: true,
+        message: "If an account exists for that email, a 6-digit OTP has been sent.",
+      });
+    }
+
+    if (step === "reset") {
+      const otp = String(body.otp ?? "").trim();
+      const newPassword = String(body.newPassword ?? "");
+
+      if (!otp || newPassword.length < 6) {
+        return NextResponse.json(
+          { error: "Valid 6-digit OTP and password (min 6 chars) are required." },
+          { status: 400 }
+        );
+      }
+
+      if (
+        !user ||
+        !user.isActive ||
+        !user.resetOtpHash ||
+        !user.resetOtpExpiresAt ||
+        user.resetOtpExpiresAt < new Date()
+      ) {
+        return NextResponse.json({ error: "Invalid or expired OTP." }, { status: 400 });
+      }
+
+      const validOtp = await verifyPassword(otp, user.resetOtpHash);
+      if (!validOtp) {
+        return NextResponse.json({ error: "Invalid OTP." }, { status: 400 });
+      }
+
+      const nextHash = await hashPassword(newPassword);
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          passwordHash: nextHash,
+          resetOtpHash: null,
+          resetOtpExpiresAt: null,
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+        },
+      });
+
+      return NextResponse.json({
+        ok: true,
+        message: "Password reset successful. You can now sign in.",
+      });
+    }
+
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  } catch {
+    return NextResponse.json({ error: "Failed to process reset request." }, { status: 500 });
+  }
+}

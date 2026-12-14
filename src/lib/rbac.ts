@@ -154,9 +154,11 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
   ],
   PARENT: [
     { label: "Ward Overview", href: "/parent", icon: "LayoutDashboard" },
+    { label: "Academics & Timetable", href: "/parent/academics", icon: "BookOpen" },
+    { label: "Exams & Performance", href: "/parent/exams", icon: "GraduationCap" },
     { label: "Pay Fees & Receipts", href: "/parent/fees", icon: "CreditCard" },
-    { label: "Report Cards", href: "/parent/results", icon: "FileSpreadsheet" },
     { label: "Notices & Leaves", href: "/parent/notices", icon: "Megaphone" },
+    { label: "Events & Calendar", href: "/parent/events", icon: "Calendar" },
     { label: "Gate Pass (QR)", href: "/parent/gatepass", icon: "QrCode" },
     { label: "Helpdesk", href: "/parent/helpdesk", icon: "LifeBuoy" },
   ],

@@ -356,6 +356,10 @@ model User {
   role         Role
   isActive     Boolean   @default(true) @map("is_active")
   notificationPrefs Json? @map("notification_prefs")
+  failedLoginAttempts Int @default(0) @map("failed_login_attempts")
+  lockedUntil  DateTime? @map("locked_until")
+  resetOtpHash String?   @map("reset_otp_hash")
+  resetOtpExpiresAt DateTime? @map("reset_otp_expires_at")
   lastLoginAt  DateTime? @map("last_login_at")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
@@ -388,10 +392,26 @@ model User {
   roleAssignments     UserRoleAssignment[]
   recordedMedical     MedicalRecord[]    @relation("MedicalRecordedBy")
   devicePushTokens    DevicePushToken[]
+  loginActivities     LoginActivity[]
 
   @@index([schoolId])
   @@index([schoolId, role])
   @@map("users")
+}
+
+model LoginActivity {
+  id        String   @id @default(cuid())
+  schoolId  String?  @map("school_id")
+  userId    String   @map("user_id")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  status    String   // SUCCESS | FAILED | LOCKED
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("login_activities")
 }
 
 model AuditLog {

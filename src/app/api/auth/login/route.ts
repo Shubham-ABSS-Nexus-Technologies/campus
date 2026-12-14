@@ -73,9 +73,49 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid credentials." }, { status: 401 });
     }
 
+    const ua = req.headers.get("user-agent")?.slice(0, 200) ?? null;
+
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      const minsLeft = Math.max(1, Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000));
+      await prisma.loginActivity.create({
+        data: { schoolId: user.schoolId, userId: user.id, ipAddress: ip, userAgent: ua, status: "LOCKED" },
+      });
+      return NextResponse.json(
+        { error: `Account temporarily locked due to failed attempts. Try again in ${minsLeft} minute(s).` },
+        { status: 423 }
+      );
+    }
+
     const valid = await verifyPassword(password, user.passwordHash);
     if (!valid) {
-      return NextResponse.json({ error: "Invalid credentials." }, { status: 401 });
+      const nextAttempts = user.failedLoginAttempts + 1;
+      const shouldLock = nextAttempts >= 5;
+      await prisma.$transaction([
+        prisma.user.update({
+          where: { id: user.id },
+          data: {
+            failedLoginAttempts: shouldLock ? 0 : nextAttempts,
+            lockedUntil: shouldLock ? new Date(Date.now() + 15 * 60_000) : null,
+          },
+        }),
+        prisma.loginActivity.create({
+          data: {
+            schoolId: user.schoolId,
+            userId: user.id,
+            ipAddress: ip,
+            userAgent: ua,
+            status: shouldLock ? "LOCKED" : "FAILED",
+          },
+        }),
+      ]);
+      return NextResponse.json(
+        {
+          error: shouldLock
+            ? "Too many failed attempts. Account locked for 15 minutes."
+            : "Invalid credentials.",
+        },
+        { status: shouldLock ? 423 : 401 }
+      );
     }
 
     const hostZone = req.headers.get("x-host-zone");
@@ -124,10 +164,25 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
-    });
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: user.id },
+        data: {
+          lastLoginAt: new Date(),
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+        },
+      }),
+      prisma.loginActivity.create({
+        data: {
+          schoolId: user.schoolId,
+          userId: user.id,
+          ipAddress: ip,
+          userAgent: ua,
+          status: "SUCCESS",
+        },
+      }),
+    ]);
 
     const assignments: RoleAssignmentClaim[] = user.roleAssignments
       .filter((a) => a.roleDef.isEnabled)
