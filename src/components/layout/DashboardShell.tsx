@@ -94,6 +94,11 @@ export function DashboardShell({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [currentSearch, setCurrentSearch] = useState("");
+
+  React.useEffect(() => {
+    setCurrentSearch(typeof window !== "undefined" ? window.location.search : "");
+  }, [pathname]);
 
   const navItems =
     session.role === "STUDENT" && tenantModules
@@ -136,9 +141,12 @@ export function DashboardShell({
 
   function renderNavLink(item: NavItem) {
     const Icon = ICON_MAP[item.icon] ?? LayoutDashboard;
-    const active =
-      pathname === item.href ||
-      (item.href.split("/").length > 2 && pathname.startsWith(item.href));
+    const [itemPath, itemQuery] = item.href.split("?");
+    const currentFull = `${pathname}${currentSearch}`;
+    const active = itemQuery
+      ? currentFull === item.href
+      : (pathname === itemPath && !currentSearch.includes("tab=")) ||
+        (itemPath.split("/").length > 2 && pathname.startsWith(`${itemPath}/`));
 
     return (
       <Link

@@ -54,7 +54,8 @@ export function StudentClassroomClient({
   courses: CourseItem[];
   homeworks: HomeworkItem[];
 }) {
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const normalizedInitial = initialTab === "assignments" ? "homework" : initialTab;
+  const [activeTab, setActiveTab] = useState(normalizedInitial);
   const [leaveReason, setLeaveReason] = useState("");
   const [leaveType, setLeaveType] = useState(isCollege ? "OD" : "SICK");
   const [leaveDate, setLeaveDate] = useState(new Date().toISOString().slice(0, 10));

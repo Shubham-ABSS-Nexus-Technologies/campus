@@ -41,19 +41,29 @@ export function getDefaultModulesForType(type: InstitutionTypeValue): TenantModu
 
 export function getStudentNavItems(flags: TenantModuleFlags): NavItem[] {
   const items: NavItem[] = [
-    { label: "Home", href: "/student", icon: "LayoutDashboard" },
-    { label: "Classroom", href: "/student/classroom", icon: "BookOpen" },
-    { label: "Examinations", href: "/student/exams", icon: "GraduationCap" },
-    { label: "Calendar & Events", href: "/student/calendar", icon: "Calendar" },
-    { label: "Fees & Payments", href: "/student/fees", icon: "CreditCard" },
+    { label: "Dashboard", href: "/student", icon: "LayoutDashboard" },
+    { label: "My Profile", href: "/student/profile", icon: "IdCard" },
+    { label: "My Academics", href: "/student/classroom", icon: "BookOpen" },
+    { label: "Attendance", href: "/student/classroom?tab=attendance", icon: "CheckSquare" },
+    { label: "Timetable", href: "/student/classroom?tab=timetable", icon: "Calendar" },
+    { label: "Homework", href: "/student/classroom?tab=homework", icon: "FileText" },
+    { label: "Assignments", href: "/student/classroom?tab=assignments", icon: "FileSpreadsheet" },
+    { label: "Study Materials", href: "/student/classroom?tab=resources", icon: "BookOpen" },
+    { label: "Examinations", href: "/student/exams?tab=datesheet", icon: "GraduationCap" },
+    { label: "Results", href: "/student/exams?tab=results", icon: "Award" },
+    { label: "Fees", href: "/student/fees", icon: "CreditCard" },
   ];
-
-  if (flags.hasHostel) {
-    items.push({ label: "Hostel & Gate Pass", href: "/student/hostel", icon: "Building2" });
-  }
 
   if (flags.hasLibrary) {
     items.push({ label: "Library", href: "/student/library", icon: "Library" });
+  }
+
+  if (flags.hasTransport) {
+    items.push({ label: "Transport", href: "/student/transport", icon: "Bus" });
+  }
+
+  if (flags.hasHostel) {
+    items.push({ label: "Hostel & Gate Pass", href: "/student/hostel", icon: "Building2" });
   }
 
   if (flags.hasCourseRegistration || flags.hasPlacements) {
@@ -61,9 +71,12 @@ export function getStudentNavItems(flags: TenantModuleFlags): NavItem[] {
   }
 
   items.push(
-    { label: "Help & Feedback", href: "/student/support", icon: "LifeBuoy" },
+    { label: "Events", href: "/student/calendar?tab=events", icon: "Sparkles" },
+    { label: "Certificates", href: "/student/support?tab=forms", icon: "FileBadge" },
     { label: "Messages", href: "/student/messages", icon: "Megaphone" },
-    { label: "Profile & ID", href: "/student/profile", icon: "IdCard" }
+    { label: "Notifications", href: "/student/messages?tab=alerts", icon: "Megaphone" },
+    { label: "Help & Support", href: "/student/support?tab=tickets", icon: "LifeBuoy" },
+    { label: "Settings", href: "/student/settings", icon: "Settings" }
   );
 
   return items;
