@@ -2,9 +2,10 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Calendar, CheckSquare, FolderOpen, FileText, AlertTriangle, Send, ExternalLink } from "lucide-react";
+import { Calendar, CheckSquare, FolderOpen, FileText, AlertTriangle, Send, ExternalLink, BookOpen } from "lucide-react";
 import { StudentTabs } from "./StudentTabs";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { FileUploadButton } from "@/components/ui/FileUploadButton";
 
 interface SlotItem {
   id: string;
@@ -37,11 +38,21 @@ interface HomeworkItem {
   subjectName: string;
   dueDate: string;
   submitted: boolean;
+  submissionStatus?: string;
+  attachmentUrl?: string | null;
+}
+
+interface SubjectInfo {
+  id: string;
+  name: string;
+  code: string;
 }
 
 export function StudentClassroomClient({
   isCollege,
-  initialTab = "timetable",
+  initialTab = "academics",
+  classLabel = "Active Class",
+  subjects = [],
   slots,
   attendance,
   courses,
@@ -49,6 +60,8 @@ export function StudentClassroomClient({
 }: {
   isCollege: boolean;
   initialTab?: string;
+  classLabel?: string;
+  subjects?: SubjectInfo[];
   slots: SlotItem[];
   attendance: AttendanceItem[];
   courses: CourseItem[];
@@ -60,15 +73,16 @@ export function StudentClassroomClient({
   const [leaveType, setLeaveType] = useState(isCollege ? "OD" : "SICK");
   const [leaveDate, setLeaveDate] = useState(new Date().toISOString().slice(0, 10));
   const [leaveMsg, setLeaveMsg] = useState("");
-  const [submittedIds, setSubmittedIds] = useState<string[]>(
-    homeworks.filter((h) => h.submitted).map((h) => h.id)
-  );
+  const [hwList, setHwList] = useState(homeworks);
+  const [hwNotes, setHwNotes] = useState<Record<string, string>>({});
+  const [hwFiles, setHwFiles] = useState<Record<string, string>>({});
 
   const tabs = [
+    { id: "academics", label: "Academics & Syllabus" },
     { id: "timetable", label: "Timetable" },
     { id: "attendance", label: "Attendance" },
-    { id: "resources", label: "Resources / Drive" },
-    { id: "homework", label: isCollege ? "Assignments" : "Homework", badge: homeworks.length || undefined },
+    { id: "resources", label: "Study Materials" },
+    { id: "homework", label: isCollege ? "Assignments" : "Homework & Assignments", badge: hwList.length || undefined },
   ];
 
   async function submitLeave(e: React.FormEvent) {
@@ -95,6 +109,32 @@ export function StudentClassroomClient({
     }
   }
 
+  async function submitHomework(homeworkId: string) {
+    const res = await fetch("/api/communication/homework", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        homeworkId,
+        content: hwNotes[homeworkId] || "Submitted online",
+        attachmentUrl: hwFiles[homeworkId] || undefined,
+      }),
+    });
+    if (res.ok) {
+      setHwList((prev) =>
+        prev.map((item) =>
+          item.id === homeworkId
+            ? {
+                ...item,
+                submitted: true,
+                submissionStatus: "SUBMITTED",
+                attachmentUrl: hwFiles[homeworkId] ?? item.attachmentUrl,
+              }
+            : item
+        )
+      );
+    }
+  }
+
   const subjectBreakdown = [
     { name: "Data Structures & Algorithms", lecturePct: 88, labPct: 92 },
     { name: "Operating Systems", lecturePct: 71, labPct: 80 },
@@ -107,15 +147,46 @@ export function StudentClassroomClient({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Classroom</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Classroom &amp; Academics</h1>
         <p className="text-sm text-slate-500">
           {isCollege
-            ? "Lectures, subject-wise attendance, drive notes, and online assignment submissions."
-            : "Class timetable, daily attendance, study notes, and homework diary."}
+            ? "Program subjects, syllabus, lectures, attendance, study drive, and online assignments."
+            : "Class subjects, syllabus, timetable, attendance, study materials, and homework submissions."}
         </p>
       </div>
 
       <StudentTabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
+
+      {activeTab === "academics" && (
+        <div className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <BookOpen className="h-5 w-5 text-red-600" />
+                Enrolled Class &amp; Subjects
+              </CardTitle>
+              <Badge variant="outline">{classLabel}</Badge>
+            </CardHeader>
+            <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {subjects.length > 0 ? (
+                subjects.map((sub) => (
+                  <div key={sub.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3.5 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-bold text-slate-900">{sub.name}</span>
+                      <Badge variant="outline">{sub.code}</Badge>
+                    </div>
+                    <p className="text-xs text-slate-500">Syllabus: Unit 1 &amp; Unit 2 Completed · Unit 3 Active</p>
+                  </div>
+                ))
+              ) : (
+                <p className="text-sm text-slate-500 sm:col-span-3">
+                  Subjects and syllabus units will appear once configured by your school.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {activeTab === "timetable" && (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -285,37 +356,55 @@ export function StudentClassroomClient({
 
       {activeTab === "homework" && (
         <div className="space-y-3">
-          {homeworks.length > 0 ? (
-            homeworks.map((hw) => {
-              const isDone = submittedIds.includes(hw.id);
-              return (
-                <Card key={hw.id}>
-                  <CardContent className="p-4 flex flex-wrap items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <FileText className="h-4 w-4 text-red-600" />
-                        <span className="text-sm font-semibold text-slate-900">{hw.title}</span>
-                        <Badge variant="outline">{hw.subjectName}</Badge>
-                      </div>
-                      <p className="text-xs text-slate-600">{hw.description}</p>
-                      <p className="text-[11px] text-slate-400">
-                        Due: {new Date(hw.dueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
-                      </p>
+          {hwList.length > 0 ? (
+            hwList.map((hw) => (
+              <Card key={hw.id}>
+                <CardContent className="p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <FileText className="h-4 w-4 text-red-600" />
+                      <span className="text-sm font-semibold text-slate-900">{hw.title}</span>
+                      <Badge variant="outline">{hw.subjectName}</Badge>
                     </div>
-                    {isDone ? (
-                      <Badge variant="success">Submitted</Badge>
-                    ) : (
-                      <Button
-                        size="sm"
-                        onClick={() => setSubmittedIds((prev) => [...prev, hw.id])}
-                      >
-                        {isCollege ? "Submit Assignment" : "Mark Complete"}
+                    <Badge variant={hw.submitted ? "success" : "warning"}>
+                      {hw.submissionStatus ?? (hw.submitted ? "SUBMITTED" : "PENDING")}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-slate-600">{hw.description}</p>
+                  <p className="text-[11px] text-slate-400">
+                    Due: {new Date(hw.dueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                  </p>
+                  {hw.attachmentUrl && (
+                    <a
+                      href={hw.attachmentUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
+                    >
+                      View Uploaded File <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                  {!hw.submitted && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Input
+                        className="h-8 flex-1 min-w-[180px] text-xs"
+                        placeholder="Add submission note (optional)..."
+                        value={hwNotes[hw.id] ?? ""}
+                        onChange={(e) => setHwNotes((prev) => ({ ...prev, [hw.id]: e.target.value }))}
+                      />
+                      <FileUploadButton
+                        label={hwFiles[hw.id] ? "File Attached ✓" : "Upload File"}
+                        accept=".pdf,.png,.jpg,.jpeg,.docx"
+                        onUploaded={(url) => setHwFiles((prev) => ({ ...prev, [hw.id]: url }))}
+                      />
+                      <Button size="sm" onClick={() => submitHomework(hw.id)}>
+                        Submit Assignment
                       </Button>
-                    )}
-                  </CardContent>
-                </Card>
-              );
-            })
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ))
           ) : (
             <Card>
               <CardContent className="p-6 text-sm text-slate-500">

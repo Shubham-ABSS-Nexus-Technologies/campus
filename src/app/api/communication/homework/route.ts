@@ -70,3 +70,50 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Failed to post homework" }, { status: 400 });
   }
 }
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const session = await requireAuth([Role.STUDENT]);
+    const schoolId = assertTenantId(session.schoolId);
+    const { homeworkId, content, attachmentUrl } = (await req.json()) as {
+      homeworkId?: string;
+      content?: string;
+      attachmentUrl?: string;
+    };
+
+    if (!homeworkId) {
+      return NextResponse.json({ error: "homeworkId is required" }, { status: 400 });
+    }
+
+    const student = await prisma.studentProfile.findFirst({
+      where: { schoolId, userId: session.userId },
+      select: { id: true },
+    });
+    if (!student) {
+      return NextResponse.json({ error: "Student profile not found" }, { status: 404 });
+    }
+
+    const submission = await prisma.homeworkSubmission.upsert({
+      where: {
+        homeworkId_studentId: { homeworkId, studentId: student.id },
+      },
+      update: {
+        content: content?.trim() || "Submitted online",
+        attachmentUrls: attachmentUrl ? [attachmentUrl] : [],
+        status: "SUBMITTED",
+      },
+      create: {
+        schoolId,
+        homeworkId,
+        studentId: student.id,
+        content: content?.trim() || "Submitted online",
+        attachmentUrls: attachmentUrl ? [attachmentUrl] : [],
+        status: "SUBMITTED",
+      },
+    });
+
+    return NextResponse.json({ submission });
+  } catch {
+    return NextResponse.json({ error: "Failed to submit assignment" }, { status: 400 });
+  }
+}

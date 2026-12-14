@@ -1,55 +1,55 @@
-import { Megaphone } from "lucide-react";
+import { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getStudentContext } from "@/lib/student-context";
-import { Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui/primitives";
+import { StudentMessagesClient } from "@/components/student/StudentMessagesClient";
 
-export default async function StudentMessagesPage() {
-  const { schoolId, flags } = await getStudentContext();
-  const isCollege = flags.institutionType === "COLLEGE";
+export default async function StudentMessagesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const params = await searchParams;
+  const { session, schoolId, flags } = await getStudentContext();
 
-  const notices = await prisma.notice.findMany({
-    where: { schoolId },
-    orderBy: { publishedAt: "desc" },
-    take: 25,
-  });
+  const [teachers, messages, notices] = await Promise.all([
+    prisma.user.findMany({
+      where: { schoolId, role: Role.TEACHER, isActive: true },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.helpdeskTicket.findMany({
+      where: { schoolId, createdById: session.userId, category: "TEACHER_MESSAGE" },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    }),
+    prisma.notice.findMany({
+      where: { schoolId },
+      orderBy: { publishedAt: "desc" },
+      take: 25,
+    }),
+  ]);
+
+  const initialTab = params.tab ?? "messages";
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Messages &amp; Circulars</h1>
-        <p className="text-sm text-slate-500">
-          {isCollege
-            ? "Official university circulars, placement alerts, and department announcements."
-            : "Official school circulars, event notices, and teacher announcements."}
-        </p>
-      </div>
-
-      <div className="space-y-3">
-        {notices.length > 0 ? (
-          notices.map((n) => (
-            <Card key={n.id}>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Megaphone className="h-4 w-4 text-red-600" />
-                  {n.title}
-                </CardTitle>
-                <Badge variant="outline">
-                  {new Date(n.publishedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
-                </Badge>
-              </CardHeader>
-              <CardContent className="pt-0 text-sm text-slate-600">
-                {n.content}
-              </CardContent>
-            </Card>
-          ))
-        ) : (
-          <Card>
-            <CardContent className="p-6 text-sm text-slate-500">
-              No announcements or messages posted yet.
-            </CardContent>
-          </Card>
-        )}
-      </div>
-    </div>
+    <StudentMessagesClient
+      key={`${session.userId}-${initialTab}`}
+      isCollege={flags.institutionType === "COLLEGE"}
+      initialTab={initialTab}
+      teachers={teachers}
+      initialMessages={messages.map((m) => ({
+        id: m.id,
+        subject: m.subject,
+        description: m.description,
+        status: m.status,
+        createdAt: m.createdAt.toISOString(),
+      }))}
+      notices={notices.map((n) => ({
+        id: n.id,
+        title: n.title,
+        content: n.content,
+        publishedAt: n.publishedAt.toISOString(),
+      }))}
+    />
   );
 }

@@ -43,18 +43,20 @@ export default async function StudentClassroomPage({
           orderBy: { dueDate: "desc" },
         })
       : [],
-    prisma.subject.findMany({ where: { schoolId }, select: { id: true, name: true } }),
+    prisma.subject.findMany({ where: { schoolId }, select: { id: true, name: true, code: true }, orderBy: { name: "asc" } }),
   ]);
 
   const subjectMap = new Map(subjects.map((s) => [s.id, s.name]));
 
-  const initialTab = params.tab ?? "timetable";
+  const initialTab = params.tab ?? "academics";
 
   return (
     <StudentClassroomClient
       key={`${session.userId}-${initialTab}`}
       isCollege={flags.institutionType === "COLLEGE"}
       initialTab={initialTab}
+      classLabel={student ? `${student.section.classLevel.name} - ${student.section.name}` : "Student Class"}
+      subjects={subjects.map((s) => ({ id: s.id, name: s.name, code: s.code }))}
       slots={slots.map((s) => ({
         id: s.id,
         dayOfWeek: s.dayOfWeek,
@@ -90,6 +92,8 @@ export default async function StudentClassroomPage({
         subjectName: h.subject.name,
         dueDate: h.dueDate.toISOString(),
         submitted: h.submissions.length > 0,
+        submissionStatus: h.submissions[0]?.status,
+        attachmentUrl: h.submissions[0]?.attachmentUrls?.[0] ?? null,
       }))}
     />
   );
