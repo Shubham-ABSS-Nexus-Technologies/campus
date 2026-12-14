@@ -16,9 +16,11 @@ export interface StudentNotificationPrefs {
 export function StudentSettingsClient({
   hasPassword,
   initialPrefs,
+  apiEndpoint = "/api/student/settings",
 }: {
   hasPassword: boolean;
   initialPrefs: StudentNotificationPrefs;
+  apiEndpoint?: string;
 }) {
   const [activeTab, setActiveTab] = useState("security");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -40,7 +42,7 @@ export function StudentSettingsClient({
     setErr("");
     setSaving(true);
     try {
-      const res = await fetch("/api/student/settings", {
+      const res = await fetch(apiEndpoint, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -72,7 +74,7 @@ export function StudentSettingsClient({
     setErr("");
     setSaving(true);
     try {
-      const res = await fetch("/api/student/settings", {
+      const res = await fetch(apiEndpoint, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

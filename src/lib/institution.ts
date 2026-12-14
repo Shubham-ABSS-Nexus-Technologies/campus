@@ -68,3 +68,24 @@ export function getStudentNavItems(flags: TenantModuleFlags): NavItem[] {
 
   return items;
 }
+
+export function getTeacherNavItems(flags: TenantModuleFlags): NavItem[] {
+  const items: NavItem[] = [
+    { label: "Home", href: "/teacher", icon: "LayoutDashboard" },
+    { label: "My Classes", href: "/teacher/classes", icon: "Users" },
+    { label: "Attendance & Leaves", href: "/teacher/attendance", icon: "CheckSquare" },
+    { label: "Assignments & Drive", href: "/teacher/assignments", icon: "BookOpen" },
+    { label: "Examinations", href: "/teacher/exams", icon: "GraduationCap" },
+  ];
+
+  if (flags.hasLibrary) {
+    items.push({ label: "Library", href: "/teacher/library", icon: "Library" });
+  }
+
+  items.push(
+    { label: "My Leave & HR", href: "/teacher/hr", icon: "Briefcase" },
+    { label: "Messages", href: "/teacher/messages", icon: "Megaphone" }
+  );
+
+  return items;
+}

@@ -43,7 +43,7 @@ import {
 } from "lucide-react";
 import type { SessionPayload } from "@/lib/auth";
 import { getNavItemsForSession, ROLE_LABELS, type NavItem } from "@/lib/rbac";
-import { getStudentNavItems, type TenantModuleFlags } from "@/lib/institution";
+import { getStudentNavItems, getTeacherNavItems, type TenantModuleFlags } from "@/lib/institution";
 import { cn } from "@/lib/utils";
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -98,6 +98,8 @@ export function DashboardShell({
   const navItems =
     session.role === "STUDENT" && tenantModules
       ? getStudentNavItems(tenantModules)
+      : session.role === "TEACHER" && tenantModules
+      ? getTeacherNavItems(tenantModules)
       : getNavItemsForSession(session.role, session.activePermissions ?? []);
 
   async function switchContext(payload: { roleCode?: string; branchId?: string }) {
@@ -274,9 +276,9 @@ export function DashboardShell({
                 {session.activeRoleLabel ?? ROLE_LABELS[session.role]}
               </span>
             )}
-            {session.role === "STUDENT" && (
+            {(session.role === "STUDENT" || session.role === "TEACHER") && (
               <Link
-                href="/student/settings"
+                href={session.role === "STUDENT" ? "/student/settings" : "/teacher/settings"}
                 title="Account Settings"
                 className="rounded-full border border-slate-200 bg-slate-50 p-1.5 text-slate-600 hover:bg-slate-100 hover:text-red-600 transition-colors"
               >

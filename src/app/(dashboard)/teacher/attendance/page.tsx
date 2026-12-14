@@ -1,40 +1,68 @@
-import { redirect } from "next/navigation";
-import { Role } from "@prisma/client";
-import { getSession } from "@/lib/auth";
-import { assertTenantId, prisma } from "@/lib/prisma";
-import { AttendanceRegisterClient } from "@/components/modules/AttendanceRegisterClient";
+import { prisma } from "@/lib/prisma";
+import { getTeacherContext } from "@/lib/teacher-context";
+import { TeacherAttendanceClient } from "@/components/teacher/TeacherAttendanceClient";
 
 export default async function TeacherAttendancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ sectionId?: string }>;
+  searchParams: Promise<{ sectionId?: string; tab?: string }>;
 }) {
-  const session = await getSession();
-  if (!session || session.role !== Role.TEACHER) redirect("/login");
-  const schoolId = assertTenantId(session.schoolId);
   const params = await searchParams;
+  const { schoolId, flags } = await getTeacherContext();
 
-  const sections = await prisma.section.findMany({
-    where: { schoolId },
-    include: { classLevel: true },
-    orderBy: [{ classLevel: { displayOrder: "asc" } }, { name: "asc" }],
-  });
+  const [sections, history, leaves] = await Promise.all([
+    prisma.section.findMany({
+      where: { schoolId },
+      include: { classLevel: true },
+      orderBy: [{ classLevel: { displayOrder: "asc" } }, { name: "asc" }],
+    }),
+    prisma.attendanceRecord.findMany({
+      where: { schoolId },
+      include: {
+        student: { select: { firstName: true, lastName: true } },
+        section: { include: { classLevel: true } },
+      },
+      orderBy: { date: "desc" },
+      take: 60,
+    }),
+    prisma.leaveApplication.findMany({
+      where: { schoolId, studentId: { not: null } },
+      include: {
+        applicant: { select: { name: true } },
+        student: { select: { firstName: true, lastName: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    }),
+  ]);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">30-Second Class Attendance</h1>
-        <p className="text-sm text-slate-500">
-          Tap Absent or Late for exceptions and hit Save &amp; Notify.
-        </p>
-      </div>
-      <AttendanceRegisterClient
-        sections={sections.map((s) => ({
-          id: s.id,
-          label: `${s.classLevel.name} - ${s.name}`,
-        }))}
-        defaultSectionId={params.sectionId}
-      />
-    </div>
+    <TeacherAttendanceClient
+      key={params.tab ?? "mark"}
+      isCollege={flags.institutionType === "COLLEGE"}
+      initialTab={params.tab ?? "mark"}
+      sections={sections.map((s) => ({
+        id: s.id,
+        label: `${s.classLevel.name} - ${s.name}`,
+      }))}
+      defaultSectionId={params.sectionId}
+      history={history.map((h) => ({
+        id: h.id,
+        date: h.date.toISOString(),
+        studentName: `${h.student.firstName} ${h.student.lastName}`,
+        sectionLabel: `${h.section.classLevel.name} - ${h.section.name}`,
+        status: h.status,
+        remarks: h.remarks,
+      }))}
+      initialLeaves={leaves.map((l) => ({
+        id: l.id,
+        studentName: l.student ? `${l.student.firstName} ${l.student.lastName}` : l.applicant.name,
+        applicantName: l.applicant.name,
+        fromDate: l.fromDate.toISOString(),
+        toDate: l.toDate.toISOString(),
+        reason: l.reason,
+        status: l.status,
+      }))}
+    />
   );
 }
