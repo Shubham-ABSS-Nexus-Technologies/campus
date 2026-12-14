@@ -44,6 +44,7 @@ import {
 import type { SessionPayload } from "@/lib/auth";
 import { getNavItemsForSession, ROLE_LABELS, type NavItem } from "@/lib/rbac";
 import { getStudentNavItems, getTeacherNavItems, type TenantModuleFlags } from "@/lib/institution";
+import { GlobalStudentSearch } from "@/components/student/GlobalStudentSearch";
 import { cn } from "@/lib/utils";
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -251,9 +252,12 @@ export function DashboardShell({
             >
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
-            <span className="text-sm font-semibold text-slate-800">
+            <span className="text-sm font-semibold text-slate-800 truncate">
               {session.schoolName ?? "CampusCore SaaS Control Plane"}
             </span>
+            {(session.role === "SCHOOL_ADMIN" || session.role === "TEACHER" || session.role === "ACCOUNTANT") && (
+              <GlobalStudentSearch role={session.role} />
+            )}
           </div>
           <div className="flex items-center gap-2 text-xs">
             {branches.length > 1 && (
