@@ -174,10 +174,84 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
   ],
 };
 
+export const ROLE_CODE_HOME: Record<string, string> = {
+  OWNER_CHAIRMAN: "/ops/group-overview",
+  CEO_DIRECTOR: "/ops/group-overview",
+  CENTRAL_ADMIN: "/ops/group-overview",
+  HR_MANAGER: "/ops/hr",
+  HR_EXECUTIVE: "/ops/hr",
+  TPO: "/ops/placements",
+  RECEPTIONIST: "/ops/front-desk",
+  ADMISSION_OFFICER: "/ops/front-desk",
+  WARDEN: "/ops/hostel",
+  LAB_ASSISTANT: "/ops/labs",
+  NURSE: "/ops/infirmary",
+  DRIVER: "/ops/driver",
+  LIBRARIAN: "/admin/library",
+};
+
+export function getHomeRouteForSession(role: Role, activeRoleCode?: string): string {
+  if (activeRoleCode && ROLE_CODE_HOME[activeRoleCode]) {
+    return ROLE_CODE_HOME[activeRoleCode];
+  }
+  return ROLE_HOME_ROUTE[role];
+}
+
+export const SPECIALIZED_OPS_NAV: Record<string, NavItem[]> = {
+  OWNER_CHAIRMAN: [
+    { label: "Group Overview", href: "/ops/group-overview", icon: "Building2" },
+    { label: "Audit Logs", href: "/admin/audit-logs", icon: "ShieldAlert" },
+    { label: "Communication Hub", href: "/admin/communication", icon: "Megaphone" },
+  ],
+  CEO_DIRECTOR: [
+    { label: "Group Overview", href: "/ops/group-overview", icon: "Building2" },
+    { label: "Audit Logs", href: "/admin/audit-logs", icon: "ShieldAlert" },
+    { label: "Communication Hub", href: "/admin/communication", icon: "Megaphone" },
+  ],
+  CENTRAL_ADMIN: [
+    { label: "Group Overview", href: "/ops/group-overview", icon: "Building2" },
+    { label: "Audit Logs", href: "/admin/audit-logs", icon: "ShieldAlert" },
+    { label: "Communication Hub", href: "/admin/communication", icon: "Megaphone" },
+  ],
+  HR_MANAGER: [
+    { label: "HR & Payroll Desk", href: "/ops/hr", icon: "Briefcase" },
+    { label: "Staff Directory", href: "/admin/staff", icon: "Users" },
+    { label: "Payroll & Slips", href: "/admin/payroll", icon: "Wallet" },
+  ],
+  HR_EXECUTIVE: [
+    { label: "HR & Payroll Desk", href: "/ops/hr", icon: "Briefcase" },
+    { label: "Staff Directory", href: "/admin/staff", icon: "Users" },
+  ],
+  TPO: [
+    { label: "Placements & Drives", href: "/ops/placements", icon: "GraduationCap" },
+    { label: "Communication Hub", href: "/admin/communication", icon: "Megaphone" },
+  ],
+  RECEPTIONIST: [
+    { label: "Front Desk & Visitors", href: "/ops/front-desk", icon: "UserPlus" },
+    { label: "Admissions & Enquiries", href: "/admin/admissions", icon: "Users" },
+  ],
+  ADMISSION_OFFICER: [
+    { label: "Front Desk & Visitors", href: "/ops/front-desk", icon: "UserPlus" },
+    { label: "Admissions & Enquiries", href: "/admin/admissions", icon: "Users" },
+  ],
+  WARDEN: [
+    { label: "Hostel & Gate Passes", href: "/ops/hostel", icon: "Building2" },
+    { label: "Gate Pass Scanner", href: "/gatekeeper", icon: "QrCode" },
+  ],
+  LIBRARIAN: [
+    { label: "Library Manager", href: "/admin/library", icon: "Library" },
+  ],
+};
+
 export function getNavItemsForSession(
   role: Role,
-  activePermissions: string[] = []
+  activePermissions: string[] = [],
+  activeRoleCode?: string
 ): NavItem[] {
+  if (activeRoleCode && SPECIALIZED_OPS_NAV[activeRoleCode]) {
+    return SPECIALIZED_OPS_NAV[activeRoleCode];
+  }
+
   const base = ROLE_NAV_ITEMS[role] ?? [];
   if (role === "SCHOOL_ADMIN" || role === "SUPER_ADMIN") {
     return base;

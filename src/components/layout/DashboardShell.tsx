@@ -42,7 +42,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import type { SessionPayload } from "@/lib/auth";
-import { getNavItemsForSession, ROLE_LABELS, type NavItem } from "@/lib/rbac";
+import { getNavItemsForSession, ROLE_LABELS, SPECIALIZED_OPS_NAV, type NavItem } from "@/lib/rbac";
 import { getStudentNavItems, getTeacherNavItems, type TenantModuleFlags } from "@/lib/institution";
 import { GlobalStudentSearch } from "@/components/student/GlobalStudentSearch";
 import { cn } from "@/lib/utils";
@@ -101,12 +101,13 @@ export function DashboardShell({
     setCurrentSearch(typeof window !== "undefined" ? window.location.search : "");
   }, [pathname]);
 
+  const isSpecializedOps = Boolean(session.activeRoleCode && SPECIALIZED_OPS_NAV[session.activeRoleCode]);
   const navItems =
     session.role === "STUDENT" && tenantModules
       ? getStudentNavItems(tenantModules)
-      : session.role === "TEACHER" && tenantModules
+      : session.role === "TEACHER" && tenantModules && !isSpecializedOps
       ? getTeacherNavItems(tenantModules)
-      : getNavItemsForSession(session.role, session.activePermissions ?? []);
+      : getNavItemsForSession(session.role, session.activePermissions ?? [], session.activeRoleCode);
 
   async function switchContext(payload: { roleCode?: string; branchId?: string }) {
     const res = await fetch("/api/auth/switch-role", {

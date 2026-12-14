@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifySessionToken, SESSION_COOKIE_NAME } from "./lib/jwt";
-import { ROLE_ALLOWED_PREFIXES, ROLE_HOME_ROUTE } from "./lib/rbac";
+import { getHomeRouteForSession, ROLE_ALLOWED_PREFIXES } from "./lib/rbac";
 import {
   buildSubdomainUrl,
   classifyHost,
@@ -208,7 +208,7 @@ export async function middleware(request: NextRequest) {
   // Root "/" on school subdomain -> role dashboard if logged in, else /login
   if (pathname === "/") {
     if (session && session.role !== "SUPER_ADMIN" && session.schoolSlug === tenantSlug) {
-      return redirectTo(ROLE_HOME_ROUTE[session.role]);
+      return redirectTo(getHomeRouteForSession(session.role, session.activeRoleCode));
     }
     return redirectTo("/login");
   }
@@ -238,7 +238,7 @@ export async function middleware(request: NextRequest) {
     session.schoolSlug === tenantSlug &&
     searchParams.get("portal") !== "1"
   ) {
-    return redirectTo(ROLE_HOME_ROUTE[session.role]);
+    return redirectTo(getHomeRouteForSession(session.role, session.activeRoleCode));
   }
 
   if (isTenantPublic) {
@@ -275,13 +275,18 @@ export async function middleware(request: NextRequest) {
   if (matchesPrefix(pathname, SCHOOL_DASHBOARD_PREFIXES) && !pathname.startsWith("/ops")) {
     const allowed = ROLE_ALLOWED_PREFIXES[session.role] ?? [];
     const activePerms = session.activePermissions ?? [];
-    const hasLibrarianAccess =
-      pathname.startsWith("/admin/library") &&
-      (activePerms.includes("library.manage") || session.activeRoleCode === "LIBRARIAN");
-    const hasFeeDeskAccess =
-      pathname.startsWith("/accountant") && activePerms.includes("fees.collect");
-    if (!matchesPrefix(pathname, allowed) && !hasLibrarianAccess && !hasFeeDeskAccess) {
-      return redirectTo(ROLE_HOME_ROUTE[session.role]);
+    const roleCode = session.activeRoleCode;
+    const hasOpsSubpageAccess =
+      (pathname.startsWith("/admin/library") && (activePerms.includes("library.manage") || roleCode === "LIBRARIAN")) ||
+      (pathname.startsWith("/accountant") && activePerms.includes("fees.collect")) ||
+      (pathname.startsWith("/admin/admissions") && (activePerms.includes("admissions.manage") || roleCode === "RECEPTIONIST")) ||
+      (pathname.startsWith("/admin/staff") && (activePerms.includes("hr.manage") || roleCode === "HR_MANAGER" || roleCode === "HR_EXECUTIVE")) ||
+      (pathname.startsWith("/admin/payroll") && (activePerms.includes("payroll.approve") || roleCode === "HR_MANAGER")) ||
+      (pathname.startsWith("/admin/audit-logs") && activePerms.includes("audit.view")) ||
+      (pathname.startsWith("/admin/communication") && (roleCode === "TPO" || roleCode === "CEO_DIRECTOR" || roleCode === "OWNER_CHAIRMAN" || roleCode === "CENTRAL_ADMIN")) ||
+      (pathname.startsWith("/gatekeeper") && (activePerms.includes("gatepass.verify") || roleCode === "WARDEN"));
+    if (!matchesPrefix(pathname, allowed) && !hasOpsSubpageAccess) {
+      return redirectTo(getHomeRouteForSession(session.role, session.activeRoleCode));
     }
   }
 

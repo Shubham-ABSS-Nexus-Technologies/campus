@@ -1,12 +1,11 @@
 import { redirect } from "next/navigation";
-import { Role } from "@prisma/client";
-import { getSession } from "@/lib/auth";
+import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { AdminPayrollClient } from "@/components/modules/AdminPayrollClient";
 
 export default async function AdminPayrollPage() {
   const session = await getSession();
-  if (!session || session.role !== Role.SCHOOL_ADMIN) redirect("/login");
+  if (!session || !hasActivePermission(session, "payroll.approve")) redirect("/login");
   const schoolId = assertTenantId(session.schoolId);
 
   const runs = await prisma.payrollRun.findMany({
