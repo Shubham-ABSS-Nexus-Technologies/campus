@@ -82,7 +82,7 @@ export const ROLE_HOME_ROUTE: Record<Role, string> = {
 
 export const ROLE_ALLOWED_PREFIXES: Record<Role, string[]> = {
   SUPER_ADMIN: ["/super-admin"],
-  SCHOOL_ADMIN: ["/admin"],
+  SCHOOL_ADMIN: ["/admin", "/accountant"],
   TEACHER: ["/teacher"],
   STUDENT: ["/student"],
   PARENT: ["/parent"],
@@ -105,20 +105,25 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Exams & NEP Report", href: "/admin/exams", icon: "GraduationCap", group: "Academics" },
 
     { label: "Admissions & Directory", href: "/admin/admissions", icon: "UserPlus", group: "People & HR" },
+    { label: "Parent Directory", href: "/admin/parents", icon: "Users", group: "People & HR" },
     { label: "Bulk CSV & Promotion", href: "/admin/students/manage", icon: "Users", group: "People & HR" },
     { label: "Certificates & IDs", href: "/admin/certificates", icon: "FileBadge", group: "People & HR" },
     { label: "Staff & HR Directory", href: "/admin/staff", icon: "Briefcase", group: "People & HR" },
     { label: "Payroll & Salary Slips", href: "/admin/payroll", icon: "Wallet", group: "People & HR" },
     { label: "Smart Attendance", href: "/admin/attendance", icon: "CheckSquare", group: "People & HR" },
 
+    { label: "Fee Management", href: "/accountant/fees", icon: "IndianRupee", group: "Finance & Operations" },
     { label: "Transport & Routes", href: "/admin/transport", icon: "Bus", group: "Finance & Operations" },
     { label: "Library Manager", href: "/admin/library", icon: "Library", group: "Finance & Operations" },
     { label: "Expenses & Ledger", href: "/admin/expenses", icon: "Receipt", group: "Finance & Operations" },
+    { label: "Events, Inventory & CMS", href: "/admin/campus-hub", icon: "Calendar", group: "Finance & Operations" },
 
+    { label: "Communication Hub", href: "/admin/communication", icon: "Megaphone", group: "Governance" },
     { label: "Audit Logs", href: "/admin/audit-logs", icon: "ShieldAlert", group: "Governance" },
     { label: "Campus Helpdesk", href: "/admin/helpdesk", icon: "LifeBuoy", group: "Governance" },
     { label: "Roles & Permissions", href: "/admin/settings/roles", icon: "ShieldCheck", group: "Governance" },
     { label: "Integrations Hub", href: "/admin/integrations", icon: "Sparkles", group: "Governance" },
+    { label: "Backup & Security", href: "/admin/backup", icon: "Download", group: "Governance" },
     { label: "School Settings", href: "/admin/settings", icon: "Settings", group: "Governance" },
 
     { label: "Group Overview", href: "/ops/group-overview", icon: "Building2", group: "Operations Suite" },

@@ -1,7 +1,18 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Role } from "@prisma/client";
-import { Users, BookOpen, UserPlus, CheckSquare, ArrowRight, IndianRupee } from "lucide-react";
+import {
+  Users,
+  BookOpen,
+  UserPlus,
+  CheckSquare,
+  ArrowRight,
+  IndianRupee,
+  Calendar,
+  Activity,
+  BarChart3,
+  AlertCircle,
+} from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui/primitives";
@@ -15,20 +26,73 @@ export default async function SchoolAdminDashboard() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const [studentCount, staffCount, enquiryCount, presentToday, currentYear, feeAgg, expAgg] =
-    await Promise.all([
-      prisma.studentProfile.count({ where: { schoolId, status: "ACTIVE" } }),
-      prisma.staffProfile.count({ where: { schoolId } }),
-      prisma.admissionEnquiry.count({ where: { schoolId, status: "NEW" } }),
-      prisma.attendanceRecord.count({ where: { schoolId, date: today, status: "PRESENT" } }),
-      prisma.academicYear.findFirst({ where: { schoolId, isCurrent: true } }),
-      prisma.feePayment.aggregate({ where: { schoolId, status: "SUCCESS" }, _sum: { amount: true } }),
-      prisma.schoolExpense.aggregate({ where: { schoolId }, _sum: { amount: true } }),
-    ]);
+  const [
+    studentCount,
+    staffCount,
+    parentCount,
+    classCount,
+    enquiryCount,
+    presentToday,
+    currentYear,
+    feeAgg,
+    expAgg,
+    pendingInvoices,
+    upcomingExams,
+    recentLogs,
+    examMarks,
+  ] = await Promise.all([
+    prisma.studentProfile.count({ where: { schoolId, status: "ACTIVE" } }),
+    prisma.staffProfile.count({ where: { schoolId } }),
+    prisma.parentProfile.count({ where: { schoolId } }),
+    prisma.classLevel.count({ where: { schoolId } }),
+    prisma.admissionEnquiry.count({ where: { schoolId, status: "NEW" } }),
+    prisma.attendanceRecord.count({ where: { schoolId, date: today, status: "PRESENT" } }),
+    prisma.academicYear.findFirst({ where: { schoolId, isCurrent: true } }),
+    prisma.feePayment.aggregate({ where: { schoolId, status: "SUCCESS" }, _sum: { amount: true } }),
+    prisma.schoolExpense.aggregate({ where: { schoolId }, _sum: { amount: true } }),
+    prisma.feeInvoice.findMany({
+      where: { schoolId, status: { in: ["PENDING", "PARTIAL", "OVERDUE"] } },
+      select: { totalAmount: true, paidAmount: true },
+    }),
+    prisma.examSchedule.findMany({
+      where: { schoolId, examDate: { gte: today } },
+      include: { examTerm: true, classLevel: true, subject: true },
+      orderBy: { examDate: "asc" },
+      take: 4,
+    }),
+    prisma.auditLog.findMany({
+      where: { schoolId },
+      include: { user: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+    }),
+    prisma.examMark.findMany({
+      where: { schoolId },
+      include: { examSchedule: { include: { classLevel: true } } },
+      take: 200,
+    }),
+  ]);
 
   const feeRevenue = Number(feeAgg._sum.amount ?? 0);
   const totalExpenses = Number(expAgg._sum.amount ?? 0);
-  const netSurplus = feeRevenue - totalExpenses;
+  const pendingFees = pendingInvoices.reduce(
+    (sum, inv) => sum + Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount)),
+    0
+  );
+
+  // Class performance averages
+  const classPerfMap = new Map<string, { totalPct: number; count: number }>();
+  for (const m of examMarks) {
+    const cls = m.examSchedule.classLevel.name;
+    const pct = m.examSchedule.maxMarks > 0 ? (Number(m.totalMarks ?? 0) / m.examSchedule.maxMarks) * 100 : 0;
+    const cur = classPerfMap.get(cls) ?? { totalPct: 0, count: 0 };
+    cur.totalPct += pct;
+    cur.count += 1;
+    classPerfMap.set(cls, cur);
+  }
+  const classPerf = Array.from(classPerfMap.entries())
+    .map(([cls, v]) => ({ cls, avg: Math.round(v.totalPct / v.count) }))
+    .slice(0, 6);
 
   return (
     <div className="space-y-6">
@@ -40,111 +104,204 @@ export default async function SchoolAdminDashboard() {
             <span className="font-semibold text-slate-800">{currentYear?.name ?? "Not Set"}</span>
           </p>
         </div>
-        <Badge variant="default">Multi-Tenant Scoped</Badge>
+        <div className="flex items-center gap-2">
+          <Badge variant="default">Multi-Tenant Scoped</Badge>
+          <Link
+            href="/admin/settings"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Institution Settings
+          </Link>
+        </div>
       </div>
 
+      {/* Core Counts Grid */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="p-5 flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Active Students</p>
               <p className="text-2xl font-bold text-slate-900 mt-1">{studentCount}</p>
+              <p className="text-[11px] text-slate-400">{presentToday} present today</p>
             </div>
             <Users className="h-8 w-8 text-blue-600" />
           </CardContent>
         </Card>
+
         <Card>
           <CardContent className="p-5 flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Teaching &amp; Staff</p>
               <p className="text-2xl font-bold text-slate-900 mt-1">{staffCount}</p>
+              <p className="text-[11px] text-slate-400">{classCount} classes / programs</p>
             </div>
             <BookOpen className="h-8 w-8 text-indigo-600" />
           </CardContent>
         </Card>
+
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Registered Parents</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{parentCount}</p>
+              <Link href="/admin/parents" className="text-[11px] font-semibold text-red-600 hover:underline">
+                Manage Parents →
+              </Link>
+            </div>
+            <UserPlus className="h-8 w-8 text-amber-600" />
+          </CardContent>
+        </Card>
+
         <Card>
           <CardContent className="p-5 flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">New Enquiries</p>
               <p className="text-2xl font-bold text-slate-900 mt-1">{enquiryCount}</p>
-            </div>
-            <UserPlus className="h-8 w-8 text-amber-600" />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-slate-500">Present Today</p>
-              <p className="text-2xl font-bold text-emerald-700 mt-1">{presentToday}</p>
+              <Link href="/admin/admissions" className="text-[11px] font-semibold text-red-600 hover:underline">
+                Review Admissions →
+              </Link>
             </div>
             <CheckSquare className="h-8 w-8 text-emerald-600" />
           </CardContent>
         </Card>
       </div>
 
-      {/* Financial Summary Card */}
-      <Card className="border-slate-200 bg-gradient-to-r from-slate-900 to-blue-950 text-white">
-        <CardHeader>
-          <CardTitle className="text-white flex items-center gap-2">
-            <IndianRupee className="h-5 w-5 text-emerald-400" />
-            Financial Summary (Fee Revenue vs. Expenses)
-          </CardTitle>
-          <Link href="/admin/expenses" className="text-xs font-semibold text-blue-300 hover:underline">
-            Open Ledger →
-          </Link>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-3">
-          <div>
-            <p className="text-xs text-slate-300">Fee Revenue Collected</p>
-            <p className="text-xl font-bold text-emerald-400">{formatCurrencyINR(feeRevenue)}</p>
-          </div>
-          <div>
-            <p className="text-xs text-slate-300">Operational Expenses</p>
-            <p className="text-xl font-bold text-amber-300">{formatCurrencyINR(totalExpenses)}</p>
-          </div>
-          <div>
-            <p className="text-xs text-slate-300">Net Surplus</p>
-            <p className="text-xl font-bold text-white">{formatCurrencyINR(netSurplus)}</p>
-          </div>
-        </CardContent>
-      </Card>
-
+      {/* Finance Overview */}
       <div className="grid gap-4 md:grid-cols-3">
-        <Card className="hover:border-blue-300 transition-colors">
-          <CardHeader><CardTitle>Staff, HR &amp; Payroll</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-sm text-slate-600">
-              Manage staff directory, daily attendance, subject allocations, and monthly PDF salary slips.
-            </p>
-            <Link href="/admin/staff" className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:underline">
-              Open Staff &amp; HR <ArrowRight className="h-4 w-4" />
-            </Link>
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Fee Collection (YTD)</p>
+              <p className="text-2xl font-bold text-emerald-700 mt-1">{formatCurrencyINR(feeRevenue)}</p>
+            </div>
+            <IndianRupee className="h-7 w-7 text-emerald-600" />
           </CardContent>
         </Card>
 
-        <Card className="hover:border-blue-300 transition-colors">
-          <CardHeader><CardTitle>Timetable &amp; Substitutions</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-sm text-slate-600">
-              Weekly class grid with double-booking prevention and 1-click daily teacher substitution desk.
-            </p>
-            <Link href="/admin/timetable" className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:underline">
-              Open Timetable <ArrowRight className="h-4 w-4" />
-            </Link>
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Pending Fee Collection</p>
+              <p className="text-2xl font-bold text-red-600 mt-1">{formatCurrencyINR(pendingFees)}</p>
+            </div>
+            <AlertCircle className="h-7 w-7 text-red-500" />
           </CardContent>
         </Card>
 
-        <Card className="hover:border-blue-300 transition-colors">
-          <CardHeader><CardTitle>Certificates &amp; Governance</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-sm text-slate-600">
-              Issue TC, Bonafide &amp; QR ID Cards, inspect Audit Logs, and resolve Campus Helpdesk tickets.
-            </p>
-            <Link href="/admin/certificates" className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:underline">
-              Open Certificates <ArrowRight className="h-4 w-4" />
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Total Expenses</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{formatCurrencyINR(totalExpenses)}</p>
+            </div>
+            <Link href="/admin/expenses" className="text-xs font-semibold text-red-600 hover:underline">
+              Ledger →
             </Link>
           </CardContent>
         </Card>
+      </div>
+
+      {/* Upcoming Exams + Recent Activities + Performance */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Calendar className="h-4 w-4 text-red-600" />
+              Upcoming Examinations
+            </CardTitle>
+            <Link href="/admin/exams" className="text-xs font-semibold text-red-600 hover:underline">
+              Manage →
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {upcomingExams.length > 0 ? (
+              upcomingExams.map((ex) => (
+                <div key={ex.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs">
+                  <div className="flex justify-between font-semibold text-slate-900">
+                    <span>{ex.classLevel.name} · {ex.subject.name}</span>
+                    <span>{new Date(ex.examDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</span>
+                  </div>
+                  <p className="text-slate-500 mt-0.5">{ex.examTerm.name}</p>
+                </div>
+              ))
+            ) : (
+              <p className="text-sm text-slate-500">No upcoming exam dates scheduled.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <BarChart3 className="h-4 w-4 text-red-600" />
+              Performance Reports
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {classPerf.length > 0 ? (
+              classPerf.map((c) => (
+                <div key={c.cls} className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="font-semibold text-slate-800">{c.cls}</span>
+                    <span className="font-medium text-slate-600">{c.avg}% avg</span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-full rounded-full bg-red-600" style={{ width: `${Math.min(100, c.avg)}%` }} />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="text-sm text-slate-500">Publish exam marks to view class-wise performance bars.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Activity className="h-4 w-4 text-red-600" />
+              Recent Activities
+            </CardTitle>
+            <Link href="/admin/audit-logs" className="text-xs font-semibold text-red-600 hover:underline">
+              Audit Logs →
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {recentLogs.length > 0 ? (
+              recentLogs.map((log) => (
+                <div key={log.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-xs">
+                  <p className="font-semibold text-slate-900">
+                    {log.action} · {log.entityType}
+                  </p>
+                  <p className="text-slate-500">
+                    By {log.user?.name ?? "System"} · {new Date(log.createdAt).toLocaleDateString("en-IN")}
+                  </p>
+                </div>
+              ))
+            ) : (
+              <p className="text-sm text-slate-500">No recent activity logs.</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Quick Shortcuts */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { label: "Academics & Subjects", href: "/admin/academics" },
+          { label: "Parent Directory", href: "/admin/parents" },
+          { label: "Communication Hub", href: "/admin/communication" },
+          { label: "Events, Inventory & CMS", href: "/admin/campus-hub" },
+        ].map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 hover:border-red-300 hover:bg-red-50/40 transition-colors"
+          >
+            <span>{item.label}</span>
+            <ArrowRight className="h-4 w-4 text-red-600" />
+          </Link>
+        ))}
       </div>
     </div>
   );
