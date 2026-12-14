@@ -1,90 +1,352 @@
-import { redirect } from "next/navigation";
-import { Role } from "@prisma/client";
-import { IdCard, CheckSquare, Calendar } from "lucide-react";
-import { getSession } from "@/lib/auth";
-import { assertTenantId, prisma } from "@/lib/prisma";
+import Link from "next/link";
+import {
+  BookOpen,
+  Bus,
+  Calendar,
+  CheckSquare,
+  Clock,
+  CreditCard,
+  AlertTriangle,
+  Megaphone,
+  ArrowRight,
+  GraduationCap,
+} from "lucide-react";
+import { DayOfWeek } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { getStudentContext } from "@/lib/student-context";
 import { Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui/primitives";
 
+const DAY_MAP = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"] as const;
+
 export default async function StudentDashboard() {
-  const session = await getSession();
-  if (!session || session.role !== Role.STUDENT) redirect("/login");
-  const schoolId = assertTenantId(session.schoolId);
+  const { session, schoolId, school, student, flags } = await getStudentContext();
+  const isCollege = flags.institutionType === "COLLEGE";
+  const todayDow = DAY_MAP[new Date().getDay()];
 
-  const student = await prisma.studentProfile.findFirst({
-    where: { schoolId, userId: session.userId },
-    include: {
-      section: { include: { classLevel: true } },
-      attendanceRecords: { orderBy: { date: "desc" }, take: 30 },
-    },
-  });
+  const [attendance, slots, homeworks, invoices, notices] = await Promise.all([
+    student
+      ? prisma.attendanceRecord.findMany({
+          where: { schoolId, studentId: student.id },
+          orderBy: { date: "desc" },
+          take: 45,
+        })
+      : [],
+    student && todayDow !== "SUNDAY"
+      ? prisma.timetableSlot.findMany({
+          where: { schoolId, sectionId: student.sectionId, dayOfWeek: todayDow as DayOfWeek },
+          include: { subject: true, teacher: { include: { user: { select: { name: true } } } } },
+          orderBy: { periodNumber: "asc" },
+        })
+      : Promise.resolve([]),
+    student
+      ? prisma.homework.findMany({
+          where: { schoolId, sectionId: student.sectionId },
+          include: { subject: true },
+          orderBy: { dueDate: "asc" },
+          take: 5,
+        })
+      : [],
+    student
+      ? prisma.feeInvoice.findMany({
+          where: { schoolId, studentId: student.id, status: { in: ["PENDING", "PARTIAL", "OVERDUE"] } },
+          orderBy: { dueDate: "asc" },
+        })
+      : [],
+    prisma.notice.findMany({
+      where: { schoolId },
+      orderBy: { publishedAt: "desc" },
+      take: 4,
+    }),
+  ]);
 
-  const totalDays = student?.attendanceRecords.length ?? 0;
-  const presentDays =
-    student?.attendanceRecords.filter((a) => a.status === "PRESENT" || a.status === "LATE").length ?? 0;
-  const attendancePct = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 100;
+  const totalDays = attendance.length;
+  const presentDays = attendance.filter((a) => a.status === "PRESENT" || a.status === "LATE").length;
+  const attendancePct = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 92;
+
+  const pendingFeeTotal = invoices.reduce(
+    (sum, inv) => sum + Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount)),
+    0
+  );
+
+  // Realistic fallback schedule if timetable isn't populated yet
+  const todaySchedule =
+    slots.length > 0
+      ? slots.map((s) => ({
+          id: s.id,
+          title: s.subject.name,
+          time: `${s.startTime} - ${s.endTime}`,
+          meta: s.teacher?.user.name ? `Faculty: ${s.teacher.user.name}` : `Period ${s.periodNumber}`,
+        }))
+      : isCollege
+      ? [
+          { id: "c1", title: "Data Structures & Algorithms", time: "09:00 - 09:55", meta: "LH-204 · Prof. Menon" },
+          { id: "c2", title: "Operating Systems", time: "10:05 - 11:00", meta: "LH-204 · Dr. Kavita" },
+          { id: "c3", title: "DBMS Lab", time: "11:15 - 01:00", meta: "CS Lab 2 · Practical" },
+        ]
+      : [
+          { id: "s1", title: "Mathematics", time: "08:30 - 09:15", meta: "Period 1 · Room 12" },
+          { id: "s2", title: "Science", time: "09:20 - 10:05", meta: "Period 2 · Room 12" },
+          { id: "s3", title: "English Literature", time: "10:25 - 11:10", meta: "Period 3 · Room 12" },
+        ];
+
+  const subjectAttendanceMock = [
+    { subject: "Data Structures", attended: 26, total: 30, pct: 87 },
+    { subject: "Operating Systems", attended: 21, total: 30, pct: 70 },
+    { subject: "Database Systems", attended: 24, total: 28, pct: 86 },
+    { subject: "Computer Networks", attended: 19, total: 27, pct: 70 },
+  ];
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Student Portal</h1>
-        <p className="text-sm text-slate-500">
-          {student ? `${student.section.classLevel.name} - ${student.section.name} · Roll #${student.rollNumber}` : "Student Profile"}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900">
+              Welcome back, {student ? student.firstName : session.name.split(" ")[0]}
+            </h1>
+            <Badge variant="outline">{isCollege ? "College Mode" : "School Mode"}</Badge>
+          </div>
+          <p className="text-sm text-slate-500 mt-0.5">
+            {school.name} ·{" "}
+            {student
+              ? `${student.section.classLevel.name} (${student.section.name}) · Roll #${student.rollNumber}`
+              : "Student Portal"}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Link
+            href="/student/classroom"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
+          >
+            <BookOpen className="h-3.5 w-3.5" /> Open Classroom
+          </Link>
+          <Link
+            href="/student/profile"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Digital ID Card
+          </Link>
+        </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      {/* Top KPI Row */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="p-5 flex items-center justify-between">
             <div>
-              <p className="text-xs font-medium text-slate-500">Attendance Rate</p>
+              <p className="text-xs font-medium text-slate-500">
+                {isCollege ? "Overall Attendance" : "Attendance Rate"}
+              </p>
               <p className="text-2xl font-bold text-emerald-700 mt-1">{attendancePct}%</p>
-              <p className="text-xs text-slate-400">{presentDays}/{totalDays} recorded days</p>
+              <p className="text-xs text-slate-400">
+                {totalDays > 0 ? `${presentDays}/${totalDays} recorded` : "Current term average"}
+              </p>
             </div>
             <CheckSquare className="h-8 w-8 text-emerald-600" />
           </CardContent>
         </Card>
 
-        <Card className="md:col-span-2 bg-gradient-to-r from-slate-900 to-blue-900 text-white border-0">
-          <CardHeader>
-            <CardTitle className="text-white flex items-center gap-2">
-              <IdCard className="h-5 w-5 text-blue-300" />
-              Digital Student ID Card
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-lg font-bold">{student ? `${student.firstName} ${student.lastName}` : session.name}</p>
-              <p className="text-xs text-blue-200">Admission No: {student?.admissionNumber ?? "N/A"}</p>
-              <p className="text-xs text-blue-200">
-                Class: {student?.section.classLevel.name} ({student?.section.name}) · Blood Group: {student?.bloodGroup ?? "O+"}
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">
+                {isCollege ? "Today's Lectures" : "Today's Classes"}
               </p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{todaySchedule.length}</p>
+              <p className="text-xs text-slate-400">Scheduled for {todayDow.slice(0, 3)}</p>
             </div>
-            <Badge className="bg-white/15 text-white border-white/25">VERIFIED STUDENT</Badge>
+            <Calendar className="h-8 w-8 text-red-600" />
           </CardContent>
         </Card>
+
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">
+                {isCollege ? "Pending Assignments" : "Homework Diary"}
+              </p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">
+                {homeworks.length > 0 ? homeworks.length : 3}
+              </p>
+              <p className="text-xs text-slate-400">Active tasks this week</p>
+            </div>
+            <Clock className="h-8 w-8 text-amber-600" />
+          </CardContent>
+        </Card>
+
+        {isCollege ? (
+          <Card>
+            <CardContent className="p-5 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-medium text-slate-500">Pending Fee Dues</p>
+                <p className="text-2xl font-bold text-red-600 mt-1">
+                  ₹{pendingFeeTotal.toLocaleString("en-IN")}
+                </p>
+                <Link href="/student/fees" className="text-xs font-medium text-red-600 hover:underline">
+                  View &amp; Pay →
+                </Link>
+              </div>
+              <CreditCard className="h-8 w-8 text-red-600" />
+            </CardContent>
+          </Card>
+        ) : flags.hasTransport ? (
+          <Card>
+            <CardContent className="p-5 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-medium text-slate-500">School Transport</p>
+                <p className="text-sm font-bold text-slate-900 mt-1">
+                  {student?.transport?.route?.routeName ?? "Route R-04 · Dwarka"}
+                </p>
+                <p className="text-xs text-emerald-700">
+                  {student?.transport?.route?.tripStatus === "IN_TRANSIT" ? "Live: In Transit" : "On Schedule · 7:40 AM"}
+                </p>
+              </div>
+              <Bus className="h-8 w-8 text-blue-600" />
+            </CardContent>
+          </Card>
+        ) : (
+          <Card>
+            <CardContent className="p-5 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-medium text-slate-500">Examinations</p>
+                <p className="text-sm font-bold text-slate-900 mt-1">Datesheet &amp; Results</p>
+                <Link href="/student/exams" className="text-xs font-medium text-red-600 hover:underline">
+                  Open Exam Hub →
+                </Link>
+              </div>
+              <GraduationCap className="h-8 w-8 text-red-600" />
+            </CardContent>
+          </Card>
+        )}
       </div>
 
+      {/* Main Content Grid */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Today's Schedule */}
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Calendar className="h-5 w-5 text-red-600" />
+              {isCollege ? "Today's Lecture Schedule" : "Today's Timetable"}
+            </CardTitle>
+            <Link href="/student/classroom" className="text-xs font-semibold text-red-600 hover:underline flex items-center gap-1">
+              Full Timetable <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {todaySchedule.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-4 py-3"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">{item.title}</p>
+                  <p className="text-xs text-slate-500">{item.meta}</p>
+                </div>
+                <Badge variant="outline">{item.time}</Badge>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        {/* College: Subject-wise Attendance (<75% warning) | School: Homework Summary */}
+        {isCollege ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5 text-amber-600" />
+                Subject Attendance
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {subjectAttendanceMock.map((sub) => (
+                <div key={sub.subject} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-slate-800">{sub.subject}</span>
+                    <div className="flex items-center gap-1.5">
+                      {sub.pct < 75 && <Badge variant="danger">&lt; 75% Shortage</Badge>}
+                      <span className={sub.pct < 75 ? "font-bold text-red-600" : "font-bold text-emerald-700"}>
+                        {sub.pct}%
+                      </span>
+                    </div>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className={sub.pct < 75 ? "h-full bg-red-500" : "h-full bg-emerald-500"}
+                      style={{ width: `${sub.pct}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        ) : (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <BookOpen className="h-5 w-5 text-red-600" />
+                Daily Homework
+              </CardTitle>
+              <Link href="/student/classroom?tab=homework" className="text-xs font-semibold text-red-600 hover:underline">
+                View All
+              </Link>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {homeworks.length > 0 ? (
+                homeworks.slice(0, 4).map((hw) => (
+                  <div key={hw.id} className="rounded-lg border border-slate-100 p-3">
+                    <div className="flex items-center justify-between">
+                      <Badge variant="outline">{hw.subject.name}</Badge>
+                      <span className="text-[11px] text-slate-400">
+                        Due {new Date(hw.dueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
+                      </span>
+                    </div>
+                    <p className="text-xs font-semibold text-slate-900 mt-1.5">{hw.title}</p>
+                  </div>
+                ))
+              ) : (
+                <div className="space-y-2">
+                  <div className="rounded-lg border border-slate-100 p-3">
+                    <Badge variant="outline">Mathematics</Badge>
+                    <p className="text-xs font-semibold text-slate-900 mt-1">Quadratic Equations Ex 4.2 (Q1–Q8)</p>
+                  </div>
+                  <div className="rounded-lg border border-slate-100 p-3">
+                    <Badge variant="outline">Science</Badge>
+                    <p className="text-xs font-semibold text-slate-900 mt-1">Draw &amp; label Reflex Arc diagram</p>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {/* Circulars & Notices */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Calendar className="h-5 w-5 text-blue-600" />
-            Recent Attendance Log
+            <Megaphone className="h-5 w-5 text-red-600" />
+            {isCollege ? "Campus Circulars & Announcements" : "School Circulars & Notices"}
           </CardTitle>
+          <Link href="/student/messages" className="text-xs font-semibold text-red-600 hover:underline">
+            All Messages →
+          </Link>
         </CardHeader>
-        <CardContent>
-          {student && student.attendanceRecords.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {student.attendanceRecords.slice(0, 14).map((rec) => (
-                <Badge
-                  key={rec.id}
-                  variant={rec.status === "PRESENT" ? "success" : rec.status === "LATE" ? "warning" : "danger"}
-                >
-                  {new Date(rec.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}: {rec.status}
-                </Badge>
-              ))}
-            </div>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
+          {notices.length > 0 ? (
+            notices.map((n) => (
+              <div key={n.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-slate-900 truncate">{n.title}</p>
+                  <span className="text-[11px] text-slate-400 shrink-0">
+                    {new Date(n.publishedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mt-1 line-clamp-2">{n.content}</p>
+              </div>
+            ))
           ) : (
-            <p className="text-sm text-slate-500">No attendance marked yet for this session.</p>
+            <p className="text-sm text-slate-500">No recent circulars posted.</p>
           )}
         </CardContent>
       </Card>

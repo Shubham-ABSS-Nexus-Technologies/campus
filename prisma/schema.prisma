@@ -36,6 +36,11 @@ enum BoardType {
   CAMBRIDGE
 }
 
+enum InstitutionType {
+  SCHOOL
+  COLLEGE
+}
+
 enum Gender {
   MALE
   FEMALE
@@ -261,6 +266,13 @@ model School {
   subscriptionPlan      String    @default("GROWTH") @map("subscription_plan")
   studentCap            Int       @default(500) @map("student_cap")
   subscriptionExpiresAt DateTime? @map("subscription_expires_at")
+  institutionType       InstitutionType @default(SCHOOL) @map("institution_type")
+  hasHostel             Boolean   @default(false) @map("has_hostel")
+  hasTransport          Boolean   @default(true) @map("has_transport")
+  hasCourseRegistration Boolean   @default(false) @map("has_course_registration")
+  hasPlacements         Boolean   @default(false) @map("has_placements")
+  hasOnlineExam         Boolean   @default(false) @map("has_online_exam")
+  hasClubs              Boolean   @default(true) @map("has_clubs")
   enabledModules        String[]  @default(["ACADEMICS", "ADMISSIONS", "ATTENDANCE", "FEES", "EXAMS", "COMMUNICATION", "TRANSPORT", "LIBRARY", "PAYROLL", "AI_ASSISTANT"]) @map("enabled_modules")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")

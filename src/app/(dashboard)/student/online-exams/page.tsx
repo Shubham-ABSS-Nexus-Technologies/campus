@@ -9,6 +9,14 @@ export default async function StudentOnlineExamsPage() {
   if (!session || session.role !== Role.STUDENT) redirect("/login");
   const schoolId = assertTenantId(session.schoolId);
 
+  const school = await prisma.school.findUnique({
+    where: { id: schoolId },
+    select: { hasOnlineExam: true },
+  });
+  if (!school?.hasOnlineExam) {
+    redirect("/student");
+  }
+
   const student = await prisma.studentProfile.findFirst({
     where: { schoolId, userId: session.userId },
     include: { section: true },

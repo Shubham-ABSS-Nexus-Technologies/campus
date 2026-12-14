@@ -32,6 +32,13 @@ export default async function SuperAdminSchoolsPage() {
           enabledModules: s.enabledModules,
           isActive: s.isActive,
           studentCount: s._count.students,
+          institutionType: s.institutionType,
+          hasHostel: s.hasHostel,
+          hasTransport: s.hasTransport,
+          hasCourseRegistration: s.hasCourseRegistration,
+          hasPlacements: s.hasPlacements,
+          hasOnlineExam: s.hasOnlineExam,
+          hasClubs: s.hasClubs,
         }))}
       />
     </div>

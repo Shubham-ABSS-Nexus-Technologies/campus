@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import type { SessionPayload } from "@/lib/auth";
 import { getNavItemsForSession, ROLE_LABELS, type NavItem } from "@/lib/rbac";
+import { getStudentNavItems, type TenantModuleFlags } from "@/lib/institution";
 import { cn } from "@/lib/utils";
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -81,10 +82,12 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
 export function DashboardShell({
   session,
   branches = [],
+  tenantModules = null,
   children,
 }: {
   session: SessionPayload;
   branches?: Array<{ id: string; name: string }>;
+  tenantModules?: TenantModuleFlags | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -92,7 +95,10 @@ export function DashboardShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
-  const navItems = getNavItemsForSession(session.role, session.activePermissions ?? []);
+  const navItems =
+    session.role === "STUDENT" && tenantModules
+      ? getStudentNavItems(tenantModules)
+      : getNavItemsForSession(session.role, session.activePermissions ?? []);
 
   async function switchContext(payload: { roleCode?: string; branchId?: string }) {
     const res = await fetch("/api/auth/switch-role", {

@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { Save } from "lucide-react";
-import { Button, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
+import { Save, SlidersHorizontal } from "lucide-react";
+import { Button, Card, CardContent, CardHeader, CardTitle, Input, Badge } from "@/components/ui/primitives";
 import { FileUploadButton } from "@/components/ui/FileUploadButton";
+import { getDefaultModulesForType, type InstitutionTypeValue } from "@/lib/institution";
 
 export function SchoolSettingsClient({
   initial,
@@ -17,73 +18,172 @@ export function SchoolSettingsClient({
     whatsappEnabled: boolean;
     phone: string;
     email: string;
+    institutionType: InstitutionTypeValue;
+    hasHostel: boolean;
+    hasTransport: boolean;
+    hasCourseRegistration: boolean;
+    hasPlacements: boolean;
+    hasOnlineExam: boolean;
+    hasClubs: boolean;
   };
 }) {
   const [form, setForm] = useState(initial);
   const [msg, setMsg] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  function applyInstitutionPreset(type: InstitutionTypeValue) {
+    const preset = getDefaultModulesForType(type);
+    setForm((prev) => ({
+      ...prev,
+      ...preset,
+    }));
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/school/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    if (res.ok) setMsg("School branding & settings saved (AuditLog recorded).");
+    setSaving(true);
+    setMsg("");
+    try {
+      const res = await fetch("/api/school/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      if (res.ok) {
+        setMsg("Institution branding & module settings saved.");
+      }
+    } finally {
+      setSaving(false);
+    }
   }
 
+  const moduleToggles: Array<{
+    key: "hasHostel" | "hasTransport" | "hasCourseRegistration" | "hasPlacements" | "hasOnlineExam" | "hasClubs";
+    label: string;
+    desc: string;
+  }> = [
+    { key: "hasHostel", label: "Hostel & Gate Pass", desc: "Enables room/mess info & QR outpass tab in Student Portal." },
+    { key: "hasTransport", label: "School Transport", desc: "Shows bus route & live tracking card on Student Home." },
+    { key: "hasCourseRegistration", label: "Course Registration", desc: "Allows students to select electives & credits." },
+    { key: "hasPlacements", label: "Placements & Internships", desc: "Enables campus placement drives & applications." },
+    { key: "hasOnlineExam", label: "Online Exams", desc: "Enables proctored online tests tab in Examinations." },
+    { key: "hasClubs", label: "Clubs & Societies", desc: "Enables student clubs tab inside Calendar & Events." },
+  ];
+
   return (
-    <Card>
-      <CardHeader><CardTitle>Institution Details &amp; Notifications</CardTitle></CardHeader>
-      <CardContent>
-        <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="text-xs font-semibold text-slate-600">School Name</label>
-            <Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-slate-600">Affiliation Number</label>
-            <Input value={form.affiliationNo} onChange={(e) => setForm({ ...form, affiliationNo: e.target.value })} />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-slate-600">Official Email</label>
-            <Input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-slate-600">Official Phone</label>
-            <Input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="text-xs font-semibold text-slate-600">Campus Address</label>
-            <Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-slate-600">School Logo URL</label>
-            <div className="flex gap-2 mt-1">
-              <Input placeholder="https://..." value={form.logoUrl} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} />
-              <FileUploadButton label="Upload Logo" accept=".png,.jpg,.jpeg" onUploaded={(url) => setForm({ ...form, logoUrl: url })} />
+    <form onSubmit={save} className="space-y-6">
+      <Card>
+        <CardHeader><CardTitle>Institution Details &amp; Notifications</CardTitle></CardHeader>
+        <CardContent>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Institution Name</label>
+              <Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Affiliation Number</label>
+              <Input value={form.affiliationNo} onChange={(e) => setForm({ ...form, affiliationNo: e.target.value })} />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Official Email</label>
+              <Input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Official Phone</label>
+              <Input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-xs font-semibold text-slate-600">Campus Address</label>
+              <Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Logo URL</label>
+              <div className="flex gap-2 mt-1">
+                <Input placeholder="https://..." value={form.logoUrl} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} />
+                <FileUploadButton label="Upload Logo" accept=".png,.jpg,.jpeg" onUploaded={(url) => setForm({ ...form, logoUrl: url })} />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Principal / Dean Signature Text</label>
+              <Input value={form.principalSignature} onChange={(e) => setForm({ ...form, principalSignature: e.target.value })} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.whatsappEnabled}
+                  onChange={(e) => setForm({ ...form, whatsappEnabled: e.target.checked })}
+                />
+                Enable Meta WhatsApp Cloud API Alerts (Absent, Fee Receipts, Gate Pass &amp; Infirmary)
+              </label>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-wrap">
+          <CardTitle className="flex items-center gap-2">
+            <SlidersHorizontal className="h-5 w-5 text-red-600" />
+            Module &amp; Institution Settings
+          </CardTitle>
+          <Badge variant="outline">
+            Active Mode: {form.institutionType === "COLLEGE" ? "College / University" : "K-12 School"}
+          </Badge>
+        </CardHeader>
+        <CardContent className="space-y-5">
           <div>
-            <label className="text-xs font-semibold text-slate-600">Principal Signature Text</label>
-            <Input value={form.principalSignature} onChange={(e) => setForm({ ...form, principalSignature: e.target.value })} />
+            <p className="text-xs font-semibold text-slate-600 mb-2">
+              Institution Type (1-Click Recommended Defaults)
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={form.institutionType === "SCHOOL" ? "default" : "outline"}
+                onClick={() => applyInstitutionPreset("SCHOOL")}
+              >
+                K-12 School Preset
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={form.institutionType === "COLLEGE" ? "default" : "outline"}
+                onClick={() => applyInstitutionPreset("COLLEGE")}
+              >
+                College / University Preset
+              </Button>
+            </div>
           </div>
-          <div className="sm:col-span-2">
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.whatsappEnabled}
-                onChange={(e) => setForm({ ...form, whatsappEnabled: e.target.checked })}
-              />
-              Enable Meta WhatsApp Cloud API Alerts (Absent, Fee Receipts, Gate Pass &amp; Infirmary)
-            </label>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {moduleToggles.map((item) => (
+              <label
+                key={item.key}
+                className="flex items-start gap-3 rounded-lg border border-slate-200 p-3 cursor-pointer hover:bg-slate-50"
+              >
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={form[item.key]}
+                  onChange={(e) => setForm({ ...form, [item.key]: e.target.checked })}
+                />
+                <div>
+                  <p className="text-xs font-semibold text-slate-900">{item.label}</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{item.desc}</p>
+                </div>
+              </label>
+            ))}
           </div>
-          <div className="sm:col-span-2 flex items-center justify-between">
+
+          <div className="flex items-center justify-between pt-2">
             {msg && <span className="text-xs font-medium text-emerald-700">{msg}</span>}
-            <Button type="submit" className="ml-auto"><Save className="h-4 w-4" /> Save Branding</Button>
+            <Button type="submit" disabled={saving} className="ml-auto">
+              <Save className="h-4 w-4" /> {saving ? "Saving..." : "Save Settings"}
+            </Button>
           </div>
-        </form>
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
+    </form>
   );
 }

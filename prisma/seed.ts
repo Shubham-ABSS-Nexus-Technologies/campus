@@ -33,7 +33,17 @@ async function main() {
   // 2. Demo School: Sunrise Public School (slug: sunrise)
   const school = await prisma.school.upsert({
     where: { slug: "sunrise" },
-    update: { name: "Sunrise Public School", isActive: true },
+    update: {
+      name: "Sunrise Public School",
+      isActive: true,
+      institutionType: "SCHOOL",
+      hasHostel: false,
+      hasTransport: true,
+      hasCourseRegistration: false,
+      hasPlacements: false,
+      hasOnlineExam: true,
+      hasClubs: true,
+    },
     create: {
       name: "Sunrise Public School",
       slug: "sunrise",
@@ -46,6 +56,13 @@ async function main() {
       state: "Delhi",
       pincode: "110075",
       subscriptionPlan: "ENTERPRISE",
+      institutionType: "SCHOOL",
+      hasHostel: false,
+      hasTransport: true,
+      hasCourseRegistration: false,
+      hasPlacements: false,
+      hasOnlineExam: true,
+      hasClubs: true,
       enabledModules: [
         "ACADEMICS",
         "ADMISSIONS",
@@ -1025,7 +1042,142 @@ async function main() {
     });
   }
 
-  console.log("Seed completed successfully for Sunrise Public School!");
+  // Demo College Tenant: Horizon Institute of Technology (slug: horizon)
+  const college = await prisma.school.upsert({
+    where: { slug: "horizon" },
+    update: {
+      name: "Horizon Institute of Technology",
+      isActive: true,
+      institutionType: "COLLEGE",
+      hasHostel: true,
+      hasTransport: false,
+      hasCourseRegistration: true,
+      hasPlacements: true,
+      hasOnlineExam: true,
+      hasClubs: true,
+    },
+    create: {
+      name: "Horizon Institute of Technology",
+      slug: "horizon",
+      board: BoardType.STATE_BOARD,
+      affiliationNo: "AICTE-1-984210",
+      email: "registrar@horizon.edu",
+      phone: "+91-80-41239800",
+      address: "Knowledge Park Phase II, Whitefield",
+      city: "Bengaluru",
+      state: "Karnataka",
+      pincode: "560066",
+      subscriptionPlan: "ENTERPRISE",
+      institutionType: "COLLEGE",
+      hasHostel: true,
+      hasTransport: false,
+      hasCourseRegistration: true,
+      hasPlacements: true,
+      hasOnlineExam: true,
+      hasClubs: true,
+      enabledModules: [
+        "ACADEMICS",
+        "ADMISSIONS",
+        "ATTENDANCE",
+        "FEES",
+        "EXAMS",
+        "COMMUNICATION",
+        "LIBRARY",
+        "AI_ASSISTANT",
+      ],
+    },
+  });
+
+  const collegeYear = await prisma.academicYear.upsert({
+    where: { schoolId_name: { schoolId: college.id, name: "2026-2027" } },
+    update: { isCurrent: true },
+    create: {
+      schoolId: college.id,
+      name: "2026-2027",
+      startDate: new Date("2026-07-01"),
+      endDate: new Date("2027-05-31"),
+      isCurrent: true,
+    },
+  });
+
+  const collegeProgram = await prisma.classLevel.upsert({
+    where: { schoolId_name: { schoolId: college.id, name: "B.Tech CSE" } },
+    update: {},
+    create: {
+      schoolId: college.id,
+      name: "B.Tech CSE",
+      displayOrder: 1,
+    },
+  });
+
+  const collegeSection = await prisma.section.upsert({
+    where: {
+      schoolId_academicYearId_classLevelId_name: {
+        schoolId: college.id,
+        academicYearId: collegeYear.id,
+        classLevelId: collegeProgram.id,
+        name: "Sem 4 - A",
+      },
+    },
+    update: {},
+    create: {
+      schoolId: college.id,
+      academicYearId: collegeYear.id,
+      classLevelId: collegeProgram.id,
+      name: "Sem 4 - A",
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "admin@horizon.edu" },
+    update: { passwordHash },
+    create: {
+      email: "admin@horizon.edu",
+      name: "Dr. Vikram Rao (Dean)",
+      passwordHash,
+      role: Role.SCHOOL_ADMIN,
+      schoolId: college.id,
+      phone: "+91-9800000101",
+    },
+  });
+
+  const collegeStudentUser = await prisma.user.upsert({
+    where: { email: "student@horizon.edu" },
+    update: { passwordHash },
+    create: {
+      email: "student@horizon.edu",
+      name: "Rohan Kulkarni",
+      passwordHash,
+      role: Role.STUDENT,
+      schoolId: college.id,
+      phone: "+91-9800000102",
+    },
+  });
+
+  await prisma.studentProfile.upsert({
+    where: {
+      schoolId_admissionNumber: {
+        schoolId: college.id,
+        admissionNumber: "HIT-2024-042",
+      },
+    },
+    update: { userId: collegeStudentUser.id, sectionId: collegeSection.id },
+    create: {
+      schoolId: college.id,
+      userId: collegeStudentUser.id,
+      academicYearId: collegeYear.id,
+      sectionId: collegeSection.id,
+      admissionNumber: "HIT-2024-042",
+      rollNumber: 42,
+      firstName: "Rohan",
+      lastName: "Kulkarni",
+      dob: new Date("2005-08-19"),
+      gender: Gender.MALE,
+      bloodGroup: "B+",
+    },
+  });
+
+  console.log("Seed completed successfully for Sunrise Public School & Horizon Institute!");
 }
 
 main()

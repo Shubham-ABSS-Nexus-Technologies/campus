@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Save, Trash2, AlertTriangle, Eye, EyeOff, ShieldAlert } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { getAppDomain } from "@/lib/host";
+import { getDefaultModulesForType, type InstitutionTypeValue } from "@/lib/institution";
 
 const ALL_MODULES = [
   "ACADEMICS",
@@ -28,6 +29,13 @@ interface TenantRow {
   enabledModules: string[];
   isActive: boolean;
   studentCount: number;
+  institutionType: InstitutionTypeValue;
+  hasHostel: boolean;
+  hasTransport: boolean;
+  hasCourseRegistration: boolean;
+  hasPlacements: boolean;
+  hasOnlineExam: boolean;
+  hasClubs: boolean;
 }
 
 export function SuperAdminControlsClient({ initialSchools }: { initialSchools: TenantRow[] }) {
@@ -67,6 +75,13 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
         studentCap: Number(s.studentCap),
         subscriptionExpiresAt: s.subscriptionExpiresAt || null,
         enabledModules: s.enabledModules,
+        institutionType: s.institutionType,
+        hasHostel: s.hasHostel,
+        hasTransport: s.hasTransport,
+        hasCourseRegistration: s.hasCourseRegistration,
+        hasPlacements: s.hasPlacements,
+        hasOnlineExam: s.hasOnlineExam,
+        hasClubs: s.hasClubs,
       }),
     });
     if (res.ok) {
@@ -194,6 +209,62 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            <div className="border-t border-slate-100 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <p className="text-xs font-semibold text-slate-600">
+                  Institution Type &amp; Student Portal Modules
+                </p>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => updateLocal(s.id, getDefaultModulesForType("SCHOOL"))}
+                    className={`rounded-md border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                      s.institutionType === "SCHOOL"
+                        ? "border-red-600 bg-red-600 text-white"
+                        : "border-slate-200 bg-white text-slate-600"
+                    }`}
+                  >
+                    School
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateLocal(s.id, getDefaultModulesForType("COLLEGE"))}
+                    className={`rounded-md border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                      s.institutionType === "COLLEGE"
+                        ? "border-red-600 bg-red-600 text-white"
+                        : "border-slate-200 bg-white text-slate-600"
+                    }`}
+                  >
+                    College
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ["hasHostel", "Hostel & Gate Pass"],
+                    ["hasTransport", "Transport"],
+                    ["hasCourseRegistration", "Course Reg"],
+                    ["hasPlacements", "Placements"],
+                    ["hasOnlineExam", "Online Exam"],
+                    ["hasClubs", "Clubs"],
+                  ] as const
+                ).map(([flag, label]) => (
+                  <label
+                    key={flag}
+                    className="flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-700 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={s[flag]}
+                      onChange={(e) => updateLocal(s.id, { [flag]: e.target.checked })}
+                    />
+                    {label}
+                  </label>
+                ))}
               </div>
             </div>
 

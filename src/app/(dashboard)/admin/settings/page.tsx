@@ -30,6 +30,13 @@ export default async function AdminSettingsPage() {
             whatsappEnabled: school.whatsappEnabled,
             phone: school.phone,
             email: school.email,
+            institutionType: school.institutionType,
+            hasHostel: school.hasHostel,
+            hasTransport: school.hasTransport,
+            hasCourseRegistration: school.hasCourseRegistration,
+            hasPlacements: school.hasPlacements,
+            hasOnlineExam: school.hasOnlineExam,
+            hasClubs: school.hasClubs,
           }}
         />
       )}

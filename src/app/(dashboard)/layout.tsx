@@ -4,6 +4,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import { SchoolUnavailableCard } from "@/components/auth/SchoolUnavailableCard";
+import type { TenantModuleFlags } from "@/lib/institution";
 
 export default async function DashboardLayout({
   children,
@@ -42,8 +43,27 @@ export default async function DashboardLayout({
       })
     : [];
 
+  let tenantModules: TenantModuleFlags | null = null;
+  if (session.schoolId) {
+    const activeSchool = await prisma.school.findUnique({
+      where: { id: session.schoolId },
+      select: {
+        institutionType: true,
+        hasHostel: true,
+        hasTransport: true,
+        hasCourseRegistration: true,
+        hasPlacements: true,
+        hasOnlineExam: true,
+        hasClubs: true,
+      },
+    });
+    if (activeSchool) {
+      tenantModules = activeSchool;
+    }
+  }
+
   return (
-    <DashboardShell session={session} branches={branches}>
+    <DashboardShell session={session} branches={branches} tenantModules={tenantModules}>
       {children}
     </DashboardShell>
   );

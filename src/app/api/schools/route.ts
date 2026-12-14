@@ -151,6 +151,13 @@ export async function PATCH(req: NextRequest) {
       subscriptionPlan,
       studentCap,
       subscriptionExpiresAt,
+      institutionType,
+      hasHostel,
+      hasTransport,
+      hasCourseRegistration,
+      hasPlacements,
+      hasOnlineExam,
+      hasClubs,
     } = await req.json();
 
     const updated = await prisma.school.update({
@@ -163,6 +170,15 @@ export async function PATCH(req: NextRequest) {
         ...(subscriptionExpiresAt
           ? { subscriptionExpiresAt: new Date(subscriptionExpiresAt) }
           : {}),
+        ...(institutionType === "SCHOOL" || institutionType === "COLLEGE"
+          ? { institutionType }
+          : {}),
+        ...(typeof hasHostel === "boolean" ? { hasHostel } : {}),
+        ...(typeof hasTransport === "boolean" ? { hasTransport } : {}),
+        ...(typeof hasCourseRegistration === "boolean" ? { hasCourseRegistration } : {}),
+        ...(typeof hasPlacements === "boolean" ? { hasPlacements } : {}),
+        ...(typeof hasOnlineExam === "boolean" ? { hasOnlineExam } : {}),
+        ...(typeof hasClubs === "boolean" ? { hasClubs } : {}),
       },
     });
     return NextResponse.json({ school: updated });

@@ -22,6 +22,17 @@ export async function PATCH(req: NextRequest) {
         whatsappEnabled: Boolean(body.whatsappEnabled),
         phone: body.phone,
         email: body.email,
+        ...(body.institutionType === "SCHOOL" || body.institutionType === "COLLEGE"
+          ? { institutionType: body.institutionType }
+          : {}),
+        ...(typeof body.hasHostel === "boolean" ? { hasHostel: body.hasHostel } : {}),
+        ...(typeof body.hasTransport === "boolean" ? { hasTransport: body.hasTransport } : {}),
+        ...(typeof body.hasCourseRegistration === "boolean"
+          ? { hasCourseRegistration: body.hasCourseRegistration }
+          : {}),
+        ...(typeof body.hasPlacements === "boolean" ? { hasPlacements: body.hasPlacements } : {}),
+        ...(typeof body.hasOnlineExam === "boolean" ? { hasOnlineExam: body.hasOnlineExam } : {}),
+        ...(typeof body.hasClubs === "boolean" ? { hasClubs: body.hasClubs } : {}),
       },
     });
 
