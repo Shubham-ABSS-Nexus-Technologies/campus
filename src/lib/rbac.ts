@@ -127,6 +127,8 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "School Settings", href: "/admin/settings", icon: "Settings", group: "Governance" },
 
     { label: "Group Overview", href: "/ops/group-overview", icon: "Building2", group: "Operations Suite" },
+    { label: "HR & Payroll Desk", href: "/ops/hr", icon: "Briefcase", group: "Operations Suite" },
+    { label: "Placements (TPO)", href: "/ops/placements", icon: "GraduationCap", group: "Operations Suite" },
     { label: "Front Desk", href: "/ops/front-desk", icon: "UserPlus", group: "Operations Suite" },
     { label: "Hostel Manager", href: "/ops/hostel", icon: "Building2", group: "Operations Suite" },
     { label: "Lab Assets & Slots", href: "/ops/labs", icon: "Sparkles", group: "Operations Suite" },
@@ -185,12 +187,15 @@ export function getNavItemsForSession(
   const has = (p: string) => activePermissions.includes(p);
 
   if (has("org.overview")) extra.push({ label: "Group Overview", href: "/ops/group-overview", icon: "Building2" });
+  if (has("hr.manage")) extra.push({ label: "HR & Payroll Desk", href: "/ops/hr", icon: "Briefcase" });
+  if (has("placements.manage")) extra.push({ label: "Placements (TPO)", href: "/ops/placements", icon: "GraduationCap" });
   if (has("frontdesk.manage")) extra.push({ label: "Front Desk", href: "/ops/front-desk", icon: "UserPlus" });
   if (has("hostel.manage")) extra.push({ label: "Hostel Manager", href: "/ops/hostel", icon: "Building2" });
   if (has("lab.manage")) extra.push({ label: "Lab Assets", href: "/ops/labs", icon: "Sparkles" });
   if (has("infirmary.view")) extra.push({ label: "Infirmary", href: "/ops/infirmary", icon: "HeartPulse" });
   if (has("transport.drive")) extra.push({ label: "Driver Trip", href: "/ops/driver", icon: "Bus" });
   if (has("library.manage")) extra.push({ label: "Library", href: "/admin/library", icon: "Library" });
+  if (has("fees.collect")) extra.push({ label: "Fee Desk", href: "/accountant/fees", icon: "IndianRupee" });
 
   const seen = new Set(base.map((i) => i.href));
   return [...base, ...extra.filter((e) => !seen.has(e.href))];

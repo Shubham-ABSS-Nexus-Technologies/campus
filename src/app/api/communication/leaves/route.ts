@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ApprovalStatus, Role } from "@prisma/client";
 import { z } from "zod";
-import { requireAuth } from "@/lib/auth";
+import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 
 const leaveSchema = z.object({
@@ -69,7 +69,14 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.TEACHER, Role.SCHOOL_ADMIN]);
+    const session = await requireAuth();
+    if (
+      session.role !== Role.TEACHER &&
+      session.role !== Role.SCHOOL_ADMIN &&
+      !hasActivePermission(session, "hr.manage")
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const schoolId = assertTenantId(session.schoolId);
     const { id, status } = await req.json();
 

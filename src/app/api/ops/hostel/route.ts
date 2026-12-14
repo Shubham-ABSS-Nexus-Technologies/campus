@@ -51,6 +51,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    if (body.action === "RESOLVE_GATEPASS") {
+      const nextStatus = body.status === "REJECTED" ? "REJECTED" : "APPROVED";
+      await prisma.gatePass.updateMany({
+        where: { id: body.gatePassId, schoolId },
+        data: {
+          status: nextStatus,
+          verifiedById: session.userId,
+          verifiedAt: new Date(),
+        },
+      });
+      return NextResponse.json({ ok: true });
+    }
+
     return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
   } catch {
     return NextResponse.json({ error: "Hostel operation failed" }, { status: 400 });

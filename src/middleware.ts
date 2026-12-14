@@ -274,7 +274,13 @@ export async function middleware(request: NextRequest) {
   // Role-based dashboard prefix check
   if (matchesPrefix(pathname, SCHOOL_DASHBOARD_PREFIXES) && !pathname.startsWith("/ops")) {
     const allowed = ROLE_ALLOWED_PREFIXES[session.role] ?? [];
-    if (!matchesPrefix(pathname, allowed)) {
+    const activePerms = session.activePermissions ?? [];
+    const hasLibrarianAccess =
+      pathname.startsWith("/admin/library") &&
+      (activePerms.includes("library.manage") || session.activeRoleCode === "LIBRARIAN");
+    const hasFeeDeskAccess =
+      pathname.startsWith("/accountant") && activePerms.includes("fees.collect");
+    if (!matchesPrefix(pathname, allowed) && !hasLibrarianAccess && !hasFeeDeskAccess) {
       return redirectTo(ROLE_HOME_ROUTE[session.role]);
     }
   }

@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { LibraryIssueStatus, Role } from "@prisma/client";
-import { requireAuth } from "@/lib/auth";
+import { LibraryIssueStatus } from "@prisma/client";
+import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.SCHOOL_ADMIN, Role.TEACHER]);
+    const session = await requireAuth();
+    if (!hasActivePermission(session, "library.manage")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const schoolId = assertTenantId(session.schoolId);
     const body = await req.json();
 

@@ -1177,7 +1177,235 @@ async function main() {
     },
   });
 
-  console.log("Seed completed successfully for Sunrise Public School & Horizon Institute!");
+  // 14. Demo College Tenant: Apex Institute of Technology (slug: apex) with all 15 Role Accounts
+  const apexPasswordHash = await hashPassword("Campus@123");
+  const apex = await prisma.school.upsert({
+    where: { slug: "apex" },
+    update: {
+      name: "Apex Institute of Technology",
+      isActive: true,
+      institutionType: "COLLEGE",
+      hasHostel: true,
+      hasTransport: true,
+      hasCourseRegistration: true,
+      hasPlacements: true,
+      hasOnlineExam: true,
+      hasClubs: true,
+      hasLibrary: true,
+    },
+    create: {
+      slug: "apex",
+      name: "Apex Institute of Technology",
+      board: BoardType.CBSE,
+      city: "Bengaluru",
+      state: "Karnataka",
+      phone: "+91-80-4000-2025",
+      email: "info@apex.edu",
+      isActive: true,
+      institutionType: "COLLEGE",
+      hasHostel: true,
+      hasTransport: true,
+      hasCourseRegistration: true,
+      hasPlacements: true,
+      hasOnlineExam: true,
+      hasClubs: true,
+      hasLibrary: true,
+    },
+  });
+
+  const apexYear = await prisma.academicYear.upsert({
+    where: { schoolId_name: { schoolId: apex.id, name: "2025-26" } },
+    update: { isCurrent: true },
+    create: {
+      schoolId: apex.id,
+      name: "2025-26",
+      startDate: new Date("2025-07-01"),
+      endDate: new Date("2026-05-31"),
+      isCurrent: true,
+    },
+  });
+
+  const apexClass = await prisma.classLevel.upsert({
+    where: { schoolId_name: { schoolId: apex.id, name: "B.Tech CSE" } },
+    update: {},
+    create: { schoolId: apex.id, name: "B.Tech CSE", displayOrder: 1 },
+  });
+
+  const apexSection = await prisma.section.upsert({
+    where: {
+      schoolId_academicYearId_classLevelId_name: {
+        schoolId: apex.id,
+        academicYearId: apexYear.id,
+        classLevelId: apexClass.id,
+        name: "Sem 4 - A",
+      },
+    },
+    update: {},
+    create: {
+      schoolId: apex.id,
+      academicYearId: apexYear.id,
+      classLevelId: apexClass.id,
+      name: "Sem 4 - A",
+    },
+  });
+
+  const apexRoleMap = new Map<string, string>();
+  for (const preset of ROLE_PRESETS_25) {
+    const rd = await prisma.roleDefinition.upsert({
+      where: { schoolId_code: { schoolId: apex.id, code: preset.code } },
+      update: {
+        displayName: preset.displayName,
+        permissions: preset.permissions,
+        isEnabled: true,
+      },
+      create: {
+        schoolId: apex.id,
+        code: preset.code,
+        displayName: preset.displayName,
+        tier: preset.tier,
+        scope: preset.scope,
+        permissions: preset.permissions,
+        isEnabled: true,
+      },
+    });
+    apexRoleMap.set(preset.code, rd.id);
+  }
+
+  const apexAccounts: Array<{
+    email: string;
+    name: string;
+    role: Role;
+    roleCode: string;
+    targetUrl: string;
+  }> = [
+    { email: "director@apex.edu", name: "Dr. Arvind Nair (Director)", role: Role.SCHOOL_ADMIN, roleCode: "CEO_DIRECTOR", targetUrl: "/ops/group-overview" },
+    { email: "principal@apex.edu", name: "Prof. Meera Krishnan (Principal)", role: Role.SCHOOL_ADMIN, roleCode: "PRINCIPAL", targetUrl: "/admin" },
+    { email: "hr@apex.edu", name: "Kavita Sharma (HR Manager)", role: Role.SCHOOL_ADMIN, roleCode: "HR_MANAGER", targetUrl: "/ops/hr" },
+    { email: "tpo@apex.edu", name: "Rajesh Verma (TPO)", role: Role.SCHOOL_ADMIN, roleCode: "TPO", targetUrl: "/ops/placements" },
+    { email: "reception@apex.edu", name: "Sneha Iyer (Front Desk)", role: Role.TEACHER, roleCode: "RECEPTIONIST", targetUrl: "/ops/front-desk" },
+    { email: "accountant@apex.edu", name: "Suresh Bansal (Accountant)", role: Role.ACCOUNTANT, roleCode: "ACCOUNTANT", targetUrl: "/accountant" },
+    { email: "librarian@apex.edu", name: "Ananya Das (Librarian)", role: Role.TEACHER, roleCode: "LIBRARIAN", targetUrl: "/admin/library" },
+    { email: "warden@apex.edu", name: "Ramesh Thakur (Hostel Warden)", role: Role.TEACHER, roleCode: "WARDEN", targetUrl: "/ops/hostel" },
+    { email: "lab@apex.edu", name: "Deepak Joshi (Lab Assistant)", role: Role.TEACHER, roleCode: "LAB_ASSISTANT", targetUrl: "/ops/labs" },
+    { email: "nurse@apex.edu", name: "Sister Priya Menon (Infirmary)", role: Role.TEACHER, roleCode: "NURSE", targetUrl: "/ops/infirmary" },
+    { email: "driver@apex.edu", name: "Manoj Yadav (Bus Driver)", role: Role.TEACHER, roleCode: "DRIVER", targetUrl: "/ops/driver" },
+    { email: "gatekeeper@apex.edu", name: "Vikram Singh (Security Guard)", role: Role.GATEKEEPER, roleCode: "SECURITY_SUPPORT", targetUrl: "/gatekeeper" },
+    { email: "teacher@apex.edu", name: "Dr. Siddharth Rao (Faculty)", role: Role.TEACHER, roleCode: "CLASS_TEACHER", targetUrl: "/teacher" },
+    { email: "student@apex.edu", name: "Aryan Kapoor (Student)", role: Role.STUDENT, roleCode: "STUDENT", targetUrl: "/student" },
+    { email: "parent@apex.edu", name: "Sanjay Kapoor (Parent)", role: Role.PARENT, roleCode: "PARENT", targetUrl: "/parent" },
+  ];
+
+  const apexUserByEmail = new Map<string, string>();
+  for (const acc of apexAccounts) {
+    const u = await prisma.user.upsert({
+      where: { email: acc.email },
+      update: { passwordHash: apexPasswordHash, role: acc.role, schoolId: apex.id, isActive: true, name: acc.name },
+      create: {
+        email: acc.email,
+        name: acc.name,
+        passwordHash: apexPasswordHash,
+        role: acc.role,
+        schoolId: apex.id,
+        isActive: true,
+      },
+    });
+    apexUserByEmail.set(acc.email, u.id);
+
+    const rdId = apexRoleMap.get(acc.roleCode);
+    if (rdId) {
+      await prisma.userRoleAssignment.upsert({
+        where: { userId_roleDefId: { userId: u.id, roleDefId: rdId } },
+        update: { isPrimary: true, branchId: apex.id },
+        create: { schoolId: apex.id, userId: u.id, roleDefId: rdId, branchId: apex.id, isPrimary: true },
+      });
+    }
+  }
+
+  const apexTeacherId = apexUserByEmail.get("teacher@apex.edu")!;
+  await prisma.staffProfile.upsert({
+    where: { userId: apexTeacherId },
+    update: {},
+    create: {
+      schoolId: apex.id,
+      userId: apexTeacherId,
+      employeeCode: "APX-FAC-001",
+      designation: "Assistant Professor",
+      department: "Computer Science",
+      joiningDate: new Date("2022-08-01"),
+      salaryEncrypted: encryptField("65000"),
+    },
+  });
+
+  const apexStudentUserId = apexUserByEmail.get("student@apex.edu")!;
+  const apexStudent = await prisma.studentProfile.upsert({
+    where: { schoolId_admissionNumber: { schoolId: apex.id, admissionNumber: "APX-2025-001" } },
+    update: { userId: apexStudentUserId, sectionId: apexSection.id },
+    create: {
+      schoolId: apex.id,
+      userId: apexStudentUserId,
+      academicYearId: apexYear.id,
+      sectionId: apexSection.id,
+      admissionNumber: "APX-2025-001",
+      rollNumber: 1,
+      firstName: "Aryan",
+      lastName: "Kapoor",
+      dob: new Date("2005-05-12"),
+      gender: Gender.MALE,
+      bloodGroup: "O+",
+    },
+  });
+
+  const apexParentUserId = apexUserByEmail.get("parent@apex.edu")!;
+  const apexParent = await prisma.parentProfile.upsert({
+    where: { userId: apexParentUserId },
+    update: {},
+    create: {
+      schoolId: apex.id,
+      userId: apexParentUserId,
+      occupation: "Business",
+    },
+  });
+
+  await prisma.studentParent.upsert({
+    where: { studentId_parentId: { studentId: apexStudent.id, parentId: apexParent.id } },
+    update: { isPrimary: true },
+    create: { schoolId: apex.id, studentId: apexStudent.id, parentId: apexParent.id, isPrimary: true },
+  });
+
+  const existingApexDrive = await prisma.placementDrive.findFirst({ where: { schoolId: apex.id } });
+  if (!existingApexDrive) {
+    const drive = await prisma.placementDrive.create({
+      data: {
+        schoolId: apex.id,
+        companyName: "Infosys",
+        roleTitle: "Systems Engineer",
+        packageText: "6.5 LPA",
+        eligibility: "CGPA >= 6.5, No active backlogs",
+        deadline: new Date(Date.now() + 21 * 86400000),
+        isActive: true,
+      },
+    });
+    await prisma.placementApplication.create({
+      data: {
+        schoolId: apex.id,
+        driveId: drive.id,
+        studentId: apexStudent.id,
+        status: "APPLIED",
+      },
+    });
+  }
+
+  console.log("\n=== APEX COLLEGE DEMO ACCOUNTS (Tenant: apex.campuscore.website | Password: Campus@123) ===");
+  console.table(
+    apexAccounts.map((a) => ({
+      Email: a.email,
+      Role: a.roleCode,
+      Password: "Campus@123",
+      Dashboard: a.targetUrl,
+    }))
+  );
+
+  console.log("Seed completed successfully for Sunrise Public School, Horizon Institute & Apex College!");
 }
 
 main()

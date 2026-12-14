@@ -23,6 +23,7 @@ export const ALL_PERMISSION_KEYS: Array<{ key: string; label: string; group: str
   { key: "expenses.manage", label: "Manage School Expenses", group: "Finance" },
   { key: "frontdesk.manage", label: "Front Desk & Visitor Logs", group: "Operations" },
   { key: "library.manage", label: "Library Inventory & Circulation", group: "Operations" },
+  { key: "placements.manage", label: "Manage Campus Placements (TPO)", group: "Operations" },
   { key: "transport.manage", label: "Manage Bus Routes", group: "Operations" },
   { key: "transport.drive", label: "Driver Trip Checklist", group: "Operations" },
   { key: "gatepass.verify", label: "Verify QR Gate Passes", group: "Operations" },
@@ -84,7 +85,7 @@ export const ROLE_PRESETS_25: RolePreset[] = [
       "academics.manage", "attendance.mark", "exams.manage", "admissions.manage",
       "hr.manage", "payroll.approve", "fees.collect", "expenses.manage",
       "roles.configure", "audit.view", "frontdesk.manage", "hostel.manage",
-      "lab.manage", "infirmary.view", "transport.manage", "library.manage",
+      "lab.manage", "infirmary.view", "transport.manage", "library.manage", "placements.manage",
     ],
   },
   {
@@ -190,6 +191,14 @@ export const ROLE_PRESETS_25: RolePreset[] = [
     scope: RoleScope.BRANCH,
     defaultEnabled: true,
     permissions: ["library.manage"],
+  },
+  {
+    code: "TPO",
+    displayName: "Training & Placement Officer",
+    tier: RoleTier.ADMIN_OPS,
+    scope: RoleScope.BRANCH,
+    defaultEnabled: true,
+    permissions: ["placements.manage"],
   },
   {
     code: "TRANSPORT_MANAGER",

@@ -8,12 +8,15 @@ export function HostelClient({
   rooms,
   allocations,
   students,
+  gatePasses,
 }: {
   rooms: Array<{ id: string; blockName: string; roomNumber: string; capacity: number; occupiedBeds: number }>;
   allocations: Array<{ id: string; studentName: string; roomLabel: string; bedNumber: string; outpassStatus: string }>;
   students: Array<{ id: string; name: string }>;
+  gatePasses: Array<{ id: string; passCode: string; studentName: string; className: string; purpose: string; status: string; validUntil: string }>;
 }) {
   const [allocs, setAllocs] = useState(allocations);
+  const [passes, setPasses] = useState(gatePasses);
   const [roomForm, setRoomForm] = useState({ blockName: "Tagore Bhawan", roomNumber: "", capacity: "4" });
   const [allocForm, setAllocForm] = useState({ roomId: rooms[0]?.id ?? "", studentId: students[0]?.id ?? "", bedNumber: "B1" });
 
@@ -49,6 +52,17 @@ export function HostelClient({
     }
   }
 
+  async function resolveGatePass(gatePassId: string, status: "APPROVED" | "REJECTED") {
+    const res = await fetch("/api/ops/hostel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "RESOLVE_GATEPASS", gatePassId, status }),
+    });
+    if (res.ok) {
+      setPasses((prev) => prev.map((p) => (p.id === gatePassId ? { ...p, status } : p)));
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="grid gap-4 md:grid-cols-2">
@@ -80,6 +94,38 @@ export function HostelClient({
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader><CardTitle>Student Gate Pass / Outpass Approval Queue</CardTitle></CardHeader>
+        <CardContent className="divide-y divide-slate-100">
+          {passes.length === 0 ? (
+            <p className="py-4 text-sm text-slate-500">No student gate passes or outpass requests yet.</p>
+          ) : (
+            passes.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                <div>
+                  <span className="font-semibold text-slate-900">{p.studentName}</span>
+                  <span className="ml-2 text-xs text-slate-500">{p.className} · Code: {p.passCode}</span>
+                  <p className="text-xs text-slate-500">{p.purpose} · Valid until {new Date(p.validUntil).toLocaleString()}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant={p.status === "APPROVED" ? "success" : p.status === "REJECTED" ? "danger" : "warning"}>
+                    {p.status}
+                  </Badge>
+                  {(p.status === "PENDING" || p.status === "APPROVED") && (
+                    <>
+                      {p.status === "PENDING" && (
+                        <Button size="sm" onClick={() => resolveGatePass(p.id, "APPROVED")}>Approve</Button>
+                      )}
+                      <Button size="sm" variant="outline" onClick={() => resolveGatePass(p.id, "REJECTED")}>Reject</Button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader><CardTitle>Hostel Roll Call &amp; Outpass</CardTitle></CardHeader>

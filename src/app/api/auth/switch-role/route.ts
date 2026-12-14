@@ -8,12 +8,16 @@ const ROLE_CODE_HOME: Record<string, string> = {
   OWNER_CHAIRMAN: "/ops/group-overview",
   CEO_DIRECTOR: "/ops/group-overview",
   CENTRAL_ADMIN: "/ops/group-overview",
+  HR_MANAGER: "/ops/hr",
+  HR_EXECUTIVE: "/ops/hr",
+  TPO: "/ops/placements",
   RECEPTIONIST: "/ops/front-desk",
   ADMISSION_OFFICER: "/ops/front-desk",
   WARDEN: "/ops/hostel",
   LAB_ASSISTANT: "/ops/labs",
   NURSE: "/ops/infirmary",
   DRIVER: "/ops/driver",
+  LIBRARIAN: "/admin/library",
 };
 
 export async function POST(req: NextRequest) {

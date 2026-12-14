@@ -1,12 +1,11 @@
 import { redirect } from "next/navigation";
-import { Role } from "@prisma/client";
-import { getSession } from "@/lib/auth";
+import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { AdminLibraryClient } from "@/components/modules/AdminLibraryClient";
 
 export default async function AdminLibraryPage() {
   const session = await getSession();
-  if (!session || session.role !== Role.SCHOOL_ADMIN) redirect("/login");
+  if (!session || !hasActivePermission(session, "library.manage")) redirect("/login");
   const schoolId = assertTenantId(session.schoolId);
 
   const [books, users, issues] = await Promise.all([

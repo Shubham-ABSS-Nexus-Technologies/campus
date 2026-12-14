@@ -10,7 +10,7 @@ export default async function HostelPage() {
   }
   const schoolId = assertTenantId(session.schoolId);
 
-  const [rooms, allocations, students] = await Promise.all([
+  const [rooms, allocations, students, gatePasses] = await Promise.all([
     prisma.hostelRoom.findMany({ where: { schoolId }, orderBy: [{ blockName: "asc" }, { roomNumber: "asc" }] }),
     prisma.hostelAllocation.findMany({
       where: { schoolId },
@@ -20,13 +20,22 @@ export default async function HostelPage() {
       where: { schoolId, status: "ACTIVE" },
       orderBy: { firstName: "asc" },
     }),
+    prisma.gatePass.findMany({
+      where: { schoolId },
+      include: {
+        student: { include: { section: { include: { classLevel: true } } } },
+        requestedBy: { select: { name: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 40,
+    }),
   ]);
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Hostel &amp; Warden Desk</h1>
-        <p className="text-sm text-slate-500">Manage hostel rooms, student bed allocations, and outpass roll call.</p>
+        <p className="text-sm text-slate-500">Manage hostel rooms, student bed allocations, and outpass/gate pass approvals.</p>
       </div>
       <HostelClient
         rooms={rooms}
@@ -38,6 +47,15 @@ export default async function HostelPage() {
           outpassStatus: a.outpassStatus,
         }))}
         students={students.map((s) => ({ id: s.id, name: `${s.firstName} ${s.lastName} (${s.admissionNumber})` }))}
+        gatePasses={gatePasses.map((g) => ({
+          id: g.id,
+          passCode: g.passCode,
+          studentName: g.student ? `${g.student.firstName} ${g.student.lastName}` : g.visitorName ?? "Student",
+          className: g.student ? `${g.student.section.classLevel.name}-${g.student.section.name}` : "Hostel",
+          purpose: g.purpose,
+          status: g.status,
+          validUntil: g.validUntil.toISOString(),
+        }))}
       />
     </div>
   );
