@@ -33,19 +33,36 @@ export function StudentHostelClient({
     { id: "passes", label: "My Passes", badge: passList.length || undefined },
   ];
 
-  function handleApplyPass(e: React.FormEvent) {
+  async function handleApplyPass(e: React.FormEvent) {
     e.preventDefault();
-    const newPass: GatePassRow = {
-      id: `gp-${Date.now()}`,
-      reason: `[${passType}] ${passReason}`,
-      status: "APPROVED",
-      outTime: outDate,
-      qrToken: `CC-GP-${Math.floor(100000 + Math.random() * 900000)}`,
-    };
-    setPassList((prev) => [newPass, ...prev]);
-    setPassReason("");
-    setMsg("Gate Pass generated & ready in My Passes.");
-    setActiveTab("passes");
+    setMsg("");
+    const res = await fetch("/api/transport/gatepass", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        purpose: `[${passType}] ${passReason} (${outDate})`,
+        validHours: 12,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data.gatePass) {
+      const gp = data.gatePass;
+      setPassList((prev) => [
+        {
+          id: gp.id,
+          reason: gp.purpose,
+          status: gp.status,
+          outTime: new Date(gp.validUntil).toLocaleDateString("en-IN"),
+          qrToken: gp.passCode,
+        },
+        ...prev,
+      ]);
+      setPassReason("");
+      setMsg(`Gate Pass ${gp.passCode} saved & ready for Gatekeeper verification.`);
+      setActiveTab("passes");
+    } else {
+      setMsg(data.error ?? "Failed to create gate pass.");
+    }
   }
 
   return (

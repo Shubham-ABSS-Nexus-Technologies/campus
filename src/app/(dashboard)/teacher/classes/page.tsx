@@ -13,23 +13,29 @@ export default async function TeacherClassesPage() {
     ])
   );
 
-  const sections =
+  const [sections, topics] =
     sectionIds.length > 0
-      ? await prisma.section.findMany({
-          where: { schoolId, id: { in: sectionIds } },
-          include: {
-            classLevel: true,
-            students: {
-              where: { status: "ACTIVE" },
-              include: {
-                user: { select: { phone: true, email: true } },
-                attendanceRecords: { take: 30, orderBy: { date: "desc" } },
+      ? await Promise.all([
+          prisma.section.findMany({
+            where: { schoolId, id: { in: sectionIds } },
+            include: {
+              classLevel: true,
+              students: {
+                where: { status: "ACTIVE" },
+                include: {
+                  user: { select: { phone: true, email: true } },
+                  attendanceRecords: { take: 30, orderBy: { date: "desc" } },
+                },
+                orderBy: { rollNumber: "asc" },
               },
-              orderBy: { rollNumber: "asc" },
             },
-          },
-        })
-      : [];
+          }),
+          prisma.syllabusTopic.findMany({
+            where: { schoolId, sectionId: { in: sectionIds } },
+            orderBy: { updatedAt: "asc" },
+          }),
+        ])
+      : [[], []];
 
   const subjectBySection = new Map<string, string>();
   for (const s of slots) {
@@ -68,6 +74,13 @@ export default async function TeacherClassesPage() {
             contact: st.user.phone || st.user.email,
           };
         }),
+      }))}
+      initialTopics={topics.map((t) => ({
+        id: t.id,
+        sectionId: t.sectionId,
+        subjectName: t.subjectName,
+        title: t.title,
+        isCompleted: t.isCompleted,
       }))}
     />
   );

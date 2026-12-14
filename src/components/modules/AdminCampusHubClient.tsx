@@ -1,33 +1,62 @@
 "use client";
 
 import React, { useState } from "react";
-import { Calendar, Package, Globe, Plus } from "lucide-react";
+import { Calendar, Package, Globe, Plus, Sparkles } from "lucide-react";
 import { StudentTabs } from "@/components/student/StudentTabs";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+
+interface EventRow {
+  id: string;
+  title: string;
+  eventDate: string;
+  venue: string;
+  category: string;
+}
+
+interface ClubRow {
+  id: string;
+  name: string;
+  category: string;
+  schedule: string;
+}
+
+interface InventoryRow {
+  id: string;
+  name: string;
+  category: string;
+  quantity: number;
+  status: string;
+}
 
 export function AdminCampusHubClient({
   schoolName,
   schoolCity,
   portalUrl,
+  initialEvents,
+  initialClubs,
+  initialInventory,
 }: {
   schoolName: string;
   schoolCity: string;
   portalUrl: string;
+  initialEvents: EventRow[];
+  initialClubs: ClubRow[];
+  initialInventory: InventoryRow[];
 }) {
   const [activeTab, setActiveTab] = useState("events");
-  const [events, setEvents] = useState([
-    { id: "e1", title: "Annual Science & Tech Exhibition", date: "2027-03-08", venue: "Main Ground" },
-    { id: "e2", title: "Parent-Teacher Meeting (PTM)", date: "2027-02-21", venue: "Classrooms" },
-  ]);
+  const [events, setEvents] = useState(initialEvents);
+  const [clubs, setClubs] = useState(initialClubs);
+  const [inventory, setInventory] = useState(initialInventory);
+
   const [evTitle, setEvTitle] = useState("");
   const [evDate, setEvDate] = useState("");
   const [evVenue, setEvVenue] = useState("");
+  const [evCategory, setEvCategory] = useState("EVENT");
 
-  const [inventory, setInventory] = useState([
-    { id: "i1", item: "Smart Classroom Projectors", category: "IT & AV", qty: 24, status: "IN_STOCK" },
-    { id: "i2", item: "Chemistry Lab Beakers (500ml)", category: "Lab Supplies", qty: 120, status: "IN_STOCK" },
-    { id: "i3", item: "Exam Answer Booklets (Bundle)", category: "Stationery", qty: 8, status: "LOW_STOCK" },
-  ]);
+  const [clubName, setClubName] = useState("");
+  const [clubCat, setClubCat] = useState("Tech");
+  const [clubSched, setClubSched] = useState("Fridays · 3:30 PM");
+
   const [invItem, setInvItem] = useState("");
   const [invCat, setInvCat] = useState("");
   const [invQty, setInvQty] = useState("10");
@@ -37,37 +66,89 @@ export function AdminCampusHubClient({
   const [cmsSaved, setCmsSaved] = useState("");
 
   const tabs = [
-    { id: "events", label: "Events Manager", badge: events.length },
-    { id: "inventory", label: "Inventory Tracker", badge: inventory.length },
+    { id: "events", label: "Events & Holidays", badge: events.length || undefined },
+    { id: "clubs", label: "Clubs & Societies", badge: clubs.length || undefined },
+    { id: "inventory", label: "Inventory Tracker", badge: inventory.length || undefined },
     { id: "cms", label: "Website Content (CMS)" },
   ];
 
-  function addEvent(e: React.FormEvent) {
+  async function addEvent(e: React.FormEvent) {
     e.preventDefault();
-    setEvents((prev) => [{ id: `e-${Date.now()}`, title: evTitle, date: evDate, venue: evVenue }, ...prev]);
-    setEvTitle("");
-    setEvDate("");
-    setEvVenue("");
+    const res = await fetch("/api/campus-hub", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "event",
+        title: evTitle,
+        eventDate: evDate,
+        venue: evVenue,
+        category: evCategory,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data.event) {
+      setEvents((prev) => [
+        {
+          id: data.event.id,
+          title: data.event.title,
+          eventDate: data.event.eventDate,
+          venue: data.event.venue,
+          category: data.event.category,
+        },
+        ...prev,
+      ]);
+      setEvTitle("");
+      setEvDate("");
+      setEvVenue("");
+    }
   }
 
-  function addInventory(e: React.FormEvent) {
+  async function addClub(e: React.FormEvent) {
     e.preventDefault();
-    const qty = Number(invQty) || 0;
-    setInventory((prev) => [
-      { id: `i-${Date.now()}`, item: invItem, category: invCat || "General", qty, status: qty < 10 ? "LOW_STOCK" : "IN_STOCK" },
-      ...prev,
-    ]);
-    setInvItem("");
-    setInvCat("");
-    setInvQty("10");
+    const res = await fetch("/api/campus-hub", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "club",
+        name: clubName,
+        category: clubCat,
+        schedule: clubSched,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data.club) {
+      setClubs((prev) => [data.club, ...prev]);
+      setClubName("");
+    }
+  }
+
+  async function addInventory(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/campus-hub", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "inventory",
+        name: invItem,
+        category: invCat || "General",
+        quantity: Number(invQty) || 0,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data.item) {
+      setInventory((prev) => [data.item, ...prev]);
+      setInvItem("");
+      setInvCat("");
+      setInvQty("10");
+    }
   }
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Events, Inventory &amp; Website CMS</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Events, Clubs, Inventory &amp; CMS</h1>
         <p className="text-sm text-slate-500">
-          Manage campus events, school/college asset inventory, and public admission portal content.
+          Manage campus events, student clubs, inventory stock, and public admission portal content.
         </p>
       </div>
 
@@ -79,34 +160,87 @@ export function AdminCampusHubClient({
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Calendar className="h-5 w-5 text-red-600" />
-                Campus Events Calendar
+                Campus Events &amp; Holidays
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {events.map((ev) => (
-                <div key={ev.id} className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 p-3.5 text-sm">
-                  <div>
-                    <p className="font-bold text-slate-900">{ev.title}</p>
-                    <p className="text-xs text-slate-500">Venue: {ev.venue}</p>
+              {events.length > 0 ? (
+                events.map((ev) => (
+                  <div key={ev.id} className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 p-3.5 text-sm">
+                    <div>
+                      <p className="font-bold text-slate-900">{ev.title}</p>
+                      <p className="text-xs text-slate-500">
+                        {ev.category} · Venue: {ev.venue}
+                      </p>
+                    </div>
+                    <Badge variant="outline">{new Date(ev.eventDate).toLocaleDateString("en-IN")}</Badge>
                   </div>
-                  <Badge variant="outline">{ev.date}</Badge>
-                </div>
-              ))}
+                ))
+              ) : (
+                <p className="text-sm text-slate-500">No events scheduled yet.</p>
+              )}
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Plus className="h-4 w-4 text-red-600" /> Add Event
+                <Plus className="h-4 w-4 text-red-600" /> Add Event / Holiday
               </CardTitle>
             </CardHeader>
             <CardContent>
               <form onSubmit={addEvent} className="space-y-3">
+                <Select value={evCategory} onChange={(e) => setEvCategory(e.target.value)}>
+                  <option value="EVENT">Campus Event</option>
+                  <option value="PTM">PTM</option>
+                  <option value="HOLIDAY">Academic Holiday</option>
+                </Select>
                 <Input required placeholder="Event Title" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} />
                 <Input required type="date" value={evDate} onChange={(e) => setEvDate(e.target.value)} />
                 <Input required placeholder="Venue / Hall" value={evVenue} onChange={(e) => setEvVenue(e.target.value)} />
-                <Button type="submit" className="w-full">Schedule Event</Button>
+                <Button type="submit" className="w-full">Save Event</Button>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {activeTab === "clubs" && (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-red-600" />
+                Student Clubs &amp; Societies
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {clubs.length > 0 ? (
+                clubs.map((c) => (
+                  <div key={c.id} className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 p-3.5 text-sm">
+                    <div>
+                      <p className="font-bold text-slate-900">{c.name}</p>
+                      <p className="text-xs text-slate-500">{c.schedule}</p>
+                    </div>
+                    <Badge variant="outline">{c.category}</Badge>
+                  </div>
+                ))
+              ) : (
+                <p className="text-sm text-slate-500">No clubs created yet.</p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Create Club</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={addClub} className="space-y-3">
+                <Input required placeholder="Club Name" value={clubName} onChange={(e) => setClubName(e.target.value)} />
+                <Input placeholder="Category (Tech, Cultural, Sports)" value={clubCat} onChange={(e) => setClubCat(e.target.value)} />
+                <Input placeholder="Schedule" value={clubSched} onChange={(e) => setClubSched(e.target.value)} />
+                <Button type="submit" className="w-full">Create Club</Button>
               </form>
             </CardContent>
           </Card>
@@ -123,18 +257,22 @@ export function AdminCampusHubClient({
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2.5">
-              {inventory.map((row) => (
-                <div key={row.id} className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 p-3.5 text-sm">
-                  <div>
-                    <p className="font-semibold text-slate-900">{row.item}</p>
-                    <p className="text-xs text-slate-500">{row.category}</p>
+              {inventory.length > 0 ? (
+                inventory.map((row) => (
+                  <div key={row.id} className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 p-3.5 text-sm">
+                    <div>
+                      <p className="font-semibold text-slate-900">{row.name}</p>
+                      <p className="text-xs text-slate-500">{row.category}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold">{row.quantity} units</span>
+                      <Badge variant={row.status === "LOW_STOCK" ? "danger" : "success"}>{row.status}</Badge>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold">{row.qty} units</span>
-                    <Badge variant={row.status === "LOW_STOCK" ? "danger" : "success"}>{row.status}</Badge>
-                  </div>
-                </div>
-              ))}
+                ))
+              ) : (
+                <p className="text-sm text-slate-500">No inventory items recorded yet.</p>
+              )}
             </CardContent>
           </Card>
 

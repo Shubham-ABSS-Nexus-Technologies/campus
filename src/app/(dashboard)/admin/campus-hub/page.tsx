@@ -10,10 +10,15 @@ export default async function AdminCampusHubPage() {
   if (!session || session.role !== Role.SCHOOL_ADMIN) redirect("/login");
   const schoolId = assertTenantId(session.schoolId);
 
-  const school = await prisma.school.findUnique({
-    where: { id: schoolId },
-    select: { name: true, slug: true, city: true },
-  });
+  const [school, events, clubs, inventory] = await Promise.all([
+    prisma.school.findUnique({
+      where: { id: schoolId },
+      select: { name: true, slug: true, city: true },
+    }),
+    prisma.campusEvent.findMany({ where: { schoolId }, orderBy: { eventDate: "asc" } }),
+    prisma.club.findMany({ where: { schoolId }, orderBy: { name: "asc" } }),
+    prisma.inventoryItem.findMany({ where: { schoolId }, orderBy: { updatedAt: "desc" } }),
+  ]);
 
   const domain = getAppDomain();
   const baseDomain = domain === "localhost" ? "campuscore.website" : domain;
@@ -23,6 +28,26 @@ export default async function AdminCampusHubPage() {
       schoolName={school?.name ?? "CampusCore"}
       schoolCity={school?.city ?? "India"}
       portalUrl={`https://${school?.slug ?? "sunrise"}.${baseDomain}`}
+      initialEvents={events.map((e) => ({
+        id: e.id,
+        title: e.title,
+        eventDate: e.eventDate.toISOString(),
+        venue: e.venue,
+        category: e.category,
+      }))}
+      initialClubs={clubs.map((c) => ({
+        id: c.id,
+        name: c.name,
+        category: c.category,
+        schedule: c.schedule,
+      }))}
+      initialInventory={inventory.map((i) => ({
+        id: i.id,
+        name: i.name,
+        category: i.category,
+        quantity: i.quantity,
+        status: i.status,
+      }))}
     />
   );
 }

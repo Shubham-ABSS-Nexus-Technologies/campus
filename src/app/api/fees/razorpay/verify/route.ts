@@ -8,7 +8,7 @@ import { sendFeeReceiptEmail } from "@/lib/mail";
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.PARENT, Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
+    const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
     const { invoiceId, razorpay_order_id, razorpay_payment_id, razorpay_signature } =
       await req.json();

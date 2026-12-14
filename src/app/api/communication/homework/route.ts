@@ -117,3 +117,35 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Failed to submit assignment" }, { status: 400 });
   }
 }
+
+export async function PUT(req: NextRequest) {
+  try {
+    const session = await requireAuth([Role.TEACHER, Role.SCHOOL_ADMIN]);
+    const schoolId = assertTenantId(session.schoolId);
+    const { submissionId, feedback, status } = (await req.json()) as {
+      submissionId?: string;
+      feedback?: string;
+      status?: "GRADED" | "SUBMITTED";
+    };
+
+    if (!submissionId) {
+      return NextResponse.json({ error: "submissionId is required" }, { status: 400 });
+    }
+
+    const updated = await prisma.homeworkSubmission.updateMany({
+      where: { id: submissionId, schoolId },
+      data: {
+        status: status ?? "GRADED",
+        ...(feedback !== undefined ? { feedback } : {}),
+      },
+    });
+
+    if (updated.count === 0) {
+      return NextResponse.json({ error: "Submission not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Failed to grade submission" }, { status: 400 });
+  }
+}

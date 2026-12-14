@@ -6,20 +6,22 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 
 const createPassSchema = z.object({
-  studentId: z.string().min(1),
+  studentId: z.string().optional(),
   purpose: z.string().min(3),
   validHours: z.coerce.number().int().min(1).max(24).default(4),
 });
 
 export async function GET() {
   try {
-    const session = await requireAuth([Role.PARENT, Role.GATEKEEPER, Role.SCHOOL_ADMIN]);
+    const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.GATEKEEPER, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
 
     const passes = await prisma.gatePass.findMany({
       where: {
         schoolId,
-        ...(session.role === Role.PARENT ? { requestedById: session.userId } : {}),
+        ...(session.role === Role.PARENT || session.role === Role.STUDENT
+          ? { requestedById: session.userId }
+          : {}),
       },
       include: {
         student: { include: { section: { include: { classLevel: true } } } },
@@ -36,10 +38,25 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.PARENT, Role.SCHOOL_ADMIN]);
+    const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
     const parsed = createPassSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+
+    let resolvedStudentId = parsed.data.studentId;
+    if (session.role === Role.STUDENT) {
+      const stu = await prisma.studentProfile.findFirst({
+        where: { schoolId, userId: session.userId },
+        select: { id: true },
+      });
+      if (!stu) {
+        return NextResponse.json({ error: "Student profile not found" }, { status: 404 });
+      }
+      resolvedStudentId = stu.id;
+    }
+    if (!resolvedStudentId) {
+      return NextResponse.json({ error: "studentId is required" }, { status: 400 });
+    }
 
     const passCode = `GP-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
     const validUntil = new Date(Date.now() + parsed.data.validHours * 3600 * 1000);
@@ -49,7 +66,7 @@ export async function POST(req: NextRequest) {
         schoolId,
         passCode,
         type: GatePassType.EARLY_LEAVE,
-        studentId: parsed.data.studentId,
+        studentId: resolvedStudentId,
         purpose: parsed.data.purpose,
         requestedById: session.userId,
         validUntil,

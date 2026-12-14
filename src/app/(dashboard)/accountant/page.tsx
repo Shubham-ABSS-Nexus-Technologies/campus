@@ -1,29 +1,156 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
-import { IndianRupee } from "lucide-react";
+import { IndianRupee, AlertCircle, Receipt, ArrowRight, Download } from "lucide-react";
 import { getSession } from "@/lib/auth";
+import { assertTenantId, prisma } from "@/lib/prisma";
 import { Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui/primitives";
+import { formatCurrencyINR } from "@/lib/utils";
 
 export default async function AccountantDashboard() {
   const session = await getSession();
-  if (!session || session.role !== Role.ACCOUNTANT) redirect("/login");
+  if (!session || (session.role !== Role.ACCOUNTANT && session.role !== Role.SCHOOL_ADMIN)) {
+    redirect("/login");
+  }
+  const schoolId = assertTenantId(session.schoolId);
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const [feeAgg, todayAgg, pendingInvoices, recentPayments] = await Promise.all([
+    prisma.feePayment.aggregate({
+      where: { schoolId, status: "SUCCESS" },
+      _sum: { amount: true },
+    }),
+    prisma.feePayment.aggregate({
+      where: { schoolId, status: "SUCCESS", paidAt: { gte: today } },
+      _sum: { amount: true },
+      _count: { id: true },
+    }),
+    prisma.feeInvoice.findMany({
+      where: { schoolId, status: { in: ["PENDING", "PARTIAL", "OVERDUE"] } },
+      select: { totalAmount: true, paidAmount: true },
+    }),
+    prisma.feePayment.findMany({
+      where: { schoolId, status: "SUCCESS" },
+      include: {
+        student: { select: { firstName: true, lastName: true, admissionNumber: true } },
+        invoice: { select: { title: true, invoiceNumber: true } },
+      },
+      orderBy: { paidAt: "desc" },
+      take: 8,
+    }),
+  ]);
+
+  const totalCollected = Number(feeAgg._sum.amount ?? 0);
+  const todayCollected = Number(todayAgg._sum.amount ?? 0);
+  const todayReceiptsCount = todayAgg._count.id ?? 0;
+  const pendingDues = pendingInvoices.reduce(
+    (s, inv) => s + Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount)),
+    0
+  );
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Accountant & Fee Desk</h1>
-        <p className="text-sm text-slate-500">Manage fee structures, offline cash/cheque collections, and daily reports.</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Accountant &amp; Fee Desk</h1>
+          <p className="text-sm text-slate-500">
+            Live fee collections, pending dues, receipts, and Tally Prime exports.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Link
+            href="/accountant/fees"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
+          >
+            Open Fee Desk <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+          <Link
+            href="/accountant/integrations"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="h-3.5 w-3.5" /> Tally Export
+          </Link>
+        </div>
       </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Total Fee Collected (YTD)</p>
+              <p className="text-2xl font-bold text-emerald-700 mt-1">{formatCurrencyINR(totalCollected)}</p>
+            </div>
+            <IndianRupee className="h-8 w-8 text-emerald-600" />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Pending Dues</p>
+              <p className="text-2xl font-bold text-red-600 mt-1">{formatCurrencyINR(pendingDues)}</p>
+              <p className="text-xs text-slate-400">{pendingInvoices.length} open invoice(s)</p>
+            </div>
+            <AlertCircle className="h-8 w-8 text-red-500" />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Today&apos;s Receipts</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{formatCurrencyINR(todayCollected)}</p>
+              <p className="text-xs text-slate-400">{todayReceiptsCount} receipt(s) today</p>
+            </div>
+            <Receipt className="h-8 w-8 text-blue-600" />
+          </CardContent>
+        </Card>
+      </div>
+
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <IndianRupee className="h-5 w-5 text-emerald-600" />
-            Fee Management Module (Ready in Step 4)
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Receipt className="h-5 w-5 text-red-600" />
+            Recent Fee Transactions
           </CardTitle>
-          <Badge variant="default">Step 4</Badge>
+          <Link href="/accountant/fees" className="text-xs font-semibold text-red-600 hover:underline">
+            Manage All →
+          </Link>
         </CardHeader>
-        <CardContent className="text-sm text-slate-600">
-          Your RBAC session and tenant isolation are active. Fee heads, installment generation, mock UPI/Card checkout, and PDF receipts will be wired here in Step 4.
+        <CardContent>
+          {recentPayments.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="py-2 pr-4">Receipt #</th>
+                    <th className="py-2 pr-4">Student</th>
+                    <th className="py-2 pr-4">Invoice</th>
+                    <th className="py-2 pr-4">Method</th>
+                    <th className="py-2">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {recentPayments.map((p) => (
+                    <tr key={p.id}>
+                      <td className="py-2.5 pr-4 font-mono text-xs">{p.receiptNumber}</td>
+                      <td className="py-2.5 pr-4 font-semibold text-slate-900">
+                        {p.student.firstName} {p.student.lastName}{" "}
+                        <span className="text-xs font-normal text-slate-400">({p.student.admissionNumber})</span>
+                      </td>
+                      <td className="py-2.5 pr-4 text-xs text-slate-600">{p.invoice.title}</td>
+                      <td className="py-2.5 pr-4"><Badge variant="outline">{p.paymentMethod}</Badge></td>
+                      <td className="py-2.5 font-bold text-emerald-700">{formatCurrencyINR(Number(p.amount))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-500">No fee payments recorded yet.</p>
+          )}
         </CardContent>
       </Card>
     </div>

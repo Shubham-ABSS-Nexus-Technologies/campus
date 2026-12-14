@@ -5,7 +5,7 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.PARENT, Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
+    const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
     const { invoiceId } = await req.json();
 
@@ -15,6 +15,9 @@ export async function POST(req: NextRequest) {
     });
     if (!invoice) {
       return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    }
+    if (session.role === Role.STUDENT && invoice.student.userId !== session.userId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const balance = Math.max(Number(invoice.totalAmount) - Number(invoice.paidAmount), 0);

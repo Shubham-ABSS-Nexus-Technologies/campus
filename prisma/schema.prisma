@@ -337,6 +337,15 @@ model School {
   schoolExpenses      SchoolExpense[]
   helpdeskTickets     HelpdeskTicket[]
   devicePushTokens    DevicePushToken[]
+  syllabusTopics      SyllabusTopic[]
+  electiveCourses     ElectiveCourse[]
+  courseEnrollments   CourseEnrollment[]
+  placementDrives     PlacementDrive[]
+  placementApps       PlacementApplication[]
+  campusEvents        CampusEvent[]
+  clubs               Club[]
+  clubMemberships     ClubMembership[]
+  inventoryItems      InventoryItem[]
 
   @@map("schools")
 }
@@ -1669,4 +1678,149 @@ model DevicePushToken {
   @@unique([userId, token])
   @@index([schoolId, userId])
   @@map("device_push_tokens")
+}
+
+model SyllabusTopic {
+  id          String   @id @default(cuid())
+  schoolId    String   @map("school_id")
+  sectionId   String   @map("section_id")
+  subjectName String   @map("subject_name")
+  title       String
+  isCompleted Boolean  @default(false) @map("is_completed")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, sectionId])
+  @@map("syllabus_topics")
+}
+
+model ElectiveCourse {
+  id          String   @id @default(cuid())
+  schoolId    String   @map("school_id")
+  code        String
+  title       String
+  credits     Int      @default(4)
+  facultyName String   @map("faculty_name")
+  seatLimit   Int      @default(60) @map("seat_limit")
+  semester    String   @default("Sem 4")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  school      School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  enrollments CourseEnrollment[]
+
+  @@unique([schoolId, code])
+  @@index([schoolId])
+  @@map("elective_courses")
+}
+
+model CourseEnrollment {
+  id        String   @id @default(cuid())
+  schoolId  String   @map("school_id")
+  courseId  String   @map("course_id")
+  studentId String   @map("student_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  school School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  course ElectiveCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, studentId])
+  @@index([schoolId, studentId])
+  @@map("course_enrollments")
+}
+
+model PlacementDrive {
+  id          String   @id @default(cuid())
+  schoolId    String   @map("school_id")
+  companyName String   @map("company_name")
+  roleTitle   String   @map("role_title")
+  packageText String   @map("package_text")
+  eligibility String
+  deadline    DateTime @db.Date
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  school       School                 @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  applications PlacementApplication[]
+
+  @@index([schoolId])
+  @@map("placement_drives")
+}
+
+model PlacementApplication {
+  id        String   @id @default(cuid())
+  schoolId  String   @map("school_id")
+  driveId   String   @map("drive_id")
+  studentId String   @map("student_id")
+  status    String   @default("APPLIED") // APPLIED | SHORTLISTED | SELECTED | REJECTED
+  appliedAt DateTime @default(now()) @map("applied_at")
+
+  school School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  drive  PlacementDrive @relation(fields: [driveId], references: [id], onDelete: Cascade)
+
+  @@unique([driveId, studentId])
+  @@index([schoolId, studentId])
+  @@map("placement_applications")
+}
+
+model CampusEvent {
+  id        String   @id @default(cuid())
+  schoolId  String   @map("school_id")
+  title     String
+  eventDate DateTime @map("event_date") @db.Date
+  venue     String
+  category  String   @default("EVENT") // EVENT | HOLIDAY | PTM
+  createdAt DateTime @default(now()) @map("created_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, eventDate])
+  @@map("campus_events")
+}
+
+model Club {
+  id        String   @id @default(cuid())
+  schoolId  String   @map("school_id")
+  name      String
+  category  String
+  schedule  String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  school      School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  memberships ClubMembership[]
+
+  @@unique([schoolId, name])
+  @@index([schoolId])
+  @@map("clubs")
+}
+
+model ClubMembership {
+  id        String   @id @default(cuid())
+  schoolId  String   @map("school_id")
+  clubId    String   @map("club_id")
+  studentId String   @map("student_id")
+  joinedAt  DateTime @default(now()) @map("joined_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  club   Club   @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, studentId])
+  @@index([schoolId, studentId])
+  @@map("club_memberships")
+}
+
+model InventoryItem {
+  id        String   @id @default(cuid())
+  schoolId  String   @map("school_id")
+  name      String
+  category  String
+  quantity  Int      @default(1)
+  status    String   @default("IN_STOCK") // IN_STOCK | LOW_STOCK
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@map("inventory_items")
 }

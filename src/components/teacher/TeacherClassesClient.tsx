@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { Calendar, Users, CheckSquare, ChevronDown, ChevronUp } from "lucide-react";
+import { Calendar, Users, CheckSquare, ChevronDown, ChevronUp, Plus } from "lucide-react";
 import { StudentTabs } from "@/components/student/StudentTabs";
-import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
 
 interface TeacherSlotRow {
   id: string;
@@ -32,23 +32,29 @@ interface AssignedBatch {
   students: BatchStudent[];
 }
 
+export interface SyllabusTopicRow {
+  id: string;
+  sectionId: string;
+  subjectName: string;
+  title: string;
+  isCompleted: boolean;
+}
+
 export function TeacherClassesClient({
   isCollege,
   slots,
   batches,
+  initialTopics,
 }: {
   isCollege: boolean;
   slots: TeacherSlotRow[];
   batches: AssignedBatch[];
+  initialTopics: SyllabusTopicRow[];
 }) {
   const [activeTab, setActiveTab] = useState("timetable");
   const [expandedBatchId, setExpandedBatchId] = useState<string | null>(batches[0]?.sectionId ?? null);
-  const [syllabusTopics, setSyllabusTopics] = useState([
-    { id: "t1", subject: batches[0]?.subjectName || "Mathematics", topic: "Unit 1: Core Foundations & Theory", done: true },
-    { id: "t2", subject: batches[0]?.subjectName || "Mathematics", topic: "Unit 2: Problem Solving & Applications", done: true },
-    { id: "t3", subject: batches[0]?.subjectName || "Mathematics", topic: "Unit 3: Lab / Case Study Practice", done: false },
-    { id: "t4", subject: batches[0]?.subjectName || "Mathematics", topic: "Unit 4: Revision & Assessment Prep", done: false },
-  ]);
+  const [syllabusTopics, setSyllabusTopics] = useState<SyllabusTopicRow[]>(initialTopics);
+  const [newTopicTitle, setNewTopicTitle] = useState("");
 
   const tabs = [
     { id: "timetable", label: "Timetable" },
@@ -177,42 +183,88 @@ export function TeacherClassesClient({
 
       {activeTab === "syllabus" && (
         <Card>
-          <CardHeader>
+          <CardHeader className="flex-wrap">
             <CardTitle className="flex items-center gap-2">
               <CheckSquare className="h-5 w-5 text-red-600" />
               Syllabus Completion Tracker
             </CardTitle>
             <Badge variant="outline">
-              {syllabusTopics.filter((t) => t.done).length} / {syllabusTopics.length} Topics Completed
+              {syllabusTopics.filter((t) => t.isCompleted).length} / {syllabusTopics.length} Topics Completed
             </Badge>
           </CardHeader>
-          <CardContent className="space-y-2.5">
-            {syllabusTopics.map((topic) => (
-              <label
-                key={topic.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 cursor-pointer hover:bg-slate-50"
-              >
-                <div className="flex items-center gap-3">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-red-600"
-                    checked={topic.done}
-                    onChange={() =>
-                      setSyllabusTopics((prev) =>
-                        prev.map((item) => (item.id === topic.id ? { ...item, done: !item.done } : item))
-                      )
-                    }
-                  />
-                  <div>
-                    <p className={`text-sm font-semibold ${topic.done ? "line-through text-slate-400" : "text-slate-900"}`}>
-                      {topic.topic}
-                    </p>
-                    <p className="text-xs text-slate-500">{topic.subject}</p>
-                  </div>
-                </div>
-                <Badge variant={topic.done ? "success" : "warning"}>{topic.done ? "Completed" : "In Progress"}</Badge>
-              </label>
-            ))}
+          <CardContent className="space-y-4">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const secId = batches[0]?.sectionId;
+                const subName = batches[0]?.subjectName ?? "Subject";
+                if (!secId || !newTopicTitle.trim()) return;
+                const res = await fetch("/api/teacher/syllabus", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ sectionId: secId, subjectName: subName, title: newTopicTitle }),
+                });
+                const data = await res.json();
+                if (res.ok && data.topic) {
+                  setSyllabusTopics((prev) => [...prev, data.topic]);
+                  setNewTopicTitle("");
+                }
+              }}
+              className="flex gap-2"
+            >
+              <Input
+                required
+                placeholder="Add new syllabus topic / unit..."
+                value={newTopicTitle}
+                onChange={(e) => setNewTopicTitle(e.target.value)}
+              />
+              <Button type="submit" size="sm">
+                <Plus className="h-4 w-4" /> Add Topic
+              </Button>
+            </form>
+
+            {syllabusTopics.length > 0 ? (
+              <div className="space-y-2.5">
+                {syllabusTopics.map((topic) => (
+                  <label
+                    key={topic.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 cursor-pointer hover:bg-slate-50"
+                  >
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-red-600"
+                        checked={topic.isCompleted}
+                        onChange={async () => {
+                          const next = !topic.isCompleted;
+                          setSyllabusTopics((prev) =>
+                            prev.map((item) =>
+                              item.id === topic.id ? { ...item, isCompleted: next } : item
+                            )
+                          );
+                          await fetch("/api/teacher/syllabus", {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ id: topic.id, isCompleted: next }),
+                          });
+                        }}
+                      />
+                      <div>
+                        <p className={`text-sm font-semibold ${topic.isCompleted ? "line-through text-slate-400" : "text-slate-900"}`}>
+                          {topic.title}
+                        </p>
+                        <p className="text-xs text-slate-500">{topic.subjectName}</p>
+                      </div>
+                    </div>
+                    <Badge variant={topic.isCompleted ? "success" : "warning"}>
+                      {topic.isCompleted ? "Completed" : "In Progress"}
+                    </Badge>
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500">No syllabus topics added yet. Add your first unit above.</p>
+            )}
           </CardContent>
         </Card>
       )}

@@ -19,7 +19,7 @@ const paySchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.ACCOUNTANT, Role.SCHOOL_ADMIN, Role.PARENT]);
+    const session = await requireAuth([Role.ACCOUNTANT, Role.SCHOOL_ADMIN, Role.PARENT, Role.STUDENT]);
     const schoolId = assertTenantId(session.schoolId);
     const parsed = paySchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -32,6 +32,15 @@ export async function POST(req: NextRequest) {
     });
     if (!invoice) {
       return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    }
+    if (session.role === Role.STUDENT) {
+      const stu = await prisma.studentProfile.findFirst({
+        where: { schoolId, userId: session.userId },
+        select: { id: true },
+      });
+      if (!stu || invoice.studentId !== stu.id) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
     }
 
     const total = Number(invoice.totalAmount);

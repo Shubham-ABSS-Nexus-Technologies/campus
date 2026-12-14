@@ -5,47 +5,63 @@ import { Calendar, Users, Sparkles } from "lucide-react";
 import { StudentTabs } from "./StudentTabs";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 
+export interface CalendarEventRow {
+  id: string;
+  title: string;
+  eventDate: string;
+  venue: string;
+  category: string;
+}
+
+export interface StudentClubRow {
+  id: string;
+  name: string;
+  category: string;
+  schedule: string;
+  joined: boolean;
+}
+
 export function StudentCalendarClient({
   isCollege,
   hasClubs,
   initialTab = "calendar",
+  events = [],
+  initialClubs = [],
+  canJoinClubs = false,
 }: {
   isCollege: boolean;
   hasClubs: boolean;
   initialTab?: string;
+  events?: CalendarEventRow[];
+  initialClubs?: StudentClubRow[];
+  canJoinClubs?: boolean;
 }) {
   const safeInitial = initialTab === "clubs" && !hasClubs ? "calendar" : initialTab;
   const [activeTab, setActiveTab] = useState(safeInitial);
-  const [joinedClubs, setJoinedClubs] = useState<string[]>(["Robotics & AI Club"]);
+  const [clubs, setClubs] = useState(initialClubs);
 
   const tabs = [
     { id: "calendar", label: "Academic Calendar & Holidays" },
     { id: "events", label: isCollege ? "Campus Events" : "PTM / Events" },
-    ...(hasClubs ? [{ id: "clubs", label: "Clubs & Societies" }] : []),
+    ...(hasClubs ? [{ id: "clubs", label: "Clubs & Societies", badge: clubs.length || undefined }] : []),
   ];
 
-  const holidays = [
-    { date: "26 Jan", title: "Republic Day", type: "National Holiday" },
-    { date: "14 Mar", title: "Holi Break", type: "Festival Holiday" },
-    { date: "10 Apr", title: isCollege ? "End-Sem Practicals Begin" : "Annual Sports Day", type: "Academic" },
-    { date: "15 Aug", title: "Independence Day", type: "National Holiday" },
-  ];
+  const holidays = events.filter((e) => e.category === "HOLIDAY");
+  const campusEvents = events.filter((e) => e.category !== "HOLIDAY");
 
-  const events = isCollege
-    ? [
-        { date: "22 Feb", title: "Annual TechFest Hackathon 2027", venue: "Main Auditorium" },
-        { date: "05 Mar", title: "Industry Alumni Career Talk", venue: "Seminar Hall B" },
-      ]
-    : [
-        { date: "21 Feb", title: "Parent-Teacher Meeting (PTM)", venue: "Respective Classrooms" },
-        { date: "08 Mar", title: "Inter-House Science Exhibition", venue: "School Ground" },
-      ];
-
-  const clubs = [
-    { name: "Robotics & AI Club", category: "Tech", schedule: "Every Wednesday · 3:30 PM" },
-    { name: "Literary & Debate Society", category: "Cultural", schedule: "Every Friday · 2:30 PM" },
-    { name: "Eco & Sustainability Club", category: "Social", schedule: "Alternate Saturdays" },
-  ];
+  async function toggleClub(clubId: string) {
+    const res = await fetch("/api/campus-hub", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "toggle_club", clubId }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setClubs((prev) =>
+        prev.map((c) => (c.id === clubId ? { ...c, joined: Boolean(data.joined) } : c))
+      );
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -67,15 +83,21 @@ export function StudentCalendarClient({
             </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
-            {holidays.map((h) => (
-              <div key={h.title} className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 p-3.5">
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">{h.title}</p>
-                  <p className="text-xs text-slate-500">{h.type}</p>
+            {holidays.length > 0 ? (
+              holidays.map((h) => (
+                <div key={h.id} className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 p-3.5">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">{h.title}</p>
+                    <p className="text-xs text-slate-500">{h.venue}</p>
+                  </div>
+                  <Badge variant="outline">{new Date(h.eventDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</Badge>
                 </div>
-                <Badge variant="outline">{h.date}</Badge>
-              </div>
-            ))}
+              ))
+            ) : (
+              <p className="text-sm text-slate-500 sm:col-span-2">
+                No holidays published yet. Admin can add holidays from Events, Clubs &amp; Inventory.
+              </p>
+            )}
           </CardContent>
         </Card>
       )}
@@ -89,25 +111,28 @@ export function StudentCalendarClient({
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            {events.map((ev) => (
-              <div key={ev.title} className="flex items-center justify-between rounded-lg border border-slate-100 p-4">
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">{ev.title}</p>
-                  <p className="text-xs text-slate-500">Venue: {ev.venue}</p>
+            {campusEvents.length > 0 ? (
+              campusEvents.map((ev) => (
+                <div key={ev.id} className="flex items-center justify-between rounded-lg border border-slate-100 p-4">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">{ev.title}</p>
+                    <p className="text-xs text-slate-500">{ev.category} · Venue: {ev.venue}</p>
+                  </div>
+                  <Badge variant="default">{new Date(ev.eventDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</Badge>
                 </div>
-                <Badge variant="default">{ev.date}</Badge>
-              </div>
-            ))}
+              ))
+            ) : (
+              <p className="text-sm text-slate-500">No upcoming events scheduled yet.</p>
+            )}
           </CardContent>
         </Card>
       )}
 
       {activeTab === "clubs" && hasClubs && (
         <div className="grid gap-4 md:grid-cols-3">
-          {clubs.map((club) => {
-            const joined = joinedClubs.includes(club.name);
-            return (
-              <Card key={club.name}>
+          {clubs.length > 0 ? (
+            clubs.map((club) => (
+              <Card key={club.id}>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2 text-base">
                     <Sparkles className="h-4 w-4 text-red-600" />
@@ -117,22 +142,26 @@ export function StudentCalendarClient({
                 <CardContent className="space-y-3">
                   <Badge variant="outline">{club.category}</Badge>
                   <p className="text-xs text-slate-500">{club.schedule}</p>
-                  <Button
-                    size="sm"
-                    variant={joined ? "secondary" : "default"}
-                    className="w-full"
-                    onClick={() =>
-                      setJoinedClubs((prev) =>
-                        joined ? prev.filter((c) => c !== club.name) : [...prev, club.name]
-                      )
-                    }
-                  >
-                    {joined ? "Joined ✓" : "Join Club"}
-                  </Button>
+                  {canJoinClubs && (
+                    <Button
+                      size="sm"
+                      variant={club.joined ? "secondary" : "default"}
+                      className="w-full"
+                      onClick={() => toggleClub(club.id)}
+                    >
+                      {club.joined ? "Joined ✓ (Leave)" : "Join Club"}
+                    </Button>
+                  )}
                 </CardContent>
               </Card>
-            );
-          })}
+            ))
+          ) : (
+            <Card className="md:col-span-3">
+              <CardContent className="p-6 text-sm text-slate-500">
+                No student clubs created yet.
+              </CardContent>
+            </Card>
+          )}
         </div>
       )}
     </div>

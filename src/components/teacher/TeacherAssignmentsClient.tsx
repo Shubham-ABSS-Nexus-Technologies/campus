@@ -52,6 +52,7 @@ export function TeacherAssignmentsClient({
   const [dueDate, setDueDate] = useState(new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
   const [msg, setMsg] = useState("");
   const [gradedIds, setGradedIds] = useState<string[]>([]);
+  const [gradeNotes, setGradeNotes] = useState<Record<string, string>>({});
 
   const totalPendingSubmissions = homeworks.reduce(
     (sum, h) => sum + h.submissions.filter((s) => s.status === "SUBMITTED").length,
@@ -210,9 +211,36 @@ export function TeacherAssignmentsClient({
                       {isGraded ? (
                         <Badge variant="success">GRADED</Badge>
                       ) : (
-                        <Button size="sm" onClick={() => setGradedIds((prev) => [...prev, sub.id])}>
-                          Mark Graded
-                        </Button>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            className="h-8 w-44 text-xs"
+                            placeholder="Marks / feedback..."
+                            value={gradeNotes[sub.id] ?? ""}
+                            onChange={(e) =>
+                              setGradeNotes((prev) => ({ ...prev, [sub.id]: e.target.value }))
+                            }
+                          />
+                          <Button
+                            size="sm"
+                            onClick={async () => {
+                              const res = await fetch("/api/communication/homework", {
+                                method: "PUT",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  submissionId: sub.id,
+                                  feedback: gradeNotes[sub.id] || "Graded",
+                                  status: "GRADED",
+                                }),
+                              });
+                              if (res.ok) {
+                                setGradedIds((prev) => [...prev, sub.id]);
+                                setMsg("Submission graded and saved.");
+                              }
+                            }}
+                          >
+                            Mark Graded
+                          </Button>
+                        </div>
                       )}
                     </div>
                   );
