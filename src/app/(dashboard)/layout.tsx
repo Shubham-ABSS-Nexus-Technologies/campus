@@ -55,6 +55,7 @@ export default async function DashboardLayout({
         hasPlacements: true,
         hasOnlineExam: true,
         hasClubs: true,
+        hasLibrary: true,
       },
     });
     if (activeSchool) {

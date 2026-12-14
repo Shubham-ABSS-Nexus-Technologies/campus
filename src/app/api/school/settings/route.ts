@@ -33,6 +33,7 @@ export async function PATCH(req: NextRequest) {
         ...(typeof body.hasPlacements === "boolean" ? { hasPlacements: body.hasPlacements } : {}),
         ...(typeof body.hasOnlineExam === "boolean" ? { hasOnlineExam: body.hasOnlineExam } : {}),
         ...(typeof body.hasClubs === "boolean" ? { hasClubs: body.hasClubs } : {}),
+        ...(typeof body.hasLibrary === "boolean" ? { hasLibrary: body.hasLibrary } : {}),
       },
     });
 

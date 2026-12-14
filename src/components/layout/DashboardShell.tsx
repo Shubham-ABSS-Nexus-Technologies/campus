@@ -274,6 +274,15 @@ export function DashboardShell({
                 {session.activeRoleLabel ?? ROLE_LABELS[session.role]}
               </span>
             )}
+            {session.role === "STUDENT" && (
+              <Link
+                href="/student/settings"
+                title="Account Settings"
+                className="rounded-full border border-slate-200 bg-slate-50 p-1.5 text-slate-600 hover:bg-slate-100 hover:text-red-600 transition-colors"
+              >
+                <Settings className="h-4 w-4" />
+              </Link>
+            )}
           </div>
         </header>
 

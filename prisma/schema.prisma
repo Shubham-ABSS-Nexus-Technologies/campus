@@ -273,6 +273,7 @@ model School {
   hasPlacements         Boolean   @default(false) @map("has_placements")
   hasOnlineExam         Boolean   @default(false) @map("has_online_exam")
   hasClubs              Boolean   @default(true) @map("has_clubs")
+  hasLibrary            Boolean   @default(true) @map("has_library")
   enabledModules        String[]  @default(["ACADEMICS", "ADMISSIONS", "ATTENDANCE", "FEES", "EXAMS", "COMMUNICATION", "TRANSPORT", "LIBRARY", "PAYROLL", "AI_ASSISTANT"]) @map("enabled_modules")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
@@ -354,6 +355,7 @@ model User {
   avatarUrl    String?   @map("avatar_url")
   role         Role
   isActive     Boolean   @default(true) @map("is_active")
+  notificationPrefs Json? @map("notification_prefs")
   lastLoginAt  DateTime? @map("last_login_at")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")

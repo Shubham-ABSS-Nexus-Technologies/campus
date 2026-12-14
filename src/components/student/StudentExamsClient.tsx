@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Calendar, IdCard, ShieldCheck, Award, Printer, ExternalLink } from "lucide-react";
 import { StudentTabs } from "./StudentTabs";
+import { AcademicPerformanceCharts } from "./AcademicPerformanceCharts";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 
 interface ScheduleRow {
@@ -230,7 +231,9 @@ export function StudentExamsClient({
       )}
 
       {activeTab === "results" && (
-        <Card>
+        <div className="space-y-6">
+          <AcademicPerformanceCharts isCollege={isCollege} marks={marks} />
+          <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Award className="h-5 w-5 text-red-600" />
@@ -299,6 +302,7 @@ export function StudentExamsClient({
             )}
           </CardContent>
         </Card>
+        </div>
       )}
     </div>
   );

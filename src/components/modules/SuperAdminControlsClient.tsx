@@ -36,6 +36,7 @@ interface TenantRow {
   hasPlacements: boolean;
   hasOnlineExam: boolean;
   hasClubs: boolean;
+  hasLibrary: boolean;
 }
 
 export function SuperAdminControlsClient({ initialSchools }: { initialSchools: TenantRow[] }) {
@@ -82,6 +83,7 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
         hasPlacements: s.hasPlacements,
         hasOnlineExam: s.hasOnlineExam,
         hasClubs: s.hasClubs,
+        hasLibrary: s.hasLibrary,
       }),
     });
     if (res.ok) {
@@ -251,6 +253,7 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
                     ["hasPlacements", "Placements"],
                     ["hasOnlineExam", "Online Exam"],
                     ["hasClubs", "Clubs"],
+                    ["hasLibrary", "Library"],
                   ] as const
                 ).map(([flag, label]) => (
                   <label

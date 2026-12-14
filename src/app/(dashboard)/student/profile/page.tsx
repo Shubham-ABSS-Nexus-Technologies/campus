@@ -1,4 +1,5 @@
-import { IdCard, User, Users, GraduationCap } from "lucide-react";
+import Link from "next/link";
+import { IdCard, User, Users, GraduationCap, Settings } from "lucide-react";
 import { getStudentContext } from "@/lib/student-context";
 import { Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui/primitives";
 
@@ -9,11 +10,20 @@ export default async function StudentProfilePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Profile &amp; Digital ID</h1>
-        <p className="text-sm text-slate-500">
-          Verified student identity card and {isCollege ? "academic / ABC ID" : "parent & guardian"} records.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Profile &amp; Digital ID</h1>
+          <p className="text-sm text-slate-500">
+            Verified student identity card and {isCollege ? "academic / ABC ID" : "parent & guardian"} records.
+          </p>
+        </div>
+        <Link
+          href="/student/settings"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          <Settings className="h-4 w-4 text-red-600" />
+          Account Settings
+        </Link>
       </div>
 
       <Card className="bg-gradient-to-r from-slate-900 via-slate-900 to-red-950 text-white border-0 max-w-2xl">

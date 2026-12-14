@@ -25,6 +25,7 @@ export function SchoolSettingsClient({
     hasPlacements: boolean;
     hasOnlineExam: boolean;
     hasClubs: boolean;
+    hasLibrary: boolean;
   };
 }) {
   const [form, setForm] = useState(initial);
@@ -58,7 +59,7 @@ export function SchoolSettingsClient({
   }
 
   const moduleToggles: Array<{
-    key: "hasHostel" | "hasTransport" | "hasCourseRegistration" | "hasPlacements" | "hasOnlineExam" | "hasClubs";
+    key: "hasHostel" | "hasTransport" | "hasCourseRegistration" | "hasPlacements" | "hasOnlineExam" | "hasClubs" | "hasLibrary";
     label: string;
     desc: string;
   }> = [
@@ -68,6 +69,7 @@ export function SchoolSettingsClient({
     { key: "hasPlacements", label: "Placements & Internships", desc: "Enables campus placement drives & applications." },
     { key: "hasOnlineExam", label: "Online Exams", desc: "Enables proctored online tests tab in Examinations." },
     { key: "hasClubs", label: "Clubs & Societies", desc: "Enables student clubs tab inside Calendar & Events." },
+    { key: "hasLibrary", label: "Library Portal", desc: "Shows issued books, due dates, and catalog in Student Portal." },
   ];
 
   return (

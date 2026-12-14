@@ -10,6 +10,7 @@ export interface TenantModuleFlags {
   hasPlacements: boolean;
   hasOnlineExam: boolean;
   hasClubs: boolean;
+  hasLibrary: boolean;
 }
 
 export const SCHOOL_MODULE_DEFAULTS: TenantModuleFlags = {
@@ -20,6 +21,7 @@ export const SCHOOL_MODULE_DEFAULTS: TenantModuleFlags = {
   hasPlacements: false,
   hasOnlineExam: false,
   hasClubs: true,
+  hasLibrary: true,
 };
 
 export const COLLEGE_MODULE_DEFAULTS: TenantModuleFlags = {
@@ -30,6 +32,7 @@ export const COLLEGE_MODULE_DEFAULTS: TenantModuleFlags = {
   hasPlacements: true,
   hasOnlineExam: true,
   hasClubs: true,
+  hasLibrary: true,
 };
 
 export function getDefaultModulesForType(type: InstitutionTypeValue): TenantModuleFlags {
@@ -47,6 +50,10 @@ export function getStudentNavItems(flags: TenantModuleFlags): NavItem[] {
 
   if (flags.hasHostel) {
     items.push({ label: "Hostel & Gate Pass", href: "/student/hostel", icon: "Building2" });
+  }
+
+  if (flags.hasLibrary) {
+    items.push({ label: "Library", href: "/student/library", icon: "Library" });
   }
 
   if (flags.hasCourseRegistration || flags.hasPlacements) {

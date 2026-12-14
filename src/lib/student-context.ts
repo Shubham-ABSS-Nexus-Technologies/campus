@@ -28,6 +28,7 @@ export async function getStudentContext() {
         hasPlacements: true,
         hasOnlineExam: true,
         hasClubs: true,
+        hasLibrary: true,
       },
     }),
     prisma.studentProfile.findFirst({
@@ -53,6 +54,7 @@ export async function getStudentContext() {
     hasPlacements: school.hasPlacements,
     hasOnlineExam: school.hasOnlineExam,
     hasClubs: school.hasClubs,
+    hasLibrary: school.hasLibrary,
   };
 
   return { session, schoolId, school, student, flags };

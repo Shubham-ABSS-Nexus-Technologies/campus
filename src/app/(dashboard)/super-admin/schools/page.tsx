@@ -39,6 +39,7 @@ export default async function SuperAdminSchoolsPage() {
           hasPlacements: s.hasPlacements,
           hasOnlineExam: s.hasOnlineExam,
           hasClubs: s.hasClubs,
+          hasLibrary: s.hasLibrary,
         }))}
       />
     </div>

@@ -23,7 +23,7 @@ export default async function StudentDashboard() {
   const isCollege = flags.institutionType === "COLLEGE";
   const todayDow = DAY_MAP[new Date().getDay()];
 
-  const [attendance, slots, homeworks, invoices, notices] = await Promise.all([
+  const [attendance, slots, homeworks, invoices, notices, nextExam, latestMarks] = await Promise.all([
     student
       ? prisma.attendanceRecord.findMany({
           where: { schoolId, studentId: student.id },
@@ -57,6 +57,21 @@ export default async function StudentDashboard() {
       orderBy: { publishedAt: "desc" },
       take: 4,
     }),
+    student
+      ? prisma.examSchedule.findFirst({
+          where: { schoolId, classLevelId: student.section.classLevelId, examDate: { gte: new Date() } },
+          include: { examTerm: true, subject: true },
+          orderBy: { examDate: "asc" },
+        })
+      : null,
+    student
+      ? prisma.examMark.findMany({
+          where: { schoolId, studentId: student.id },
+          include: { examSchedule: { include: { examTerm: true, subject: true } } },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+        })
+      : [],
   ]);
 
   const totalDays = attendance.length;
@@ -191,17 +206,20 @@ export default async function StudentDashboard() {
           </Card>
         ) : flags.hasTransport ? (
           <Card>
-            <CardContent className="p-5 flex items-center justify-between">
+            <CardContent className="p-5 flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-medium text-slate-500">School Transport</p>
                 <p className="text-sm font-bold text-slate-900 mt-1">
-                  {student?.transport?.route?.routeName ?? "Route R-04 · Dwarka"}
+                  {student?.transport?.route?.routeName ?? "Route R-04"} · {student?.transport?.route?.vehicleNumber ?? "DL-1PC-4410"}
                 </p>
-                <p className="text-xs text-emerald-700">
-                  {student?.transport?.route?.tripStatus === "IN_TRANSIT" ? "Live: In Transit" : "On Schedule · 7:40 AM"}
+                <p className="text-xs text-slate-500">
+                  Pickup: {student?.transport?.pickupTime ?? "07:40 AM"}
                 </p>
+                <Link href="/student/transport" className="text-xs font-semibold text-red-600 hover:underline mt-1 inline-block">
+                  View Full Route &amp; Driver Details →
+                </Link>
               </div>
-              <Bus className="h-8 w-8 text-blue-600" />
+              <Bus className="h-8 w-8 text-blue-600 shrink-0" />
             </CardContent>
           </Card>
         ) : (
@@ -218,6 +236,77 @@ export default async function StudentDashboard() {
             </CardContent>
           </Card>
         )}
+      </div>
+
+      {/* Upcoming Examinations & Latest Results Widgets */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Calendar className="h-5 w-5 text-red-600" />
+              Upcoming Examinations
+            </CardTitle>
+            <Link href="/student/exams" className="text-xs font-semibold text-red-600 hover:underline">
+              View Datesheet / Admit Card →
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {nextExam ? (
+              <div className="rounded-lg border border-slate-100 bg-slate-50 p-3.5 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold text-slate-900">{nextExam.subject.name}</span>
+                  <Badge variant="outline">{nextExam.examTerm.name}</Badge>
+                </div>
+                <p className="text-xs text-slate-600">
+                  {new Date(nextExam.examDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })} · 09:30 AM – 12:30 PM · Main Hall
+                </p>
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500">No upcoming exam dates published yet.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <GraduationCap className="h-5 w-5 text-red-600" />
+              Latest Results
+            </CardTitle>
+            <Link href="/student/exams?tab=results" className="text-xs font-semibold text-red-600 hover:underline">
+              View Full Marksheet →
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {latestMarks.length > 0 ? (
+              (() => {
+                const obtained = latestMarks.reduce((s, m) => s + Number(m.totalMarks ?? 0), 0);
+                const max = latestMarks.reduce((s, m) => s + m.examSchedule.maxMarks, 0);
+                const pct = max > 0 ? Math.round((obtained / max) * 100) : 0;
+                const sgpa = (pct / 9.5).toFixed(2);
+                const topSubject = [...latestMarks].sort(
+                  (a, b) => Number(b.totalMarks ?? 0) - Number(a.totalMarks ?? 0)
+                )[0];
+                return (
+                  <div className="rounded-lg border border-slate-100 bg-slate-50 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs text-slate-500">{latestMarks[0].examSchedule.examTerm.name}</p>
+                      <p className="text-xl font-bold text-emerald-700">
+                        {isCollege ? `${sgpa} SGPA` : `${pct}%`}
+                      </p>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        Top Subject: <strong>{topSubject?.examSchedule.subject.name}</strong>
+                      </p>
+                    </div>
+                    <Badge variant="success">PASS</Badge>
+                  </div>
+                );
+              })()
+            ) : (
+              <p className="text-sm text-slate-500">No published results yet for this session.</p>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       {/* Main Content Grid */}

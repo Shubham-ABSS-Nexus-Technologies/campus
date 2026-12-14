@@ -37,6 +37,7 @@ export default async function AdminSettingsPage() {
             hasPlacements: school.hasPlacements,
             hasOnlineExam: school.hasOnlineExam,
             hasClubs: school.hasClubs,
+            hasLibrary: school.hasLibrary,
           }}
         />
       )}
