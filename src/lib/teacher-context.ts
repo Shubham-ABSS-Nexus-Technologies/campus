@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { getSession } from "./auth";
 import { assertTenantId, prisma } from "./prisma";
+import { getCachedSchoolById } from "./tenant-cache";
 import type { TenantModuleFlags } from "./institution";
 
 export async function getTeacherContext() {
@@ -12,23 +13,7 @@ export async function getTeacherContext() {
   const schoolId = assertTenantId(session.schoolId);
 
   const [school, staff] = await Promise.all([
-    prisma.school.findUnique({
-      where: { id: schoolId },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        city: true,
-        institutionType: true,
-        hasHostel: true,
-        hasTransport: true,
-        hasCourseRegistration: true,
-        hasPlacements: true,
-        hasOnlineExam: true,
-        hasClubs: true,
-        hasLibrary: true,
-      },
-    }),
+    getCachedSchoolById(schoolId),
     prisma.staffProfile.findFirst({
       where: { schoolId, userId: session.userId },
       include: {

@@ -56,19 +56,39 @@ export default async function SchoolAdminDashboard() {
     }),
     prisma.examSchedule.findMany({
       where: { schoolId, examDate: { gte: today } },
-      include: { examTerm: true, classLevel: true, subject: true },
+      select: {
+        id: true,
+        examDate: true,
+        examTerm: { select: { name: true } },
+        classLevel: { select: { name: true } },
+        subject: { select: { name: true } },
+      },
       orderBy: { examDate: "asc" },
       take: 4,
     }),
     prisma.auditLog.findMany({
       where: { schoolId },
-      include: { user: { select: { name: true } } },
+      select: {
+        id: true,
+        action: true,
+        entityType: true,
+        createdAt: true,
+        user: { select: { name: true } },
+      },
       orderBy: { createdAt: "desc" },
       take: 5,
     }),
     prisma.examMark.findMany({
       where: { schoolId },
-      include: { examSchedule: { include: { classLevel: true } } },
+      select: {
+        totalMarks: true,
+        examSchedule: {
+          select: {
+            maxMarks: true,
+            classLevel: { select: { name: true } },
+          },
+        },
+      },
       take: 200,
     }),
   ]);

@@ -1,0 +1,109 @@
+import { prisma } from "./prisma";
+import type { TenantModuleFlags } from "./institution";
+
+export interface CachedSchool extends TenantModuleFlags {
+  id: string;
+  name: string;
+  slug: string;
+  board: string;
+  city: string | null;
+  logoUrl: string | null;
+  isActive: boolean;
+}
+
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const TTL_MS = 60_000;
+
+const globalForCache = globalThis as unknown as {
+  __campusTenantSlugCache?: Map<string, CacheEntry<CachedSchool | null>>;
+  __campusTenantIdCache?: Map<string, CacheEntry<CachedSchool | null>>;
+  __campusOrgBranchesCache?: Map<string, CacheEntry<Array<{ id: string; name: string }>>>;
+};
+
+const slugCache = (globalForCache.__campusTenantSlugCache ??= new Map());
+const idCache = (globalForCache.__campusTenantIdCache ??= new Map());
+const branchesCache = (globalForCache.__campusOrgBranchesCache ??= new Map());
+
+const SCHOOL_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  board: true,
+  city: true,
+  logoUrl: true,
+  isActive: true,
+  institutionType: true,
+  hasHostel: true,
+  hasTransport: true,
+  hasCourseRegistration: true,
+  hasPlacements: true,
+  hasOnlineExam: true,
+  hasClubs: true,
+  hasLibrary: true,
+} as const;
+
+export async function getCachedSchoolBySlug(slug: string): Promise<CachedSchool | null> {
+  const now = Date.now();
+  const hit = slugCache.get(slug);
+  if (hit && hit.expiresAt > now) {
+    return hit.value;
+  }
+
+  const school = await prisma.school.findUnique({
+    where: { slug },
+    select: SCHOOL_SELECT,
+  });
+
+  slugCache.set(slug, { value: school, expiresAt: now + TTL_MS });
+  if (school) {
+    idCache.set(school.id, { value: school, expiresAt: now + TTL_MS });
+  }
+  return school;
+}
+
+export async function getCachedSchoolById(id: string): Promise<CachedSchool | null> {
+  const now = Date.now();
+  const hit = idCache.get(id);
+  if (hit && hit.expiresAt > now) {
+    return hit.value;
+  }
+
+  const school = await prisma.school.findUnique({
+    where: { id },
+    select: SCHOOL_SELECT,
+  });
+
+  idCache.set(id, { value: school, expiresAt: now + TTL_MS });
+  if (school) {
+    slugCache.set(school.slug, { value: school, expiresAt: now + TTL_MS });
+  }
+  return school;
+}
+
+export async function getCachedOrgBranches(
+  organizationId: string
+): Promise<Array<{ id: string; name: string }>> {
+  const now = Date.now();
+  const hit = branchesCache.get(organizationId);
+  if (hit && hit.expiresAt > now) {
+    return hit.value;
+  }
+
+  const branches = await prisma.school.findMany({
+    where: { organizationId, isActive: true },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
+
+  branchesCache.set(organizationId, { value: branches, expiresAt: now + TTL_MS });
+  return branches;
+}
+
+export function invalidateTenantCache(schoolId?: string | null, slug?: string | null) {
+  if (schoolId) idCache.delete(schoolId);
+  if (slug) slugCache.delete(slug);
+}

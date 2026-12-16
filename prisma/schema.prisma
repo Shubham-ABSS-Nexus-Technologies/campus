@@ -761,6 +761,7 @@ model AttendanceRecord {
 
   @@unique([schoolId, studentId, date])
   @@index([schoolId, sectionId, date])
+  @@index([schoolId, date, status])
   @@map("attendance_records")
 }
 
@@ -851,6 +852,7 @@ model FeeInvoice {
 
   @@unique([schoolId, invoiceNumber])
   @@index([schoolId, studentId, status])
+  @@index([schoolId, status])
   @@map("fee_invoices")
 }
 
@@ -1019,6 +1021,7 @@ model Homework {
   submissions  HomeworkSubmission[]
 
   @@index([schoolId, sectionId, dueDate])
+  @@index([schoolId, teacherId])
   @@map("homeworks")
 }
 

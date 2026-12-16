@@ -154,6 +154,7 @@ export function DashboardShell({
       <Link
         key={item.href}
         href={item.href}
+        prefetch={false}
         onClick={() => setMobileOpen(false)}
         className={cn(
           "flex items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition-colors",
@@ -298,6 +299,7 @@ export function DashboardShell({
                     ? "/teacher/settings"
                     : "/parent/settings"
                 }
+                prefetch={false}
                 title="Account Settings"
                 className="rounded-full border border-slate-200 bg-slate-50 p-1.5 text-slate-600 hover:bg-slate-100 hover:text-red-600 transition-colors"
               >
@@ -320,6 +322,7 @@ export function DashboardShell({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 className={cn(
                   "flex flex-col items-center gap-0.5 px-2 py-1 text-[10px] font-medium",
                   active ? "text-red-600 font-semibold" : "text-slate-500"
