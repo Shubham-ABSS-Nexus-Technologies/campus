@@ -99,9 +99,9 @@ export function LoginClient({
           turnstileToken,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({} as Record<string, string>));
       if (!res.ok) {
-        setError(data.error ?? "Login failed");
+        setError(data.error ?? `Login failed (HTTP ${res.status})`);
         setLoading(false);
         setTurnstileReset((n) => n + 1);
         return;

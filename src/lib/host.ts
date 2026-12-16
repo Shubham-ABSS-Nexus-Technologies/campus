@@ -53,6 +53,10 @@ export function getRequestProto(
       return first;
     }
   }
+  const cfVisitor = hdrs.get("cf-visitor");
+  if (cfVisitor && cfVisitor.includes('"https"')) {
+    return "https";
+  }
   const hostname = (resolvedHost ?? getRequestHost(hdrs) ?? "").split(":")[0].toLowerCase().trim();
   if (hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".localhost")) {
     return "http";
