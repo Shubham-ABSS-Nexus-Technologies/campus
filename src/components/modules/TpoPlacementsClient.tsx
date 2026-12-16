@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Briefcase, Building2, Plus, Users } from "lucide-react";
+import { Briefcase, Building2, Download, Plus, Users } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
 
 interface ApplicationRow {
@@ -73,6 +73,29 @@ export function TpoPlacementsClient({
     }
   }
 
+  function exportDriveCsv(drive: DriveRow) {
+    const rows = [
+      ["Company", "Role", "Student Name", "Admission No", "Batch", "Status", "Applied Date"],
+      ...drive.applications.map((a) => [
+        drive.companyName,
+        drive.roleTitle,
+        a.studentName,
+        a.admissionNumber,
+        a.batch,
+        a.status,
+        a.appliedAt,
+      ]),
+    ];
+    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${drive.companyName.replace(/\s+/g, "_")}_Applicants.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-3">
@@ -107,7 +130,14 @@ export function TpoPlacementsClient({
                     <CardTitle>{d.companyName} — {d.roleTitle}</CardTitle>
                     <p className="text-xs text-slate-500">{d.packageText} · {d.eligibility} · Deadline: {d.deadline}</p>
                   </div>
-                  <Badge variant={d.isActive ? "success" : "warning"}>{d.isActive ? "ACTIVE" : "CLOSED"}</Badge>
+                  <div className="flex items-center gap-2">
+                    {d.applications.length > 0 && (
+                      <Button size="sm" variant="outline" onClick={() => exportDriveCsv(d)}>
+                        <Download className="h-3.5 w-3.5" /> Export CSV
+                      </Button>
+                    )}
+                    <Badge variant={d.isActive ? "success" : "warning"}>{d.isActive ? "ACTIVE" : "CLOSED"}</Badge>
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="divide-y divide-slate-100">

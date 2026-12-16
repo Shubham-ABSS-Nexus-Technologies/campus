@@ -187,6 +187,7 @@ export const ROLE_CODE_HOME: Record<string, string> = {
   LAB_ASSISTANT: "/ops/labs",
   NURSE: "/ops/infirmary",
   DRIVER: "/ops/driver",
+  TRANSPORT_MANAGER: "/admin/transport",
   LIBRARIAN: "/admin/library",
 };
 
@@ -240,6 +241,10 @@ export const SPECIALIZED_OPS_NAV: Record<string, NavItem[]> = {
   ],
   LIBRARIAN: [
     { label: "Library Manager", href: "/admin/library", icon: "Library" },
+  ],
+  TRANSPORT_MANAGER: [
+    { label: "Transport & Routes", href: "/admin/transport", icon: "Bus" },
+    { label: "Driver Trip Desk", href: "/ops/driver", icon: "Bus" },
   ],
 };
 

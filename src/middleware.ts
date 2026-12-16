@@ -278,6 +278,7 @@ export async function middleware(request: NextRequest) {
     const roleCode = session.activeRoleCode;
     const hasOpsSubpageAccess =
       (pathname.startsWith("/admin/library") && (activePerms.includes("library.manage") || roleCode === "LIBRARIAN")) ||
+      (pathname.startsWith("/admin/transport") && (activePerms.includes("transport.manage") || roleCode === "TRANSPORT_MANAGER")) ||
       (pathname.startsWith("/accountant") && activePerms.includes("fees.collect")) ||
       (pathname.startsWith("/admin/admissions") && (activePerms.includes("admissions.manage") || roleCode === "RECEPTIONIST")) ||
       (pathname.startsWith("/admin/staff") && (activePerms.includes("hr.manage") || roleCode === "HR_MANAGER" || roleCode === "HR_EXECUTIVE")) ||

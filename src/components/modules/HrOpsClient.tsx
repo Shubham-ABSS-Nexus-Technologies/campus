@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Briefcase, CalendarCheck2, Check, IndianRupee, Users, X } from "lucide-react";
+import { Briefcase, CalendarCheck2, Check, IndianRupee, Printer, Users, X } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
 import { formatCurrencyINR } from "@/lib/utils";
 
@@ -195,6 +195,9 @@ export function HrOpsClient({
                   <div className="flex items-center gap-3">
                     <span className="font-semibold text-emerald-700">{formatCurrencyINR(p.netPay)}</span>
                     <Badge variant="success">{p.status}</Badge>
+                    <Button size="sm" variant="outline" onClick={() => window.print()}>
+                      <Printer className="h-3.5 w-3.5" /> Print Slip
+                    </Button>
                   </div>
                 </div>
               ))

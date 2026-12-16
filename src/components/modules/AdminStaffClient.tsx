@@ -4,6 +4,11 @@ import React, { useState } from "react";
 import { UserPlus, Check, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { formatCurrencyINR } from "@/lib/utils";
+import { ROLE_PRESETS_25 } from "@/lib/role-presets";
+
+const STAFF_ROLE_OPTIONS = ROLE_PRESETS_25.filter(
+  (r) => r.code !== "SUPER_ADMIN" && r.code !== "STUDENT" && r.code !== "PARENT"
+);
 
 interface StaffRow {
   id: string;
@@ -34,10 +39,13 @@ export function AdminStaffClient({
   const [staff, setStaff] = useState(initialStaff);
   const [leaves, setLeaves] = useState(initialLeaves);
   const [msg, setMsg] = useState("");
+  const [createdCreds, setCreatedCreds] = useState<{ email: string; password: string; roleCode: string } | null>(null);
   const [form, setForm] = useState({
     name: "",
     email: "",
     role: "TEACHER",
+    roleCode: "CLASS_TEACHER",
+    password: "",
     employeeCode: "",
     designation: "",
     qualification: "",
@@ -57,8 +65,20 @@ export function AdminStaffClient({
       body: JSON.stringify(form),
     });
     if (res.ok) {
-      setMsg("Staff member added with AES-256 encrypted salary.");
-      window.location.reload();
+      const data = await res.json();
+      setCreatedCreds(data.credentials ?? null);
+      setMsg("Staff member created & role assigned in 1 click.");
+      setForm({
+        name: "",
+        email: "",
+        role: "TEACHER",
+        roleCode: "CLASS_TEACHER",
+        password: "",
+        employeeCode: "",
+        designation: "",
+        qualification: "",
+        basicSalary: "45000",
+      });
     } else {
       const err = await res.json();
       setMsg(err.error ?? "Failed to add staff");
@@ -117,22 +137,35 @@ export function AdminStaffClient({
         </div>
       )}
 
+      {createdCreds && (
+        <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="font-bold text-sm">Ready-to-Share Staff Credentials ({createdCreds.roleCode})</p>
+            <p className="mt-1">Email: <span className="font-mono font-semibold">{createdCreds.email}</span> · Password: <span className="font-mono font-semibold">{createdCreds.password}</span></p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
+            Refresh Directory
+          </Button>
+        </div>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2"><UserPlus className="h-4 w-4 text-blue-600" /> Add Staff Member</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="flex items-center gap-2"><UserPlus className="h-4 w-4 text-blue-600" /> Add Staff &amp; Assign Role (1-Click)</CardTitle></CardHeader>
           <CardContent>
             <form onSubmit={addStaff} className="grid gap-2.5 sm:grid-cols-2">
               <Input placeholder="Full Name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               <Input type="email" placeholder="Email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-              <Input placeholder="Emp Code (e.g. SR-TCH-003)" required value={form.employeeCode} onChange={(e) => setForm({ ...form, employeeCode: e.target.value })} />
-              <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                <option value="TEACHER">Teacher</option>
-                <option value="ACCOUNTANT">Accountant</option>
-                <option value="GATEKEEPER">Gatekeeper</option>
+              <Input placeholder="Emp Code (e.g. APX-HR-01)" required value={form.employeeCode} onChange={(e) => setForm({ ...form, employeeCode: e.target.value })} />
+              <Select value={form.roleCode} onChange={(e) => setForm({ ...form, roleCode: e.target.value })}>
+                {STAFF_ROLE_OPTIONS.map((r) => (
+                  <option key={r.code} value={r.code}>{r.displayName}</option>
+                ))}
               </Select>
-              <Input placeholder="Designation (e.g. TGT English)" required value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} />
+              <Input placeholder="Designation (e.g. HR Manager)" required value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} />
+              <Input type="password" placeholder="Password (default: Password@123)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
               <Input type="number" placeholder="Monthly Basic (INR)" required value={form.basicSalary} onChange={(e) => setForm({ ...form, basicSalary: e.target.value })} />
-              <Button type="submit" className="sm:col-span-2">Create Staff Profile</Button>
+              <Button type="submit" className="sm:col-span-2">Create Staff &amp; Assign Role</Button>
             </form>
           </CardContent>
         </Card>

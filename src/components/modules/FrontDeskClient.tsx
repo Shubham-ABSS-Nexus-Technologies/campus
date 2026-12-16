@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus, LogOut } from "lucide-react";
+import Link from "next/link";
+import { Plus, LogOut, UserPlus } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 
 export function FrontDeskClient({
@@ -83,6 +84,14 @@ export function FrontDeskClient({
               </div>
               <div className="flex items-center gap-2">
                 <Badge variant="outline">{l.type}</Badge>
+                {l.type === "CALL_ENQUIRY" && (
+                  <Link
+                    href="/admin/admissions"
+                    className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <UserPlus className="h-3 w-3" /> Enroll
+                  </Link>
+                )}
                 {l.checkOutAt ? (
                   <Badge variant="success">Checked Out</Badge>
                 ) : (
