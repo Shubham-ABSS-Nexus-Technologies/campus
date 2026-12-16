@@ -16,8 +16,9 @@ export default async function AccountantDashboard() {
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
 
-  const [feeAgg, todayAgg, pendingInvoices, recentPayments] = await Promise.all([
+  const [feeAgg, todayAgg, monthAgg, pendingInvoices, recentPayments] = await Promise.all([
     prisma.feePayment.aggregate({
       where: { schoolId, status: "SUCCESS" },
       _sum: { amount: true },
@@ -26,6 +27,10 @@ export default async function AccountantDashboard() {
       where: { schoolId, status: "SUCCESS", paidAt: { gte: today } },
       _sum: { amount: true },
       _count: { id: true },
+    }),
+    prisma.feePayment.aggregate({
+      where: { schoolId, status: "SUCCESS", paidAt: { gte: monthStart } },
+      _sum: { amount: true },
     }),
     prisma.feeInvoice.findMany({
       where: { schoolId, status: { in: ["PENDING", "PARTIAL", "OVERDUE"] } },
@@ -44,6 +49,7 @@ export default async function AccountantDashboard() {
 
   const totalCollected = Number(feeAgg._sum.amount ?? 0);
   const todayCollected = Number(todayAgg._sum.amount ?? 0);
+  const monthCollected = Number(monthAgg._sum.amount ?? 0);
   const todayReceiptsCount = todayAgg._count.id ?? 0;
   const pendingDues = pendingInvoices.reduce(
     (s, inv) => s + Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount)),
@@ -75,7 +81,7 @@ export default async function AccountantDashboard() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="p-5 flex items-center justify-between">
             <div>
@@ -83,6 +89,16 @@ export default async function AccountantDashboard() {
               <p className="text-2xl font-bold text-emerald-700 mt-1">{formatCurrencyINR(totalCollected)}</p>
             </div>
             <IndianRupee className="h-8 w-8 text-emerald-600" />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">This Month&apos;s Collection</p>
+              <p className="text-2xl font-bold text-indigo-700 mt-1">{formatCurrencyINR(monthCollected)}</p>
+            </div>
+            <IndianRupee className="h-8 w-8 text-indigo-600" />
           </CardContent>
         </Card>
 

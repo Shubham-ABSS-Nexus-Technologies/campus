@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
         purpose: parsed.data.purpose,
         requestedById: session.userId,
         validUntil,
-        status: GatePassStatus.APPROVED,
+        status: session.role === Role.STUDENT ? GatePassStatus.PENDING : GatePassStatus.APPROVED,
       },
     });
 
