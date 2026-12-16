@@ -1405,6 +1405,100 @@ async function main() {
     }))
   );
 
+  // 15. Guaranteed Platform Admin & Sunrise Demo Accounts (Password: Admin@1234)
+  const adminDemoHash = await hashPassword("Admin@1234");
+
+  await prisma.user.upsert({
+    where: { email: "superadmin@campuscore.website" },
+    update: { passwordHash: adminDemoHash, role: Role.SUPER_ADMIN, schoolId: null, isActive: true },
+    create: {
+      email: "superadmin@campuscore.website",
+      name: "CampusCore Super Admin",
+      passwordHash: adminDemoHash,
+      role: Role.SUPER_ADMIN,
+      schoolId: null,
+      isActive: true,
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "admin@sunrise.edu" },
+    update: { passwordHash: adminDemoHash, role: Role.SCHOOL_ADMIN, schoolId: school.id, isActive: true },
+    create: {
+      email: "admin@sunrise.edu",
+      name: "Sunrise Principal",
+      passwordHash: adminDemoHash,
+      role: Role.SCHOOL_ADMIN,
+      schoolId: school.id,
+      isActive: true,
+    },
+  });
+
+  const sunriseTeacherEdu = await prisma.user.upsert({
+    where: { email: "teacher@sunrise.edu" },
+    update: { passwordHash: adminDemoHash, role: Role.TEACHER, schoolId: school.id, isActive: true },
+    create: {
+      email: "teacher@sunrise.edu",
+      name: "Sunrise Faculty",
+      passwordHash: adminDemoHash,
+      role: Role.TEACHER,
+      schoolId: school.id,
+      isActive: true,
+    },
+  });
+
+  await prisma.staffProfile.upsert({
+    where: { userId: sunriseTeacherEdu.id },
+    update: {},
+    create: {
+      schoolId: school.id,
+      userId: sunriseTeacherEdu.id,
+      employeeCode: "SR-FAC-EDU-01",
+      designation: "Senior Teacher",
+      department: "Academics",
+      joiningDate: new Date("2024-04-01"),
+      salaryEncrypted: encryptField("45000"),
+    },
+  });
+
+  const sunriseStudentEdu = await prisma.user.upsert({
+    where: { email: "student@sunrise.edu" },
+    update: { passwordHash: adminDemoHash, role: Role.STUDENT, schoolId: school.id, isActive: true },
+    create: {
+      email: "student@sunrise.edu",
+      name: "Sunrise Student",
+      passwordHash: adminDemoHash,
+      role: Role.STUDENT,
+      schoolId: school.id,
+      isActive: true,
+    },
+  });
+
+  await prisma.studentProfile.upsert({
+    where: { schoolId_admissionNumber: { schoolId: school.id, admissionNumber: "SR-2026-EDU-01" } },
+    update: { userId: sunriseStudentEdu.id, sectionId: section10A.id },
+    create: {
+      schoolId: school.id,
+      userId: sunriseStudentEdu.id,
+      academicYearId: academicYear.id,
+      sectionId: section10A.id,
+      admissionNumber: "SR-2026-EDU-01",
+      rollNumber: 99,
+      firstName: "Sunrise",
+      lastName: "Student",
+      dob: new Date("2010-06-15"),
+      gender: Gender.OTHER,
+    },
+  });
+
+  console.log("\n=== GUARANTEED LOGIN ACCOUNTS ===");
+  console.table([
+    { Portal: "https://admin.campuscore.website/login", Email: "superadmin@campuscore.website", Password: "Admin@1234", Role: "SUPER_ADMIN" },
+    { Portal: "https://sunrise.campuscore.website/login", Email: "admin@sunrise.edu", Password: "Admin@1234", Role: "SCHOOL_ADMIN" },
+    { Portal: "https://sunrise.campuscore.website/login", Email: "teacher@sunrise.edu", Password: "Admin@1234", Role: "TEACHER" },
+    { Portal: "https://sunrise.campuscore.website/login", Email: "student@sunrise.edu", Password: "Admin@1234", Role: "STUDENT" },
+  ]);
+
   console.log("Seed completed successfully for Sunrise Public School, Horizon Institute & Apex College!");
 }
 

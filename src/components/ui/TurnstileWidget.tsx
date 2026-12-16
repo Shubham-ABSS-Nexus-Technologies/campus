@@ -28,8 +28,6 @@ declare global {
   }
 }
 
-const DEFAULT_TURNSTILE_SITE_KEY = "0x4AAAAAAGo1yaBJJ56zQ4RH";
-
 export function TurnstileWidget({
   action,
   onToken,
@@ -43,11 +41,10 @@ export function TurnstileWidget({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<TurnstileWidgetId | null>(null);
-  const sitekey =
-    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || DEFAULT_TURNSTILE_SITE_KEY;
+  const sitekey = (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "").trim();
 
   const renderWidget = useCallback(() => {
-    if (!containerRef.current || !window.turnstile || widgetIdRef.current !== null) {
+    if (!sitekey || !containerRef.current || !window.turnstile || widgetIdRef.current !== null) {
       return;
     }
     widgetIdRef.current = window.turnstile.render(containerRef.current, {
@@ -81,6 +78,10 @@ export function TurnstileWidget({
       onToken("");
     }
   }, [resetCounter, onToken]);
+
+  if (!sitekey) {
+    return null;
+  }
 
   return (
     <>

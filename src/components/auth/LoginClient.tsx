@@ -11,9 +11,9 @@ const DEMO_ACCOUNTS_BY_SLUG: Record<
   Array<{ role: string; email: string }>
 > = {
   sunrise: [
-    { role: "Principal / Admin", email: "admin@sunrise.com" },
-    { role: "Teacher", email: "teacher@sunrise.com" },
-    { role: "Student", email: "student@sunrise.com" },
+    { role: "Principal / Admin", email: "admin@sunrise.edu" },
+    { role: "Teacher", email: "teacher@sunrise.edu" },
+    { role: "Student", email: "student@sunrise.edu" },
     { role: "Parent", email: "parent@sunrise.com" },
     { role: "Accountant", email: "accountant@sunrise.com" },
     { role: "Gatekeeper", email: "gatekeeper@sunrise.com" },
@@ -48,10 +48,10 @@ export function LoginClient({
 
   const [email, setEmail] = useState(
     isPlatformAdmin
-      ? "superadmin@campus.com"
+      ? "superadmin@campuscore.website"
       : schoolDemoAccounts[0]?.email ?? ""
   );
-  const [password, setPassword] = useState("Password@123");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileReset, setTurnstileReset] = useState(0);
@@ -106,8 +106,7 @@ export function LoginClient({
         setTurnstileReset((n) => n + 1);
         return;
       }
-      router.push(data.redirectTo);
-      router.refresh();
+      window.location.assign(data.redirectTo);
     } catch {
       setError("Network error. Please try again.");
       setLoading(false);

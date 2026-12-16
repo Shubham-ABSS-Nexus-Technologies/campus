@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/password";
 import { signSessionToken, SESSION_COOKIE_NAME, type RoleAssignmentClaim } from "@/lib/auth";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
+import { classifyHost, getRequestHost, getRequestProto } from "@/lib/host";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 
@@ -72,8 +73,14 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    if (!user || !user.isActive) {
-      return NextResponse.json({ error: "Invalid credentials." }, { status: 401 });
+    if (!user) {
+      return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
+    }
+    if (!user.isActive) {
+      return NextResponse.json(
+        { error: "Account inactive. Please contact your administrator." },
+        { status: 403 }
+      );
     }
 
     const ua = req.headers.get("user-agent")?.slice(0, 200) ?? null;
@@ -115,14 +122,15 @@ export async function POST(req: NextRequest) {
         {
           error: shouldLock
             ? "Too many failed attempts. Account locked for 15 minutes."
-            : "Invalid credentials.",
+            : "Invalid email or password.",
         },
         { status: shouldLock ? 423 : 401 }
       );
     }
 
-    const hostZone = req.headers.get("x-host-zone");
-    const tenantSlug = req.headers.get("x-tenant-slug");
+    const classified = classifyHost(getRequestHost(req.headers));
+    const hostZone = req.headers.get("x-host-zone") ?? classified.zone;
+    const tenantSlug = req.headers.get("x-tenant-slug") ?? classified.tenantSlug;
 
     if (hostZone === "ROOT_MARKETING") {
       return NextResponse.json(
@@ -139,6 +147,24 @@ export async function POST(req: NextRequest) {
     }
 
     if (hostZone === "SCHOOL_TENANT") {
+      if (tenantSlug) {
+        const targetSchool = await prisma.school.findUnique({
+          where: { slug: tenantSlug },
+          select: { id: true, isActive: true },
+        });
+        if (!targetSchool) {
+          return NextResponse.json(
+            { error: "Tenant not found for this subdomain." },
+            { status: 404 }
+          );
+        }
+        if (!targetSchool.isActive) {
+          return NextResponse.json(
+            { error: "This school account is currently suspended." },
+            { status: 403 }
+          );
+        }
+      }
       if (user.role === "SUPER_ADMIN") {
         return NextResponse.json(
           { error: "Platform Super Admin accounts cannot sign in on a school portal." },
@@ -229,10 +255,7 @@ export async function POST(req: NextRequest) {
       redirectTo,
     });
 
-    const proto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
-    const isHttps =
-      proto === "https" ||
-      (proto !== "http" && process.env.NODE_ENV === "production");
+    const isHttps = getRequestProto(req.headers) === "https";
 
     response.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
