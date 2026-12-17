@@ -237,6 +237,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/reset-password" ||
     pathname === "/admission-enquiry" ||
     pathname === "/manifest.webmanifest" ||
+    pathname.startsWith("/verify/") ||
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/logout" ||
     pathname === "/api/auth/forgot-password" ||
@@ -298,6 +299,7 @@ export async function middleware(request: NextRequest) {
     const activePerms = session.activePermissions ?? [];
     const roleCode = session.activeRoleCode;
     const hasOpsSubpageAccess =
+      (pathname.startsWith("/student/report-card") && (session.role === "PARENT" || session.role === "SCHOOL_ADMIN")) ||
       (pathname.startsWith("/admin/library") && (activePerms.includes("library.manage") || roleCode === "LIBRARIAN")) ||
       (pathname.startsWith("/admin/transport") && (activePerms.includes("transport.manage") || roleCode === "TRANSPORT_MANAGER")) ||
       (pathname.startsWith("/accountant") && activePerms.includes("fees.collect")) ||
