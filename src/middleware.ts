@@ -26,6 +26,8 @@ const SCHOOL_DASHBOARD_PREFIXES = [
   "/ptm",
   "/certificates",
   "/calendar",
+  "/placements",
+  "/profile",
 ];
 
 function matchesPrefix(pathname: string, prefixes: string[]): boolean {
@@ -262,6 +264,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/admissions/enquiry" ||
     pathname.startsWith("/api/webhooks/") ||
     pathname === "/api/integrations/biometric" ||
+    pathname === "/api/v1/integrations/biometric-attendance" ||
     pathname === "/api/health";
 
   // Redirect authenticated school users away from /login unless explicitly opening portal login (?portal=1)
@@ -316,6 +319,8 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/messages") ||
       pathname.startsWith("/ptm") ||
       pathname.startsWith("/calendar") ||
+      pathname.startsWith("/placements") ||
+      pathname.startsWith("/profile/security") ||
       pathname.startsWith("/certificates") ||
       pathname.startsWith("/staff/payslips") ||
       (pathname.startsWith("/admin/inventory") && session.role === "ACCOUNTANT") ||

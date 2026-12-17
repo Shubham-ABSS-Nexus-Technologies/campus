@@ -1,0 +1,64 @@
+import crypto from "crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { Role } from "@prisma/client";
+import { requireAuth } from "@/lib/auth";
+import { assertTenantId, prisma } from "@/lib/prisma";
+
+export async function GET() {
+  try {
+    const session = await requireAuth([Role.SCHOOL_ADMIN]);
+    const schoolId = assertTenantId(session.schoolId);
+    const keys = await prisma.schoolApiKey.findMany({
+      where: { schoolId },
+      select: { id: true, name: true, keyPrefix: true, isActive: true, lastUsedAt: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+    });
+    return NextResponse.json({ keys });
+  } catch {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const session = await requireAuth([Role.SCHOOL_ADMIN]);
+    const schoolId = assertTenantId(session.schoolId);
+    const { name } = await req.json();
+
+    const rawKey = `cc_live_${crypto.randomBytes(24).toString("hex")}`;
+    const keyHash = crypto.createHash("sha256").update(rawKey).digest("hex");
+    const keyPrefix = rawKey.slice(0, 14);
+
+    const created = await prisma.schoolApiKey.create({
+      data: {
+        schoolId,
+        name: String(name || "Biometric Terminal").trim(),
+        keyPrefix,
+        keyHash,
+      },
+    });
+
+    return NextResponse.json(
+      { id: created.id, name: created.name, keyPrefix, rawKey },
+      { status: 201 }
+    );
+  } catch {
+    return NextResponse.json({ error: "Failed to create API key" }, { status: 400 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await requireAuth([Role.SCHOOL_ADMIN]);
+    const schoolId = assertTenantId(session.schoolId);
+    const id = req.nextUrl.searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+    await prisma.schoolApiKey.updateMany({
+      where: { id, schoolId },
+      data: { isActive: false },
+    });
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Failed to revoke API key" }, { status: 400 });
+  }
+}
