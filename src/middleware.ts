@@ -27,6 +27,7 @@ const SCHOOL_DASHBOARD_PREFIXES = [
   "/certificates",
   "/calendar",
   "/placements",
+  "/alumni",
   "/profile",
 ];
 
@@ -128,6 +129,7 @@ export async function middleware(request: NextRequest) {
       pathname === "/manifest.webmanifest" ||
       pathname === "/api/health" ||
       pathname === "/api/support" ||
+      pathname === "/api/public/demo-lead" ||
       pathname === "/api/auth/demo-login" ||
       pathname === "/api/auth/google/callback" ||
       (pathname === "/api/mobile/bootstrap" && request.method === "GET") ||
@@ -320,6 +322,7 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/ptm") ||
       pathname.startsWith("/calendar") ||
       pathname.startsWith("/placements") ||
+      pathname.startsWith("/alumni") ||
       pathname.startsWith("/profile/security") ||
       pathname.startsWith("/certificates") ||
       pathname.startsWith("/staff/payslips") ||

@@ -173,6 +173,42 @@ export function LandingPageClient() {
   const [activeRole, setActiveRole] = useState(ROLES_SHOWCASE[0]);
   const [annualBilling, setAnnualBilling] = useState(true);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [demoForm, setDemoForm] = useState({
+    schoolName: "",
+    contactName: "",
+    email: "",
+    phone: "",
+    studentCount: "1000",
+    city: "",
+  });
+  const [demoSubmitting, setDemoSubmitting] = useState(false);
+  const [demoSuccess, setDemoSuccess] = useState<string | null>(null);
+  const [demoError, setDemoError] = useState<string | null>(null);
+
+  async function handleDemoLeadSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setDemoSubmitting(true);
+    setDemoError(null);
+    setDemoSuccess(null);
+    try {
+      const res = await fetch("/api/public/demo-lead", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(demoForm),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setDemoError(json.error || "Unable to submit request");
+      } else {
+        setDemoSuccess(json.message || "Demo request received! Our team will reach out shortly.");
+        setDemoForm({ schoolName: "", contactName: "", email: "", phone: "", studentCount: "1000", city: "" });
+      }
+    } catch {
+      setDemoError("Network error while submitting demo request.");
+    } finally {
+      setDemoSubmitting(false);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-white text-slate-900">
@@ -473,6 +509,89 @@ export function LandingPageClient() {
                 {openFaq === idx && <p className="mt-2.5 text-xs text-slate-600 leading-relaxed">{faq.a}</p>}
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Book Live Demo Lead Capture */}
+      <section id="request-demo" className="py-16 bg-slate-50 border-t border-slate-200">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
+            <div className="text-center max-w-2xl mx-auto mb-6">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700">
+                <Sparkles className="h-3.5 w-3.5" /> Free Onboarding &amp; Data Migration
+              </span>
+              <h2 className="mt-3 text-2xl font-bold text-slate-900">Book a Personalized CampusCore Demo</h2>
+              <p className="mt-1.5 text-sm text-slate-600">
+                Launch your school or college subdomain (`yourschool.campuscore.website`) in under 24 hours.
+              </p>
+            </div>
+            {demoSuccess ? (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center text-sm font-medium text-emerald-800">
+                {demoSuccess}
+              </div>
+            ) : (
+              <form onSubmit={handleDemoLeadSubmit} className="grid gap-4 sm:grid-cols-2">
+                <input
+                  required
+                  value={demoForm.schoolName}
+                  onChange={(e) => setDemoForm({ ...demoForm, schoolName: e.target.value })}
+                  placeholder="Institution / School Name *"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
+                />
+                <input
+                  required
+                  value={demoForm.contactName}
+                  onChange={(e) => setDemoForm({ ...demoForm, contactName: e.target.value })}
+                  placeholder="Your Name & Designation *"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
+                />
+                <input
+                  type="email"
+                  required
+                  value={demoForm.email}
+                  onChange={(e) => setDemoForm({ ...demoForm, email: e.target.value })}
+                  placeholder="Official Email *"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
+                />
+                <input
+                  required
+                  value={demoForm.phone}
+                  onChange={(e) => setDemoForm({ ...demoForm, phone: e.target.value })}
+                  placeholder="Phone / WhatsApp Number *"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
+                />
+                <input
+                  value={demoForm.city}
+                  onChange={(e) => setDemoForm({ ...demoForm, city: e.target.value })}
+                  placeholder="City / State"
+                  className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
+                />
+                <select
+                  value={demoForm.studentCount}
+                  onChange={(e) => setDemoForm({ ...demoForm, studentCount: e.target.value })}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
+                >
+                  <option value="200">Under 250 Students</option>
+                  <option value="400">250 - 500 Students</option>
+                  <option value="1000">500 - 1,500 Students</option>
+                  <option value="2000">1,500+ Students</option>
+                </select>
+                {demoError && (
+                  <p className="sm:col-span-2 text-xs font-medium text-red-600">{demoError}</p>
+                )}
+                <div className="sm:col-span-2 flex justify-center pt-1">
+                  <button
+                    type="submit"
+                    disabled={demoSubmitting}
+                    className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60 cursor-pointer"
+                  >
+                    {demoSubmitting ? "Submitting..." : "Schedule Free Demo"}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       </section>
