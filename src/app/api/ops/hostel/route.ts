@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { logAudit } from "@/lib/audit";
 
 export async function POST(req: NextRequest) {
   try {
@@ -60,6 +61,14 @@ export async function POST(req: NextRequest) {
           verifiedById: session.userId,
           verifiedAt: new Date(),
         },
+      });
+      void logAudit({
+        schoolId,
+        userId: session.userId,
+        action: "UPDATE",
+        entityType: "GATE_PASS_UPDATED",
+        entityId: String(body.gatePassId),
+        newData: { status: nextStatus },
       });
       return NextResponse.json({ ok: true });
     }

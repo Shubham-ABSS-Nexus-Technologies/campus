@@ -3,6 +3,7 @@ import { BoardType, LeadStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { sendSupportTicketEmail } from "@/lib/email";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const supportSchema = z.object({
   type: z.enum(["SUPPORT_TICKET", "CAREER_APPLICATION"]).default("SUPPORT_TICKET"),
@@ -17,6 +18,10 @@ const supportSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req.headers);
+    if (!checkRateLimit(`support:${ip}`, 10, 60_000).allowed) {
+      return NextResponse.json({ error: "Too many requests. Please wait a minute." }, { status: 429 });
+    }
     const parsed = supportSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(

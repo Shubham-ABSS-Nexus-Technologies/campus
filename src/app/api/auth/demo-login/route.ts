@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { signShortLivedToken } from "@/lib/auth";
 import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const ALLOWED_DEMO_EMAILS = new Set([
   "admin@sunrise.com",
@@ -15,6 +16,10 @@ const ALLOWED_DEMO_EMAILS = new Set([
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req.headers);
+    if (!checkRateLimit(`demo-login:${ip}`, 10, 60_000).allowed) {
+      return NextResponse.json({ error: "Too many requests. Wait a minute." }, { status: 429 });
+    }
     const host = getRequestHost(req.headers) ?? "";
     const hostname = host.split(":")[0].toLowerCase().trim();
     const isDemoHost =

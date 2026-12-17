@@ -38,3 +38,14 @@ export async function recordAuditLog(params: AuditParams) {
     },
   });
 }
+
+/**
+ * Non-blocking audit logger that never throws into primary user flows.
+ */
+export async function logAudit(params: AuditParams): Promise<void> {
+  try {
+    await recordAuditLog(params);
+  } catch (err) {
+    console.warn("[AUDIT_LOG_SKIPPED]", err);
+  }
+}

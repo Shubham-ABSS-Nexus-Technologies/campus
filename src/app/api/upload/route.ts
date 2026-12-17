@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId } from "@/lib/prisma";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   ALLOWED_UPLOAD_TYPES,
   MAX_UPLOAD_BYTES,
@@ -15,6 +16,10 @@ import {
  */
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req.headers);
+    if (!checkRateLimit(`upload:${ip}`, 20, 60_000).allowed) {
+      return NextResponse.json({ error: "Too many upload requests. Please wait a minute." }, { status: 429 });
+    }
     const session = await requireAuth();
     const schoolId = assertTenantId(session.schoolId);
     const ct = req.headers.get("content-type") ?? "";

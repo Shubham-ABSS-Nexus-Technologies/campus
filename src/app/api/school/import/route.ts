@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { encryptField } from "@/lib/crypto";
+import { logAudit } from "@/lib/audit";
 
 interface ImportRowInput {
   fullName: string;
@@ -231,6 +232,15 @@ export async function POST(req: NextRequest) {
         });
       }
     }
+
+    void logAudit({
+      schoolId,
+      userId: session.userId,
+      action: "CREATE",
+      entityType: "BULK_USERS_IMPORTED",
+      entityId: schoolId,
+      newData: { type, createdCount, skippedCount, errorCount },
+    });
 
     return NextResponse.json({
       createdCount,
