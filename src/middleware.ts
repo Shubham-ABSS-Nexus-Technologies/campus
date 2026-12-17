@@ -19,6 +19,9 @@ const SCHOOL_DASHBOARD_PREFIXES = [
   "/accountant",
   "/gatekeeper",
   "/ops",
+  "/leaves",
+  "/staff",
+  "/notices",
 ];
 
 function matchesPrefix(pathname: string, prefixes: string[]): boolean {
@@ -301,6 +304,9 @@ export async function middleware(request: NextRequest) {
     const activePerms = session.activePermissions ?? [];
     const roleCode = session.activeRoleCode;
     const hasOpsSubpageAccess =
+      pathname.startsWith("/leaves") ||
+      pathname.startsWith("/notices") ||
+      pathname.startsWith("/staff/payslips") ||
       (pathname.startsWith("/student/report-card") && (session.role === "PARENT" || session.role === "SCHOOL_ADMIN")) ||
       (pathname.startsWith("/admin/library") && (activePerms.includes("library.manage") || roleCode === "LIBRARIAN")) ||
       (pathname.startsWith("/admin/transport") && (activePerms.includes("transport.manage") || roleCode === "TRANSPORT_MANAGER")) ||

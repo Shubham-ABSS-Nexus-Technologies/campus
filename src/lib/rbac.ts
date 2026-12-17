@@ -100,6 +100,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
   ],
   SCHOOL_ADMIN: [
     { label: "Command Center", href: "/admin", icon: "LayoutDashboard", group: "Overview" },
+    { label: "Principal Analytics", href: "/admin/analytics", icon: "BarChart3", group: "Overview" },
 
     { label: "Academics Setup", href: "/admin/academics", icon: "BookOpen", group: "Academics" },
     { label: "AI Academic Co-Pilot", href: "/admin/ai-assistant", icon: "Sparkles", group: "Academics" },
@@ -123,6 +124,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
 
     { label: "Communication Hub", href: "/admin/communication", icon: "Megaphone", group: "Governance" },
     { label: "Notice Board", href: "/notices", icon: "Megaphone", group: "Governance" },
+    { label: "Leave Approvals", href: "/leaves", icon: "Calendar", group: "Governance" },
     { label: "Billing & Plan", href: "/admin/billing", icon: "CreditCard", group: "Governance" },
     { label: "Audit Logs", href: "/admin/audit-logs", icon: "ShieldAlert", group: "Governance" },
     { label: "Campus Helpdesk", href: "/admin/helpdesk", icon: "LifeBuoy", group: "Governance" },
@@ -150,6 +152,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "AI Teaching Tools", href: "/teacher/ai-tools", icon: "Sparkles", badge: "AI" },
     { label: "AI Co-Pilot", href: "/teacher/ai-assistant", icon: "Sparkles", badge: "NEW" },
     { label: "Helpdesk", href: "/teacher/helpdesk", icon: "LifeBuoy" },
+    { label: "Leaves", href: "/leaves", icon: "Calendar" },
   ],
   STUDENT: [
     { label: "My Dashboard", href: "/student", icon: "LayoutDashboard" },
@@ -159,6 +162,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Proctored Exams", href: "/student/online-exams", icon: "ShieldCheck" },
     { label: "Exam Results & NEP", href: "/student/results", icon: "Award" },
     { label: "Helpdesk", href: "/student/helpdesk", icon: "LifeBuoy" },
+    { label: "Leaves", href: "/leaves", icon: "Calendar" },
   ],
   PARENT: [
     { label: "Ward Overview", href: "/parent", icon: "LayoutDashboard" },
@@ -173,6 +177,8 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
   ACCOUNTANT: [
     { label: "Accounts Overview", href: "/accountant", icon: "LayoutDashboard" },
     { label: "Fee Management & Desk", href: "/accountant/fees", icon: "IndianRupee" },
+    { label: "Staff Payroll", href: "/accountant/payroll", icon: "Wallet" },
+    { label: "Expense Ledger", href: "/accountant/expenses", icon: "Receipt" },
     { label: "Tally & Integrations", href: "/accountant/integrations", icon: "Download" },
   ],
   GATEKEEPER: [

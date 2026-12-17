@@ -3,6 +3,8 @@ import { ApprovalStatus, Role } from "@prisma/client";
 import { z } from "zod";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { sendEmail } from "@/lib/email";
+import { logAudit } from "@/lib/audit";
 
 const leaveSchema = z.object({
   studentId: z.string().optional(),
@@ -80,12 +82,34 @@ export async function PATCH(req: NextRequest) {
     const schoolId = assertTenantId(session.schoolId);
     const { id, status } = await req.json();
 
+    const existing = await prisma.leaveApplication.findFirst({
+      where: { id, schoolId },
+      include: { applicant: { select: { email: true, name: true } } },
+    });
+
     await prisma.leaveApplication.updateMany({
       where: { id, schoolId },
       data: {
         status: status as ApprovalStatus,
         reviewedById: session.userId,
       },
+    });
+
+    if (existing?.applicant?.email) {
+      void sendEmail({
+        to: existing.applicant.email,
+        subject: `Leave Application ${status}`,
+        html: `<p>Dear <strong>${existing.applicant.name}</strong>,</p><p>Your leave request (${existing.fromDate.toISOString().slice(0, 10)} to ${existing.toDate.toISOString().slice(0, 10)}) has been <strong>${status}</strong>.</p>`,
+      });
+    }
+
+    void logAudit({
+      schoolId,
+      userId: session.userId,
+      action: "UPDATE",
+      entityType: "LEAVE_STATUS_UPDATED",
+      entityId: String(id),
+      newData: { status },
     });
 
     return NextResponse.json({ ok: true });

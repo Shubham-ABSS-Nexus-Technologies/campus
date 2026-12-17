@@ -18,7 +18,7 @@ export default async function AccountantDashboard() {
   today.setHours(0, 0, 0, 0);
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
 
-  const [feeAgg, todayAgg, monthAgg, pendingInvoices, recentPayments] = await Promise.all([
+  const [feeAgg, todayAgg, monthAgg, payrollAgg, expenseAgg, pendingInvoices, recentPayments] = await Promise.all([
     prisma.feePayment.aggregate({
       where: { schoolId, status: "SUCCESS" },
       _sum: { amount: true },
@@ -30,6 +30,14 @@ export default async function AccountantDashboard() {
     }),
     prisma.feePayment.aggregate({
       where: { schoolId, status: "SUCCESS", paidAt: { gte: monthStart } },
+      _sum: { amount: true },
+    }),
+    prisma.payrollRun.aggregate({
+      where: { schoolId, status: "PAID" },
+      _sum: { netPay: true },
+    }),
+    prisma.schoolExpense.aggregate({
+      where: { schoolId },
       _sum: { amount: true },
     }),
     prisma.feeInvoice.findMany({
@@ -50,6 +58,7 @@ export default async function AccountantDashboard() {
   const totalCollected = Number(feeAgg._sum.amount ?? 0);
   const todayCollected = Number(todayAgg._sum.amount ?? 0);
   const monthCollected = Number(monthAgg._sum.amount ?? 0);
+  const netCashflow = totalCollected - (Number(payrollAgg._sum.netPay ?? 0) + Number(expenseAgg._sum.amount ?? 0));
   const todayReceiptsCount = todayAgg._count.id ?? 0;
   const pendingDues = pendingInvoices.reduce(
     (s, inv) => s + Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount)),
@@ -97,6 +106,7 @@ export default async function AccountantDashboard() {
             <div>
               <p className="text-xs font-medium text-slate-500">This Month&apos;s Collection</p>
               <p className="text-2xl font-bold text-indigo-700 mt-1">{formatCurrencyINR(monthCollected)}</p>
+              <p className="text-xs text-slate-400">Net Cashflow: {formatCurrencyINR(netCashflow)}</p>
             </div>
             <IndianRupee className="h-8 w-8 text-indigo-600" />
           </CardContent>
