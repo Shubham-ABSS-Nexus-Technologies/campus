@@ -5,6 +5,7 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { encryptField } from "@/lib/crypto";
 import { logAudit } from "@/lib/audit";
+import { checkStudentSeatLimit } from "@/lib/plan-limits";
 
 interface ImportRowInput {
   fullName: string;
@@ -42,6 +43,13 @@ export async function POST(req: NextRequest) {
     }
     if (rows.length > 500) {
       return NextResponse.json({ error: "Maximum 500 rows per batch." }, { status: 400 });
+    }
+
+    if (type === "students") {
+      const seatCheck = await checkStudentSeatLimit(schoolId, rows.length);
+      if (!seatCheck.allowed) {
+        return NextResponse.json({ error: seatCheck.message }, { status: 402 });
+      }
     }
 
     const normalizedEmails = rows

@@ -93,6 +93,7 @@ export const ROLE_ALLOWED_PREFIXES: Record<Role, string[]> = {
 export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
   SUPER_ADMIN: [
     { label: "Platform Overview", href: "/super-admin", icon: "LayoutDashboard" },
+    { label: "SaaS Revenue", href: "/super-admin/revenue", icon: "IndianRupee" },
     { label: "Tenant SaaS Controls", href: "/super-admin/schools", icon: "Building2" },
     { label: "Demo Lead CRM", href: "/super-admin/leads", icon: "UserPlus" },
     { label: "Account & Security", href: "/super-admin/settings", icon: "ShieldCheck" },
@@ -121,6 +122,8 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Events, Inventory & CMS", href: "/admin/campus-hub", icon: "Calendar", group: "Finance & Operations" },
 
     { label: "Communication Hub", href: "/admin/communication", icon: "Megaphone", group: "Governance" },
+    { label: "Notice Board", href: "/notices", icon: "Megaphone", group: "Governance" },
+    { label: "Billing & Plan", href: "/admin/billing", icon: "CreditCard", group: "Governance" },
     { label: "Audit Logs", href: "/admin/audit-logs", icon: "ShieldAlert", group: "Governance" },
     { label: "Campus Helpdesk", href: "/admin/helpdesk", icon: "LifeBuoy", group: "Governance" },
     { label: "Roles & Permissions", href: "/admin/settings/roles", icon: "ShieldCheck", group: "Governance" },

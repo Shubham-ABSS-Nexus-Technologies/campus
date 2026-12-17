@@ -6,6 +6,7 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { encryptField } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
+import { checkStudentSeatLimit } from "@/lib/plan-limits";
 
 const enrollSchema = z.object({
   enquiryId: z.string().optional(),
@@ -35,6 +36,11 @@ export async function POST(req: NextRequest) {
     });
     if (!section) {
       return NextResponse.json({ error: "Section not found" }, { status: 404 });
+    }
+
+    const seatCheck = await checkStudentSeatLimit(schoolId, 1);
+    if (!seatCheck.allowed) {
+      return NextResponse.json({ error: seatCheck.message }, { status: 402 });
     }
 
     const passwordHash = await hashPassword("Demo@123");
