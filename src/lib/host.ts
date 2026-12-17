@@ -17,7 +17,18 @@ export const RESERVED_SUBDOMAINS = [
   "support",
   "billing",
   "superadmin",
+  "demo",
+  "hub",
+  "jobs",
 ] as const;
+
+export const SAAS_SUBDOMAIN_REWRITES: Record<string, string> = {
+  demo: "/demo-portal",
+  status: "/status",
+  support: "/support",
+  hub: "/campus-hub",
+  jobs: "/jobs",
+};
 
 export function getAppDomain(): string {
   const configured = process.env.NEXT_PUBLIC_APP_DOMAIN ?? process.env.NEXT_PUBLIC_ROOT_DOMAIN;
@@ -85,6 +96,7 @@ export function isReservedSubdomain(slug: string): boolean {
 export interface HostClassification {
   zone: HostZone;
   tenantSlug: string | null;
+  saasSubdomain?: string | null;
   hostname: string;
 }
 
@@ -119,24 +131,30 @@ export function classifyHost(
       return { zone: "PLATFORM_ADMIN", tenantSlug: null, hostname };
     }
     if (sub === "www" || sub === "") {
-      return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };
+      return { zone: "ROOT_MARKETING", tenantSlug: null, saasSubdomain: null, hostname };
     }
-    return { zone: "SCHOOL_TENANT", tenantSlug: sub, hostname };
+    if (SAAS_SUBDOMAIN_REWRITES[sub]) {
+      return { zone: "ROOT_MARKETING", tenantSlug: null, saasSubdomain: sub, hostname };
+    }
+    return { zone: "SCHOOL_TENANT", tenantSlug: sub, saasSubdomain: null, hostname };
   }
 
   if (hostname === appDomain || hostname === `www.${appDomain}`) {
-    return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };
+    return { zone: "ROOT_MARKETING", tenantSlug: null, saasSubdomain: null, hostname };
   }
 
   if (hostname.endsWith(`.${appDomain}`)) {
     const sub = hostname.slice(0, -`.${appDomain}`.length);
     if (sub === adminSubdomain) {
-      return { zone: "PLATFORM_ADMIN", tenantSlug: null, hostname };
+      return { zone: "PLATFORM_ADMIN", tenantSlug: null, saasSubdomain: null, hostname };
     }
     if (sub === "www" || sub === "") {
-      return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };
+      return { zone: "ROOT_MARKETING", tenantSlug: null, saasSubdomain: null, hostname };
     }
-    return { zone: "SCHOOL_TENANT", tenantSlug: sub, hostname };
+    if (SAAS_SUBDOMAIN_REWRITES[sub]) {
+      return { zone: "ROOT_MARKETING", tenantSlug: null, saasSubdomain: sub, hostname };
+    }
+    return { zone: "SCHOOL_TENANT", tenantSlug: sub, saasSubdomain: null, hostname };
   }
 
   return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };

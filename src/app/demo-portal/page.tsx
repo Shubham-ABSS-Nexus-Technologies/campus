@@ -1,0 +1,48 @@
+import Link from "next/link";
+import { School, Sparkles } from "lucide-react";
+import { DemoPortalClient } from "@/components/saas/DemoPortalClient";
+
+export const dynamic = "force-dynamic";
+
+export default function DemoPortalPage() {
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
+          <Link href="/" className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-600 text-white">
+              <School className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-base font-bold text-slate-900 leading-none">CampusCore</p>
+              <p className="text-[11px] text-slate-500">Interactive Live Sandbox</p>
+            </div>
+          </Link>
+          <div className="flex items-center gap-3 text-xs font-semibold">
+            <Link href="/status" className="text-slate-600 hover:text-slate-900">System Status</Link>
+            <Link href="/support" className="text-slate-600 hover:text-slate-900">Support</Link>
+            <Link href="/book-demo" className="rounded-lg bg-red-600 px-3.5 py-2 text-white hover:bg-red-500">
+              Book Demo
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <div className="mb-10 max-w-3xl">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 border border-red-200">
+            <Sparkles className="h-3.5 w-3.5" /> Sunrise Public School Live Demo Tenant
+          </span>
+          <h1 className="mt-4 text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
+            Explore CampusCore ERP in 1 Click
+          </h1>
+          <p className="mt-3 text-base text-slate-600">
+            No signup or password typing needed. Pick any role below to jump straight into a live, database-backed workspace on <span className="font-mono text-slate-800">sunrise.campuscore.website</span>.
+          </p>
+        </div>
+
+        <DemoPortalClient />
+      </main>
+    </div>
+  );
+}

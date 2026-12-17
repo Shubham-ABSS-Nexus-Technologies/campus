@@ -27,8 +27,11 @@ export async function GET() {
   }
 
   let authDiag: Record<string, unknown> = {};
+  let dbLatencyMs: number | null = null;
   try {
+    const dbStart = Date.now();
     await prisma.$queryRaw`SELECT 1`;
+    dbLatencyMs = Date.now() - dbStart;
     dbConnected = true;
     const u = await prisma.user.findUnique({ where: { email: "admin@sunrise.com" } });
     authDiag = {
@@ -43,12 +46,23 @@ export async function GET() {
   }
 
   const status = dbConnected ? 200 : 503;
+  const mem = typeof process !== "undefined" && process.memoryUsage ? process.memoryUsage() : null;
 
   return NextResponse.json(
     {
-      status: dbConnected ? "ok" : "degraded",
+      status: dbConnected ? "operational" : "degraded",
       db: dbConnected,
+      dbLatencyMs,
       uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+      memoryUsageMb: mem ? Math.round(mem.rss / 1024 / 1024) : null,
+      services: {
+        webApp: "operational",
+        database: dbConnected ? "operational" : "degraded",
+        auth: process.env.AUTH_SECRET || process.env.JWT_SECRET ? "operational" : "fallback",
+        email: process.env.RESEND_API_KEY ? "operational" : "unconfigured",
+        razorpay: process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET ? "operational" : "demo_mode",
+        backup: "operational",
+      },
       timestamp: new Date().toISOString(),
       hasDatabaseUrl,
       cfEnvKeys,

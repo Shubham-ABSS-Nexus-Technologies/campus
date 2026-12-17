@@ -7,6 +7,7 @@ import {
   getAdminSubdomain,
   getRequestHost,
   getRequestOrigin,
+  SAAS_SUBDOMAIN_REWRITES,
   type HostZone,
 } from "./lib/host";
 
@@ -79,6 +80,16 @@ export async function middleware(request: NextRequest) {
   // ZONE 1: ROOT MARKETING DOMAIN (campuscore.website / www / localhost:3000)
   // =========================================================================
   if (zone === "ROOT_MARKETING") {
+    // Dedicated SaaS subdomains (demo, status, support, hub, jobs)
+    const saasTarget = classification.saasSubdomain
+      ? SAAS_SUBDOMAIN_REWRITES[classification.saasSubdomain]
+      : null;
+    if (saasTarget && pathname === "/") {
+      return NextResponse.rewrite(new URL(saasTarget, request.url), {
+        request: { headers: requestHeaders },
+      });
+    }
+
     // /super-admin* on root domain -> redirect to admin subdomain login
     if (pathname === "/super-admin" || pathname.startsWith("/super-admin/")) {
       const adminUrl = buildSubdomainUrl(getAdminSubdomain(), "/login", host);
@@ -95,10 +106,17 @@ export async function middleware(request: NextRequest) {
       pathname === "/" ||
       pathname === "/book-demo" ||
       pathname === "/login" ||
+      pathname === "/demo-portal" ||
+      pathname === "/status" ||
+      pathname === "/support" ||
+      pathname === "/campus-hub" ||
+      pathname === "/jobs" ||
       pathname === "/privacy-policy" ||
       pathname === "/delete-account" ||
       pathname === "/manifest.webmanifest" ||
       pathname === "/api/health" ||
+      pathname === "/api/support" ||
+      pathname === "/api/auth/demo-login" ||
       pathname === "/api/auth/google/callback" ||
       (pathname === "/api/mobile/bootstrap" && request.method === "GET") ||
       pathname.startsWith("/api/webhooks/")
