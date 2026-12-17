@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
-import { sendEmail } from "@/lib/mail";
+import { signShortLivedToken } from "@/lib/auth";
+import { getRequestOrigin } from "@/lib/host";
+import { sendEmail, sendPasswordResetLinkEmail } from "@/lib/email";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
@@ -13,7 +15,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const step = body.step as "request" | "reset";
+    const step = (body.step as "request" | "reset" | "link" | undefined) ?? "link";
     const email = String(body.email ?? "").toLowerCase().trim();
 
     if (!email) {
@@ -31,6 +33,26 @@ export async function POST(req: NextRequest) {
         resetOtpExpiresAt: true,
       },
     });
+
+    if (step === "link") {
+      if (user && user.isActive) {
+        const token = await signShortLivedToken(
+          { userId: user.id, purpose: "password_reset" },
+          "1h"
+        );
+        const origin = getRequestOrigin(req.headers);
+        const resetUrl = `${origin}/reset-password?token=${encodeURIComponent(token)}`;
+        await sendPasswordResetLinkEmail({
+          to: user.email,
+          name: user.name,
+          resetUrl,
+        });
+      }
+      return NextResponse.json({
+        ok: true,
+        message: "If an account exists for that email, a password reset link has been sent.",
+      });
+    }
 
     if (step === "request") {
       if (user && user.isActive) {

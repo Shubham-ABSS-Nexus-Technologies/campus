@@ -26,13 +26,17 @@ function wrapEmailLayout(title: string, bodyHtml: string): string {
   </div>`;
 }
 
-export async function sendEmail({ to, subject, html }: SendMailParams): Promise<void> {
+export async function sendEmail({
+  to,
+  subject,
+  html,
+}: SendMailParams): Promise<{ ok: boolean; skipped?: boolean }> {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM ?? "CampusCore <noreply@campuscore.app>";
+  const from = process.env.EMAIL_FROM ?? "CampusCore <noreply@campuscore.website>";
 
   if (!apiKey) {
     console.info(`[MAIL_MOCK] To: ${to} | Subject: ${subject}`);
-    return;
+    return { ok: true, skipped: true };
   }
 
   try {
@@ -46,10 +50,56 @@ export async function sendEmail({ to, subject, html }: SendMailParams): Promise<
     });
     if (!res.ok) {
       console.error("[MAIL_ERROR]", await res.text());
+      return { ok: false };
     }
+    return { ok: true };
   } catch (err) {
     console.error("[MAIL_EXCEPTION]", err);
+    return { ok: false };
   }
+}
+
+export async function sendPasswordResetLinkEmail(params: {
+  to: string;
+  name: string;
+  resetUrl: string;
+}) {
+  const html = wrapEmailLayout(
+    "Password Reset Request",
+    `<p>Hello <strong>${params.name}</strong>,</p>
+     <p>We received a request to reset your CampusCore password. Click the button below to set a new password (valid for 1 hour):</p>
+     <p style="margin:20px 0;">
+       <a href="${params.resetUrl}" style="display:inline-block; background:#dc2626; color:#ffffff; padding:11px 20px; border-radius:8px; text-decoration:none; font-weight:600;">
+         Reset Password
+       </a>
+     </p>
+     <p style="font-size:12px; color:#64748b;">If you did not request this, you can safely ignore this email.</p>`
+  );
+  return sendEmail({
+    to: params.to,
+    subject: "Reset Your CampusCore Password",
+    html,
+  });
+}
+
+export async function sendSupportTicketEmail(params: {
+  to: string;
+  name: string;
+  ticketRef: string;
+  subject: string;
+}) {
+  const html = wrapEmailLayout(
+    "Support Request Received",
+    `<p>Hello <strong>${params.name}</strong>,</p>
+     <p>Thank you for contacting CampusCore Support. Your request has been logged with reference <strong>${params.ticketRef}</strong>.</p>
+     <p><strong>Subject:</strong> ${params.subject}</p>
+     <p>Our onboarding &amp; engineering team will respond shortly.</p>`
+  );
+  return sendEmail({
+    to: params.to,
+    subject: `[${params.ticketRef}] Support Request Received`,
+    html,
+  });
 }
 
 export async function sendAbsentAlertEmail(params: {

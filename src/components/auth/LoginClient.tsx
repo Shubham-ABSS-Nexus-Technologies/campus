@@ -248,7 +248,13 @@ export function LoginClient({
                     <ArrowRight className="h-4 w-4" />
                   </button>
 
-                  <div className="flex justify-end">
+                  <div className="flex items-center justify-between gap-2">
+                    <Link
+                      href="/forgot-password"
+                      className="text-xs font-medium text-red-200 hover:text-white underline"
+                    >
+                      Forgot password?
+                    </Link>
                     <button
                       type="button"
                       onClick={() => {
@@ -259,7 +265,7 @@ export function LoginClient({
                       }}
                       className="text-xs font-medium text-red-200 hover:text-white underline cursor-pointer"
                     >
-                      {forgotOpen ? "Close Password Reset" : "Forgot Password?"}
+                      {forgotOpen ? "Close OTP Reset" : "Reset via OTP"}
                     </button>
                   </div>
                 </form>

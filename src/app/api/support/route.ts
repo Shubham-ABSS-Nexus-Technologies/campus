@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { BoardType, LeadStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { sendSupportTicketEmail } from "@/lib/email";
 
 const supportSchema = z.object({
   type: z.enum(["SUPPORT_TICKET", "CAREER_APPLICATION"]).default("SUPPORT_TICKET"),
@@ -44,6 +45,13 @@ export async function POST(req: NextRequest) {
         status: LeadStatus.NEW,
         notes: `[${d.type}] Ref: ${ticketRef} | Subject: ${d.subject} | Details: ${d.message}`,
       },
+    });
+
+    await sendSupportTicketEmail({
+      to: d.email.toLowerCase().trim(),
+      name: d.name.trim(),
+      ticketRef,
+      subject: d.subject,
     });
 
     return NextResponse.json({ ok: true, ticketRef }, { status: 201 });

@@ -20,6 +20,10 @@ export const RESERVED_SUBDOMAINS = [
   "demo",
   "hub",
   "jobs",
+  "auth",
+  "staging",
+  "uat",
+  "vpn",
 ] as const;
 
 export const SAAS_SUBDOMAIN_REWRITES: Record<string, string> = {

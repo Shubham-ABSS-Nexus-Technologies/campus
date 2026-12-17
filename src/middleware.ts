@@ -176,8 +176,8 @@ export async function middleware(request: NextRequest) {
       return NextResponse.next({ request: { headers: requestHeaders } });
     }
 
-    // /login on admin subdomain -> always render login page instead of auto-redirecting
-    if (pathname === "/login") {
+    // /login, /forgot-password, /reset-password on admin subdomain
+    if (pathname === "/login" || pathname === "/forgot-password" || pathname === "/reset-password") {
       return NextResponse.next({ request: { headers: requestHeaders } });
     }
 
@@ -233,11 +233,14 @@ export async function middleware(request: NextRequest) {
 
   const isTenantPublic =
     pathname === "/login" ||
+    pathname === "/forgot-password" ||
+    pathname === "/reset-password" ||
     pathname === "/admission-enquiry" ||
     pathname === "/manifest.webmanifest" ||
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/logout" ||
     pathname === "/api/auth/forgot-password" ||
+    pathname === "/api/auth/reset-password" ||
     pathname === "/api/auth/google" ||
     pathname === "/api/auth/google/exchange" ||
     pathname === "/api/mobile/bootstrap" ||

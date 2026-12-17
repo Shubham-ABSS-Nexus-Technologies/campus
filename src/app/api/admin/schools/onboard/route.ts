@@ -1,0 +1,139 @@
+import { NextRequest, NextResponse } from "next/server";
+import { BoardType, Role } from "@prisma/client";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { hashPassword } from "@/lib/password";
+import { requireAuth } from "@/lib/auth";
+import { buildSubdomainUrl, isReservedSubdomain } from "@/lib/tenant";
+import { getRequestHost } from "@/lib/host";
+import { sendTenantWelcomeEmail } from "@/lib/email";
+import { provisionSchoolDefaults } from "@/lib/school-defaults";
+
+const onboardSchema = z.object({
+  name: z.string().min(3),
+  slug: z.string().min(2).regex(/^[a-z0-9-]+$/),
+  institutionType: z.enum(["SCHOOL", "COLLEGE"]).default("SCHOOL"),
+  board: z.nativeEnum(BoardType).default(BoardType.CBSE),
+  email: z.string().email().optional(),
+  phone: z.string().min(6).optional(),
+  city: z.string().optional(),
+  adminName: z.string().min(2),
+  adminEmail: z.string().email(),
+  subscriptionPlan: z.enum(["STARTER", "PRO", "ENTERPRISE"]).default("PRO"),
+});
+
+export async function POST(req: NextRequest) {
+  try {
+    await requireAuth([Role.SUPER_ADMIN]);
+    const body = await req.json();
+    const parsed = onboardSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+    }
+
+    const d = parsed.data;
+    const slug = d.slug.toLowerCase().trim();
+    const adminEmail = d.adminEmail.toLowerCase().trim();
+
+    if (isReservedSubdomain(slug)) {
+      return NextResponse.json(
+        { error: `Subdomain "${slug}" is reserved and cannot be used.` },
+        { status: 400 }
+      );
+    }
+
+    const [existingSlug, existingEmail] = await Promise.all([
+      prisma.school.findUnique({ where: { slug }, select: { id: true } }),
+      prisma.user.findUnique({ where: { email: adminEmail }, select: { id: true } }),
+    ]);
+    if (existingSlug) {
+      return NextResponse.json({ error: `Subdomain "${slug}" is already taken.` }, { status: 409 });
+    }
+    if (existingEmail) {
+      return NextResponse.json({ error: `Email "${adminEmail}" is already registered.` }, { status: 409 });
+    }
+
+    const tempPassword = `Campus@${Math.random().toString(36).slice(2, 6).toUpperCase()}26`;
+    const passwordHash = await hashPassword(tempPassword);
+    const isCollege = d.institutionType === "COLLEGE";
+
+    const school = await prisma.$transaction(async (tx) => {
+      const created = await tx.school.create({
+        data: {
+          name: d.name.trim(),
+          slug,
+          institutionType: d.institutionType,
+          board: d.board,
+          email: (d.email ?? adminEmail).toLowerCase().trim(),
+          phone: d.phone?.trim() ?? "+91-9999999999",
+          city: d.city?.trim() || null,
+          subscriptionPlan: d.subscriptionPlan,
+          hasHostel: isCollege,
+          hasTransport: !isCollege,
+          hasCourseRegistration: isCollege,
+          hasPlacements: isCollege,
+          hasOnlineExam: isCollege,
+          hasClubs: true,
+          hasLibrary: true,
+          enabledModules: [
+            "ACADEMICS",
+            "ADMISSIONS",
+            "ATTENDANCE",
+            "FEES",
+            "EXAMS",
+            "COMMUNICATION",
+            "LIBRARY",
+          ],
+        },
+      });
+
+      await tx.user.create({
+        data: {
+          schoolId: created.id,
+          name: d.adminName.trim(),
+          email: adminEmail,
+          passwordHash,
+          role: Role.SCHOOL_ADMIN,
+        },
+      });
+
+      await tx.feeHead.createMany({
+        data: [
+          { schoolId: created.id, name: "Tuition Fee" },
+          { schoolId: created.id, name: "Exam Fee" },
+          { schoolId: created.id, name: "Transport Fee" },
+        ],
+      });
+
+      await provisionSchoolDefaults(tx, created.id);
+      return created;
+    });
+
+    const portalUrl = buildSubdomainUrl(school.slug, "/login", getRequestHost(req.headers));
+    await sendTenantWelcomeEmail({
+      adminEmail,
+      adminName: d.adminName.trim(),
+      schoolName: school.name,
+      subdomainUrl: portalUrl,
+      tempPassword,
+    });
+
+    return NextResponse.json(
+      {
+        school,
+        credentials: {
+          portalUrl,
+          email: adminEmail,
+          tempPassword,
+        },
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Failed to onboard institution";
+    return NextResponse.json(
+      { error: msg },
+      { status: msg === "UNAUTHORIZED" ? 401 : msg === "FORBIDDEN" ? 403 : 400 }
+    );
+  }
+}
