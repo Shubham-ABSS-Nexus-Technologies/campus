@@ -121,6 +121,8 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Library Manager", href: "/admin/library", icon: "Library", group: "Finance & Operations" },
     { label: "Expenses & Ledger", href: "/admin/expenses", icon: "Receipt", group: "Finance & Operations" },
     { label: "Events, Inventory & CMS", href: "/admin/campus-hub", icon: "Calendar", group: "Finance & Operations" },
+    { label: "Asset Inventory", href: "/admin/inventory", icon: "Briefcase", group: "Finance & Operations" },
+    { label: "Academic Calendar", href: "/calendar", icon: "Calendar", group: "Academics" },
 
     { label: "Communication Hub", href: "/admin/communication", icon: "Megaphone", group: "Governance" },
     { label: "Notice Board", href: "/notices", icon: "Megaphone", group: "Governance" },
@@ -157,6 +159,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Study Materials", href: "/teacher/materials", icon: "BookOpen" },
     { label: "Messages", href: "/messages", icon: "Megaphone" },
     { label: "PTM Scheduler", href: "/ptm", icon: "Calendar" },
+    { label: "Academic Calendar", href: "/calendar", icon: "Calendar" },
     { label: "Leaves", href: "/leaves", icon: "Calendar" },
   ],
   STUDENT: [
@@ -169,6 +172,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Helpdesk", href: "/student/helpdesk", icon: "LifeBuoy" },
     { label: "Academics & Materials", href: "/student/academics", icon: "BookOpen" },
     { label: "My Certificates", href: "/student/certificates", icon: "FileBadge" },
+    { label: "Academic Calendar", href: "/calendar", icon: "Calendar" },
     { label: "Leaves", href: "/leaves", icon: "Calendar" },
   ],
   PARENT: [
@@ -179,6 +183,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Notices & Leaves", href: "/parent/notices", icon: "Megaphone" },
     { label: "Messages", href: "/messages", icon: "Megaphone" },
     { label: "PTM Booking", href: "/ptm", icon: "Calendar" },
+    { label: "Academic Calendar", href: "/calendar", icon: "Calendar" },
     { label: "Events & Calendar", href: "/parent/events", icon: "Calendar" },
     { label: "Gate Pass (QR)", href: "/parent/gatepass", icon: "QrCode" },
     { label: "Helpdesk", href: "/parent/helpdesk", icon: "LifeBuoy" },
@@ -188,6 +193,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Fee Management & Desk", href: "/accountant/fees", icon: "IndianRupee" },
     { label: "Staff Payroll", href: "/accountant/payroll", icon: "Wallet" },
     { label: "Expense Ledger", href: "/accountant/expenses", icon: "Receipt" },
+    { label: "Asset Inventory", href: "/admin/inventory", icon: "Briefcase" },
     { label: "Tally & Integrations", href: "/accountant/integrations", icon: "Download" },
   ],
   GATEKEEPER: [

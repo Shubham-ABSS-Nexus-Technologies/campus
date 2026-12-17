@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
+import { invalidateTenantCache } from "@/lib/tenant-cache";
 
 export async function PATCH(req: NextRequest) {
   try {
@@ -22,6 +23,10 @@ export async function PATCH(req: NextRequest) {
         whatsappEnabled: Boolean(body.whatsappEnabled),
         phone: body.phone,
         email: body.email,
+        ...(typeof body.primaryColor === "string" && body.primaryColor ? { primaryColor: body.primaryColor } : {}),
+        ...(typeof body.accentColor === "string" && body.accentColor ? { accentColor: body.accentColor } : {}),
+        ...(typeof body.tagline === "string" ? { tagline: body.tagline || null } : {}),
+        ...(typeof body.customDomain === "string" ? { customDomain: body.customDomain.trim().toLowerCase() || null } : {}),
         ...(body.institutionType === "SCHOOL" || body.institutionType === "COLLEGE"
           ? { institutionType: body.institutionType }
           : {}),
@@ -47,6 +52,7 @@ export async function PATCH(req: NextRequest) {
       newData: { name: updated.name, affiliationNo: updated.affiliationNo },
     });
 
+    invalidateTenantCache(schoolId, prev?.slug);
     return NextResponse.json({ school: updated });
   } catch {
     return NextResponse.json({ error: "Failed to save settings" }, { status: 400 });

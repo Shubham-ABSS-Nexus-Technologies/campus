@@ -25,6 +25,7 @@ const SCHOOL_DASHBOARD_PREFIXES = [
   "/messages",
   "/ptm",
   "/certificates",
+  "/calendar",
 ];
 
 function matchesPrefix(pathname: string, prefixes: string[]): boolean {
@@ -80,6 +81,9 @@ export async function middleware(request: NextRequest) {
   requestHeaders.set("x-host-zone", zone);
   if (classification.tenantSlug) {
     requestHeaders.set("x-tenant-slug", classification.tenantSlug);
+  }
+  if (classification.customDomain) {
+    requestHeaders.set("x-custom-domain", classification.customDomain);
   }
 
   // =========================================================================
@@ -311,8 +315,10 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/notices") ||
       pathname.startsWith("/messages") ||
       pathname.startsWith("/ptm") ||
+      pathname.startsWith("/calendar") ||
       pathname.startsWith("/certificates") ||
       pathname.startsWith("/staff/payslips") ||
+      (pathname.startsWith("/admin/inventory") && session.role === "ACCOUNTANT") ||
       (pathname.startsWith("/student/report-card") && (session.role === "PARENT" || session.role === "SCHOOL_ADMIN")) ||
       (pathname.startsWith("/admin/library") && (activePerms.includes("library.manage") || roleCode === "LIBRARIAN")) ||
       (pathname.startsWith("/admin/transport") && (activePerms.includes("transport.manage") || roleCode === "TRANSPORT_MANAGER")) ||

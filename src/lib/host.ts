@@ -101,6 +101,7 @@ export interface HostClassification {
   zone: HostZone;
   tenantSlug: string | null;
   saasSubdomain?: string | null;
+  customDomain?: string | null;
   hostname: string;
 }
 
@@ -126,7 +127,11 @@ export function classifyHost(
   }
 
   if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "") {
-    return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };
+    if (hostname && !hostname.endsWith(".workers.dev")) {
+    return { zone: "SCHOOL_TENANT", tenantSlug: null, customDomain: hostname, hostname };
+  }
+
+  return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };
   }
 
   if (hostname.endsWith(".localhost")) {
@@ -159,6 +164,10 @@ export function classifyHost(
       return { zone: "ROOT_MARKETING", tenantSlug: null, saasSubdomain: sub, hostname };
     }
     return { zone: "SCHOOL_TENANT", tenantSlug: sub, saasSubdomain: null, hostname };
+  }
+
+  if (hostname && !hostname.endsWith(".workers.dev")) {
+    return { zone: "SCHOOL_TENANT", tenantSlug: null, customDomain: hostname, hostname };
   }
 
   return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };

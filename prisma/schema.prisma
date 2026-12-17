@@ -250,6 +250,9 @@ model School {
   name             String
   slug             String    @unique // Used as subdomain: <slug>.campuscore.app
   customDomain     String?   @unique @map("custom_domain")
+  primaryColor     String    @default("#dc2626") @map("primary_color")
+  accentColor      String    @default("#0f172a") @map("accent_color")
+  tagline          String?
   board            BoardType @default(CBSE)
   affiliationNo    String?   @map("affiliation_no")
   email            String
