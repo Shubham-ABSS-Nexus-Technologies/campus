@@ -1,0 +1,120 @@
+import { NextRequest, NextResponse } from "next/server";
+import { AiFeature, Prisma, Role } from "@prisma/client";
+import { requireAuth } from "@/lib/auth";
+import { assertTenantId, prisma } from "@/lib/prisma";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+function buildPrompt(mode: string, payload: Record<string, string>): string {
+  if (mode === "LESSON_PLAN") {
+    return `Create a structured classroom lesson plan for Subject: ${payload.subject}, Chapter: ${payload.chapter}, Duration: ${payload.duration || "45 mins"}, Learning Objectives: ${payload.objectives || "Concept mastery"}. Include Warm-up, Core Instruction, Activity, and Assessment.`;
+  }
+  if (mode === "CIRCULAR") {
+    return `Write an official school/college circular on Topic: ${payload.topic}, Audience: ${payload.audience || "Parents & Students"}, Tone: ${payload.tone || "Formal"}. Include Subject, Date placeholder, Body, and Principal sign-off.`;
+  }
+  return `Generate a balanced ${payload.difficulty || "Medium"} Question Paper / Worksheet for Class: ${payload.className}, Subject: ${payload.subject}, Topic: ${payload.topic}, Question Types: ${payload.questionTypes || "MCQ, Short Answer, Long Answer"}, Total Marks: ${payload.totalMarks || "50"}. Include clear sections and answer key hints.`;
+}
+
+function buildFallbackTemplate(mode: string, payload: Record<string, string>): string {
+  if (mode === "LESSON_PLAN") {
+    return `# Lesson Plan: ${payload.chapter || "Topic"}\nSubject: ${payload.subject || "General"} | Duration: ${payload.duration || "45 mins"}\n\n## Learning Objectives\n- ${payload.objectives || "Understand core concepts and apply them to practical examples."}\n\n## 1. Warm-Up (5 mins)\n- Quick recap of previous class and 2 probing questions.\n\n## 2. Core Instruction (20 mins)\n- Explain key definitions, diagrams, and worked examples.\n\n## 3. Guided Practice / Activity (15 mins)\n- Pair activity solving 3 graded problems.\n\n## 4. Exit Ticket & Homework (5 mins)\n- 2 quick check questions + textbook practice set.`;
+  }
+  if (mode === "CIRCULAR") {
+    return `OFFICIAL CIRCULAR / NOTICE\n\nDate: ${new Date().toLocaleDateString("en-IN")}\nTo: ${payload.audience || "All Parents & Students"}\nSubject: ${payload.topic || "Important Campus Announcement"}\n\nDear ${payload.audience || "Parents and Students"},\n\nThis is to inform you regarding "${payload.topic || "the upcoming school schedule"}". Please ensure timely compliance and reach out to the class coordinator or campus office for any clarification.\n\nWarm regards,\nPrincipal / Campus Administration`;
+  }
+  return `# Question Paper: ${payload.subject || "Subject"} (${payload.className || "Class"})\nTopic: ${payload.topic || "Unit Assessment"} | Difficulty: ${payload.difficulty || "Medium"} | Max Marks: ${payload.totalMarks || "50"}\n\n## Section A — Multiple Choice Questions (10 x 1 = 10 Marks)\n1. Define the primary principle of ${payload.topic || "this unit"}.\n2. Identify the correct application example.\n\n## Section B — Short Answer Questions (5 x 4 = 20 Marks)\n1. Explain two real-world applications of ${payload.topic || "the concept"}.\n2. Compare key properties with suitable examples.\n\n## Section C — Long Answer / Analytical (2 x 10 = 20 Marks)\n1. Derive and illustrate the complete workflow with a labeled diagram.`;
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const session = await requireAuth([Role.TEACHER, Role.SCHOOL_ADMIN]);
+    const schoolId = assertTenantId(session.schoolId);
+
+    if (!checkRateLimit(`ai-gen:${schoolId}:${session.userId}`, 15, 60_000).allowed) {
+      return NextResponse.json({ error: "Rate limit exceeded. Please wait a minute." }, { status: 429 });
+    }
+
+    const body = await req.json();
+    const mode = String(body?.mode ?? "QUESTION_PAPER").toUpperCase();
+    const payload = (body?.payload ?? {}) as Record<string, string>;
+    const prompt = buildPrompt(mode, payload);
+
+    let content = "";
+    let provider = "TEMPLATE_FALLBACK";
+
+    const geminiKey = process.env.GEMINI_API_KEY;
+    const openaiKey = process.env.OPENAI_API_KEY;
+
+    if (geminiKey) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+          }
+        );
+        if (res.ok) {
+          const json = await res.json();
+          const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (text) {
+            content = String(text);
+            provider = "GEMINI_2_5_FLASH";
+          }
+        }
+      } catch {
+        // Fallback cleanly
+      }
+    } else if (openaiKey) {
+      try {
+        const res = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${openaiKey}`,
+          },
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            messages: [{ role: "user", content: prompt }],
+          }),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          const text = json?.choices?.[0]?.message?.content;
+          if (text) {
+            content = String(text);
+            provider = "OPENAI";
+          }
+        }
+      } catch {
+        // Fallback cleanly
+      }
+    }
+
+    if (!content) {
+      content = buildFallbackTemplate(mode, payload);
+    }
+
+    const feature =
+      mode === "QUESTION_PAPER" ? AiFeature.QUESTION_PAPER : AiFeature.STUDENT_REMARKS;
+
+    await prisma.aiGenerationLog.create({
+      data: {
+        schoolId,
+        userId: session.userId,
+        feature,
+        promptPayload: { mode, ...payload } as Prisma.InputJsonValue,
+        responsePayload: { content } as Prisma.InputJsonValue,
+        provider,
+      },
+    });
+
+    return NextResponse.json({ content, provider, mode });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "AI generation failed";
+    return NextResponse.json(
+      { error: msg },
+      { status: msg === "UNAUTHORIZED" ? 401 : msg === "FORBIDDEN" ? 403 : 500 }
+    );
+  }
+}

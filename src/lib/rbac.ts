@@ -101,6 +101,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Command Center", href: "/admin", icon: "LayoutDashboard", group: "Overview" },
 
     { label: "Academics Setup", href: "/admin/academics", icon: "BookOpen", group: "Academics" },
+    { label: "AI Academic Co-Pilot", href: "/admin/ai-assistant", icon: "Sparkles", group: "Academics" },
     { label: "Timetable & Substitutions", href: "/admin/timetable", icon: "Calendar", group: "Academics" },
     { label: "Exams & NEP Report", href: "/admin/exams", icon: "GraduationCap", group: "Academics" },
 
@@ -144,6 +145,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "LMS & Online Exams", href: "/teacher/lms", icon: "BookOpen" },
     { label: "Marks Entry", href: "/teacher/marks", icon: "Award" },
     { label: "AI Teaching Tools", href: "/teacher/ai-tools", icon: "Sparkles", badge: "AI" },
+    { label: "AI Co-Pilot", href: "/teacher/ai-assistant", icon: "Sparkles", badge: "NEW" },
     { label: "Helpdesk", href: "/teacher/helpdesk", icon: "LifeBuoy" },
   ],
   STUDENT: [

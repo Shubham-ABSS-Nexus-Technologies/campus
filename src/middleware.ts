@@ -235,9 +235,11 @@ export async function middleware(request: NextRequest) {
     pathname === "/login" ||
     pathname === "/forgot-password" ||
     pathname === "/reset-password" ||
+    pathname === "/admissions" ||
     pathname === "/admission-enquiry" ||
     pathname === "/manifest.webmanifest" ||
     pathname.startsWith("/verify/") ||
+    pathname === "/api/public/admissions" ||
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/logout" ||
     pathname === "/api/auth/forgot-password" ||
