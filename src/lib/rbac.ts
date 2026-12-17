@@ -107,6 +107,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Admissions & Directory", href: "/admin/admissions", icon: "UserPlus", group: "People & HR" },
     { label: "Parent Directory", href: "/admin/parents", icon: "Users", group: "People & HR" },
     { label: "Bulk CSV & Promotion", href: "/admin/students/manage", icon: "Users", group: "People & HR" },
+    { label: "Bulk Student/Staff CSV", href: "/admin/import", icon: "FileText", group: "People & HR" },
     { label: "Certificates & IDs", href: "/admin/certificates", icon: "FileBadge", group: "People & HR" },
     { label: "Staff & HR Directory", href: "/admin/staff", icon: "Briefcase", group: "People & HR" },
     { label: "Payroll & Salary Slips", href: "/admin/payroll", icon: "Wallet", group: "People & HR" },

@@ -7,11 +7,13 @@ export const ALLOWED_UPLOAD_TYPES = new Set([
   "application/pdf",
   "image/png",
   "image/jpeg",
+  "image/webp",
+  "text/csv",
   "video/mp4",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ]);
 
-export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25MB
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB
 
 export function isCloudStorageConfigured(): boolean {
   return Boolean(
@@ -55,16 +57,22 @@ export async function createS3PresignedPutUrl(params: {
   schoolId: string;
   fileName: string;
   contentType: string;
+  category?: string;
 }): Promise<{ uploadUrl: string; publicUrl: string; key: string }> {
   const endpoint = (process.env.S3_ENDPOINT ?? "").replace(/\/$/, "");
   const region = process.env.S3_REGION ?? "auto";
-  const bucket = process.env.S3_BUCKET ?? "";
+  const bucket = process.env.S3_BUCKET ?? "campuscore-media";
   const accessKeyId = process.env.S3_ACCESS_KEY_ID ?? "";
   const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY ?? "";
-  const publicBase = (process.env.S3_PUBLIC_URL ?? `${endpoint}/${bucket}`).replace(/\/$/, "");
+  const publicBase = (
+    process.env.NEXT_PUBLIC_CDN_URL ??
+    process.env.S3_PUBLIC_URL ??
+    `${endpoint}/${bucket}`
+  ).replace(/\/$/, "");
 
   const safeName = params.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const key = `${params.schoolId}/${Date.now()}-${safeName}`;
+  const safeCategory = (params.category ?? "general").replace(/[^a-zA-Z0-9_-]/g, "");
+  const key = `${params.schoolId}/${safeCategory}/${Date.now()}-${safeName}`;
 
   const now = new Date();
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
