@@ -1,7 +1,14 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { SupportClient } from "@/components/saas/SupportClient";
+import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
 
-export default function SupportPage() {
+export const dynamic = "force-dynamic";
+
+export default async function SupportPage() {
+  const hdrs = await headers();
+  const host = getRequestHost(hdrs);
+
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
@@ -10,8 +17,8 @@ export default function SupportPage() {
             CampusCore <span className="text-red-600">Support</span>
           </Link>
           <div className="flex gap-4 text-xs font-semibold text-slate-600">
-            <Link href="/demo-portal" className="hover:text-slate-900">Live Sandbox</Link>
-            <Link href="/status" className="hover:text-slate-900">System Status</Link>
+            <a href={buildSubdomainUrl("demo", "/", host)} className="hover:text-slate-900">Live Sandbox</a>
+            <a href={buildSubdomainUrl("status", "/", host)} className="hover:text-slate-900">System Status</a>
           </div>
         </div>
       </header>

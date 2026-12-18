@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { Calendar, MapPin, Sparkles } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +28,8 @@ const FALLBACK_EVENTS = [
 ];
 
 export default async function PublicCampusHubPage() {
+  const hdrs = await headers();
+  const host = getRequestHost(hdrs);
   const events = await prisma.campusEvent.findMany({
     where: { eventDate: { gte: new Date() } },
     include: { school: { select: { name: true, city: true } } },
@@ -54,8 +58,8 @@ export default async function PublicCampusHubPage() {
             CampusCore <span className="text-red-600">Hub</span>
           </Link>
           <div className="flex gap-4 text-xs font-semibold text-slate-600">
-            <Link href="/demo-portal" className="hover:text-slate-900">Live Sandbox</Link>
-            <Link href="/jobs" className="hover:text-slate-900">Careers</Link>
+            <a href={buildSubdomainUrl("demo", "/", host)} className="hover:text-slate-900">Live Sandbox</a>
+            <a href={buildSubdomainUrl("jobs", "/", host)} className="hover:text-slate-900">Careers</a>
           </div>
         </div>
       </header>

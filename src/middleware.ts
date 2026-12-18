@@ -93,14 +93,70 @@ export async function middleware(request: NextRequest) {
   // ZONE 1: ROOT MARKETING DOMAIN (campuscore.website / www / localhost:3000)
   // =========================================================================
   if (zone === "ROOT_MARKETING") {
-    // Dedicated SaaS subdomains (demo, status, support, hub, jobs)
-    const saasTarget = classification.saasSubdomain
-      ? SAAS_SUBDOMAIN_REWRITES[classification.saasSubdomain]
-      : null;
-    if (saasTarget && pathname === "/") {
-      return NextResponse.rewrite(new URL(saasTarget, request.url), {
-        request: { headers: requestHeaders },
-      });
+    const SAAS_PATH_TO_SUBDOMAIN: Record<string, string> = {
+      "/demo-portal": "demo",
+      "/status": "status",
+      "/support": "support",
+      "/campus-hub": "hub",
+      "/jobs": "jobs",
+    };
+
+    const SAAS_ALLOWED_APIS: Record<string, string[]> = {
+      demo: ["/api/auth/demo-login", "/api/health"],
+      status: ["/api/health"],
+      support: ["/api/support", "/api/health"],
+      hub: ["/api/health"],
+      jobs: ["/api/health"],
+    };
+
+    // Strict isolation for dedicated SaaS subdomains (demo, status, support, hub, jobs)
+    if (classification.saasSubdomain) {
+      const sub = classification.saasSubdomain;
+      const saasTarget = SAAS_SUBDOMAIN_REWRITES[sub];
+
+      if (saasTarget && pathname === "/") {
+        return NextResponse.rewrite(new URL(saasTarget, request.url), {
+          request: { headers: requestHeaders },
+        });
+      }
+
+      const allowedApis = SAAS_ALLOWED_APIS[sub] ?? ["/api/health"];
+      if (allowedApis.includes(pathname)) {
+        return NextResponse.next({ request: { headers: requestHeaders } });
+      }
+
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json(
+          { error: `Endpoint not available on ${sub} subdomain.` },
+          { status: 403 }
+        );
+      }
+
+      // If user visits another SaaS page path (e.g. /status on demo.*), redirect to its dedicated subdomain
+      const targetSub = SAAS_PATH_TO_SUBDOMAIN[pathname];
+      if (targetSub && targetSub !== sub) {
+        return NextResponse.redirect(buildSubdomainUrl(targetSub, "/", host));
+      }
+
+      // Marketing-only paths redirect back to root domain
+      if (
+        pathname === "/book-demo" ||
+        pathname === "/login" ||
+        pathname === "/privacy-policy" ||
+        pathname === "/delete-account"
+      ) {
+        const rootHost = host?.replace(new RegExp(`^${sub}\\.`, "i"), "") ?? "campuscore.website";
+        return NextResponse.redirect(new URL(pathname, `${origin.startsWith("https") ? "https" : "http"}://${rootHost}`));
+      }
+
+      return redirectTo("/");
+    }
+
+    // On production root domain (campuscore.website / www), redirect SaaS paths to their dedicated subdomains
+    if (!isLocalOrPreview && SAAS_PATH_TO_SUBDOMAIN[pathname]) {
+      return NextResponse.redirect(
+        buildSubdomainUrl(SAAS_PATH_TO_SUBDOMAIN[pathname], "/", host)
+      );
     }
 
     // /super-admin* on root domain -> redirect to admin subdomain login

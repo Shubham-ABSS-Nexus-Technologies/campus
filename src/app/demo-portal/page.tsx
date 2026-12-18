@@ -1,10 +1,17 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { School, Sparkles } from "lucide-react";
 import { DemoPortalClient } from "@/components/saas/DemoPortalClient";
+import { buildSubdomainUrl, getAppDomain, getRequestHost, getRequestProto } from "@/lib/host";
 
 export const dynamic = "force-dynamic";
 
-export default function DemoPortalPage() {
+export default async function DemoPortalPage() {
+  const hdrs = await headers();
+  const host = getRequestHost(hdrs);
+  const proto = getRequestProto(hdrs, host);
+  const rootUrl = `${proto}://${getAppDomain()}`;
+
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
@@ -19,11 +26,11 @@ export default function DemoPortalPage() {
             </div>
           </Link>
           <div className="flex items-center gap-3 text-xs font-semibold">
-            <Link href="/status" className="text-slate-600 hover:text-slate-900">System Status</Link>
-            <Link href="/support" className="text-slate-600 hover:text-slate-900">Support</Link>
-            <Link href="/book-demo" className="rounded-lg bg-red-600 px-3.5 py-2 text-white hover:bg-red-500">
+            <a href={buildSubdomainUrl("status", "/", host)} className="text-slate-600 hover:text-slate-900">System Status</a>
+            <a href={buildSubdomainUrl("support", "/", host)} className="text-slate-600 hover:text-slate-900">Support</a>
+            <a href={`${rootUrl}/book-demo`} className="rounded-lg bg-red-600 px-3.5 py-2 text-white hover:bg-red-500">
               Book Demo
-            </Link>
+            </a>
           </div>
         </div>
       </header>

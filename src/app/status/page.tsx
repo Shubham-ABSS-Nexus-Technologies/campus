@@ -1,10 +1,14 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { Activity, CheckCircle2, Database, Mail, CreditCard, HardDrive, ShieldCheck, AlertTriangle } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
 
 export const dynamic = "force-dynamic";
 
 export default async function StatusPage() {
+  const hdrs = await headers();
+  const host = getRequestHost(hdrs);
   let dbOperational = false;
   let dbLatencyMs: number | null = null;
 
@@ -67,8 +71,8 @@ export default async function StatusPage() {
             CampusCore <span className="text-red-600">Status</span>
           </Link>
           <div className="flex gap-4 text-xs font-semibold text-slate-600">
-            <Link href="/demo-portal" className="hover:text-slate-900">Live Sandbox</Link>
-            <Link href="/support" className="hover:text-slate-900">Support</Link>
+            <a href={buildSubdomainUrl("demo", "/", host)} className="hover:text-slate-900">Live Sandbox</a>
+            <a href={buildSubdomainUrl("support", "/", host)} className="hover:text-slate-900">Support</a>
           </div>
         </div>
       </header>
