@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { School, Sparkles } from "lucide-react";
 import { DemoPortalClient } from "@/components/saas/DemoPortalClient";
+import { verifyShortLivedToken } from "@/lib/auth";
 import { buildSubdomainUrl, getAppDomain, getRequestHost, getRequestProto } from "@/lib/host";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +12,16 @@ export default async function DemoPortalPage() {
   const host = getRequestHost(hdrs);
   const proto = getRequestProto(hdrs, host);
   const rootUrl = `${proto}://${getAppDomain()}`;
+
+  const cookieStore = await cookies();
+  const unlockCookie = cookieStore.get("cc_demo_unlocked")?.value;
+  const unlockPayload = unlockCookie
+    ? await verifyShortLivedToken<{ unlocked?: boolean; purpose?: string }>(unlockCookie)
+    : null;
+  const initialUnlocked = Boolean(
+    unlockPayload?.unlocked && unlockPayload.purpose === "demo_sandbox"
+  );
+  const requiresAccessCode = Boolean(process.env.DEMO_ACCESS_CODE?.trim());
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -48,7 +59,11 @@ export default async function DemoPortalPage() {
           </p>
         </div>
 
-        <DemoPortalClient />
+        <DemoPortalClient
+          initialUnlocked={initialUnlocked}
+          requiresAccessCode={requiresAccessCode}
+          bookDemoUrl={`${rootUrl}/book-demo`}
+        />
       </main>
     </div>
   );

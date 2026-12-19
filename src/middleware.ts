@@ -102,7 +102,7 @@ export async function middleware(request: NextRequest) {
     };
 
     const SAAS_ALLOWED_APIS: Record<string, string[]> = {
-      demo: ["/api/auth/demo-login", "/api/health"],
+      demo: ["/api/auth/demo-unlock", "/api/auth/demo-login", "/api/health"],
       status: ["/api/health"],
       support: ["/api/support", "/api/health"],
       hub: ["/api/health"],
@@ -186,6 +186,7 @@ export async function middleware(request: NextRequest) {
       pathname === "/api/health" ||
       pathname === "/api/support" ||
       pathname === "/api/public/demo-lead" ||
+      pathname === "/api/auth/demo-unlock" ||
       pathname === "/api/auth/demo-login" ||
       pathname === "/api/auth/google/callback" ||
       (pathname === "/api/mobile/bootstrap" && request.method === "GET") ||

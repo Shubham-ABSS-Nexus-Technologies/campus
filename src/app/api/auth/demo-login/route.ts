@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { signShortLivedToken } from "@/lib/auth";
+import { signShortLivedToken, verifyShortLivedToken } from "@/lib/auth";
 import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -31,6 +31,18 @@ export async function POST(req: NextRequest) {
     if (!isDemoHost && process.env.ENABLE_DEMO_LOGIN !== "true") {
       return NextResponse.json(
         { error: "Demo login is only enabled on demo.campuscore.website." },
+        { status: 403 }
+      );
+    }
+
+    const unlockCookie = req.cookies.get("cc_demo_unlocked")?.value;
+    const unlockPayload = unlockCookie
+      ? await verifyShortLivedToken<{ unlocked?: boolean; purpose?: string }>(unlockCookie)
+      : null;
+
+    if (!unlockPayload?.unlocked || unlockPayload.purpose !== "demo_sandbox") {
+      return NextResponse.json(
+        { error: "Demo sandbox is locked. Please unlock with your details first." },
         { status: 403 }
       );
     }
