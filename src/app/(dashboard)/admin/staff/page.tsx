@@ -3,6 +3,7 @@ import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { decryptField } from "@/lib/crypto";
 import { AdminStaffClient } from "@/components/modules/AdminStaffClient";
+import { BulkExcelImport } from "@/components/school/BulkExcelImport";
 
 export default async function AdminStaffPage() {
   const session = await getSession();
@@ -35,11 +36,14 @@ export default async function AdminStaffPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Staff, HR &amp; Attendance</h1>
-        <p className="text-sm text-slate-500">
-          Manage teaching &amp; non-teaching staff, subject allocations, daily staff attendance, and leave approvals.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Staff, HR &amp; Attendance</h1>
+          <p className="text-sm text-slate-500">
+            Manage teaching &amp; non-teaching staff, subject allocations, daily staff attendance, and leave approvals.
+          </p>
+        </div>
+        <BulkExcelImport type="staff" />
       </div>
       <AdminStaffClient
         initialStaff={staff.map((st) => ({

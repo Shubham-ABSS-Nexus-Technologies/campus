@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { AdminLibraryClient } from "@/components/modules/AdminLibraryClient";
+import { BulkExcelImport } from "@/components/school/BulkExcelImport";
 
 export default async function AdminLibraryPage() {
   const session = await getSession();
@@ -24,9 +25,12 @@ export default async function AdminLibraryPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Library Inventory &amp; Circulation</h1>
-        <p className="text-sm text-slate-500">Manage books, issue/return workflow, and automatic overdue fines (₹10/day).</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Library Inventory &amp; Circulation</h1>
+          <p className="text-sm text-slate-500">Manage books, issue/return workflow, and automatic overdue fines (₹10/day).</p>
+        </div>
+        <BulkExcelImport type="library" />
       </div>
       <AdminLibraryClient
         books={books}

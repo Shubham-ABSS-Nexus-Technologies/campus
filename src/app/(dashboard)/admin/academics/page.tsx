@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { getSession } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { AcademicsManagerClient } from "@/components/modules/AcademicsManagerClient";
+import { BulkExcelImport } from "@/components/school/BulkExcelImport";
 
 export default async function AdminAcademicsPage() {
   const session = await getSession();
@@ -40,11 +41,14 @@ export default async function AdminAcademicsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Academics & Timetable Setup</h1>
-        <p className="text-sm text-slate-500">
-          Manage academic sessions, Nursery–Class 12 sections, subjects, and weekly timetables.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Academics &amp; Timetable Setup</h1>
+          <p className="text-sm text-slate-500">
+            Manage academic sessions, Nursery–Class 12 sections, subjects, and weekly timetables.
+          </p>
+        </div>
+        <BulkExcelImport type="classes" />
       </div>
       <AcademicsManagerClient
         initialYears={years.map((y) => ({

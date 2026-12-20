@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { HostelClient } from "@/components/modules/HostelClient";
+import { BulkExcelImport } from "@/components/school/BulkExcelImport";
 
 export default async function HostelPage() {
   const session = await getSession();
@@ -33,9 +34,12 @@ export default async function HostelPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Hostel &amp; Warden Desk</h1>
-        <p className="text-sm text-slate-500">Manage hostel rooms, student bed allocations, and outpass/gate pass approvals.</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Hostel &amp; Warden Desk</h1>
+          <p className="text-sm text-slate-500">Manage hostel rooms, student bed allocations, and outpass/gate pass approvals.</p>
+        </div>
+        <BulkExcelImport type="hostel" />
       </div>
       <HostelClient
         rooms={rooms}

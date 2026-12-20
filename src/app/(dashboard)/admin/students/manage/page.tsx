@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { getSession } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { StudentLifecycleClient } from "@/components/modules/StudentLifecycleClient";
+import { BulkExcelImport } from "@/components/school/BulkExcelImport";
 
 export default async function StudentLifecyclePage() {
   const session = await getSession();
@@ -24,11 +25,14 @@ export default async function StudentLifecyclePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Student Lifecycle &amp; Bulk CSV</h1>
-        <p className="text-sm text-slate-500">
-          Validate and import CSV student rosters or batch-promote students to the next class/session.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Student Lifecycle &amp; Bulk CSV</h1>
+          <p className="text-sm text-slate-500">
+            Validate and import CSV/Excel student rosters or batch-promote students to the next class/session.
+          </p>
+        </div>
+        <BulkExcelImport type="students" />
       </div>
       <StudentLifecycleClient
         students={students.map((s) => ({

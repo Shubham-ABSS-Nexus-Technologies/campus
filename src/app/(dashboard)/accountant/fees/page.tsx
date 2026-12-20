@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { getSession } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { AccountantFeesClient } from "@/components/modules/AccountantFeesClient";
+import { BulkExcelImport } from "@/components/school/BulkExcelImport";
 
 export default async function AccountantFeesPage() {
   const session = await getSession();
@@ -43,11 +44,14 @@ export default async function AccountantFeesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Fee Management &amp; Collection Desk</h1>
-        <p className="text-sm text-slate-500">
-          Configure fee structures, generate invoices, record Cash/Cheque payments, and view daily collections.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Fee Management &amp; Collection Desk</h1>
+          <p className="text-sm text-slate-500">
+            Configure fee structures, generate invoices, record Cash/Cheque payments, and view daily collections.
+          </p>
+        </div>
+        <BulkExcelImport type="fees" />
       </div>
 
       <AccountantFeesClient
