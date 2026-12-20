@@ -40,6 +40,9 @@ export default async function SuperAdminSchoolsPage() {
           hasOnlineExam: s.hasOnlineExam,
           hasClubs: s.hasClubs,
           hasLibrary: s.hasLibrary,
+          logoUrl: s.logoUrl ?? "",
+          loginBgUrl: s.loginBgUrl ?? "",
+          primaryColor: s.primaryColor ?? "#dc2626",
         }))}
       />
     </div>

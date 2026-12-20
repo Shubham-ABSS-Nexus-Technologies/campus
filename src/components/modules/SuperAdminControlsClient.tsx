@@ -5,6 +5,7 @@ import { Save, Trash2, AlertTriangle, Eye, EyeOff, ShieldAlert } from "lucide-re
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { getAppDomain } from "@/lib/host";
 import { getDefaultModulesForType, type InstitutionTypeValue } from "@/lib/institution";
+import { BrandingUploadField } from "@/components/ui/BrandingUploadField";
 
 const ALL_MODULES = [
   "ACADEMICS",
@@ -37,6 +38,9 @@ interface TenantRow {
   hasOnlineExam: boolean;
   hasClubs: boolean;
   hasLibrary: boolean;
+  logoUrl: string;
+  loginBgUrl: string;
+  primaryColor: string;
 }
 
 export function SuperAdminControlsClient({ initialSchools }: { initialSchools: TenantRow[] }) {
@@ -84,6 +88,9 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
         hasOnlineExam: s.hasOnlineExam,
         hasClubs: s.hasClubs,
         hasLibrary: s.hasLibrary,
+        logoUrl: s.logoUrl,
+        loginBgUrl: s.loginBgUrl,
+        primaryColor: s.primaryColor,
       }),
     });
     if (res.ok) {
@@ -268,6 +275,37 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
                     {label}
                   </label>
                 ))}
+              </div>
+            </div>
+
+            <div className="border-t border-slate-100 pt-3 grid gap-3 sm:grid-cols-3">
+              <BrandingUploadField
+                label="School Logo"
+                value={s.logoUrl}
+                onChange={(url) => updateLocal(s.id, { logoUrl: url })}
+                previewClassName="h-10 w-10 object-contain"
+              />
+              <BrandingUploadField
+                label="Login Background Photo"
+                value={s.loginBgUrl}
+                onChange={(url) => updateLocal(s.id, { loginBgUrl: url })}
+                previewClassName="h-10 w-16 object-cover"
+              />
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-600">Primary Brand Color</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={s.primaryColor || "#dc2626"}
+                    onChange={(e) => updateLocal(s.id, { primaryColor: e.target.value })}
+                    className="h-9 w-12 rounded border border-slate-200 bg-white p-0.5 cursor-pointer"
+                  />
+                  <Input
+                    value={s.primaryColor || "#dc2626"}
+                    onChange={(e) => updateLocal(s.id, { primaryColor: e.target.value })}
+                    className="font-mono text-xs"
+                  />
+                </div>
               </div>
             </div>
 

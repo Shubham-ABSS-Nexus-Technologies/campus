@@ -8,6 +8,7 @@ import { buildSubdomainUrl, isReservedSubdomain } from "@/lib/tenant";
 import { getRequestHost } from "@/lib/host";
 import { sendTenantWelcomeEmail } from "@/lib/mail";
 import { provisionSchoolDefaults } from "@/lib/school-defaults";
+import { invalidateTenantCache } from "@/lib/tenant-cache";
 
 const createSchoolSchema = z.object({
   name: z.string().min(3),
@@ -16,6 +17,9 @@ const createSchoolSchema = z.object({
   email: z.string().email(),
   phone: z.string().min(6),
   city: z.string().optional(),
+  logoUrl: z.string().optional().or(z.literal("")),
+  loginBgUrl: z.string().optional().or(z.literal("")),
+  primaryColor: z.string().optional().or(z.literal("")),
   adminName: z.string().min(2),
   adminEmail: z.string().email(),
   adminPassword: z.string().min(6).optional().or(z.literal("")),
@@ -91,6 +95,9 @@ export async function POST(req: NextRequest) {
           email: d.email.trim(),
           phone: d.phone.trim(),
           city: d.city?.trim() || undefined,
+          logoUrl: d.logoUrl?.trim() || null,
+          loginBgUrl: d.loginBgUrl?.trim() || null,
+          ...(d.primaryColor?.trim() ? { primaryColor: d.primaryColor.trim() } : {}),
         },
       });
 
@@ -159,6 +166,9 @@ export async function PATCH(req: NextRequest) {
       hasOnlineExam,
       hasClubs,
       hasLibrary,
+      logoUrl,
+      loginBgUrl,
+      primaryColor,
     } = await req.json();
 
     const updated = await prisma.school.update({
@@ -181,8 +191,12 @@ export async function PATCH(req: NextRequest) {
         ...(typeof hasOnlineExam === "boolean" ? { hasOnlineExam } : {}),
         ...(typeof hasClubs === "boolean" ? { hasClubs } : {}),
         ...(typeof hasLibrary === "boolean" ? { hasLibrary } : {}),
+        ...(logoUrl !== undefined ? { logoUrl: logoUrl || null } : {}),
+        ...(loginBgUrl !== undefined ? { loginBgUrl: loginBgUrl || null } : {}),
+        ...(typeof primaryColor === "string" && primaryColor ? { primaryColor } : {}),
       },
     });
+    invalidateTenantCache(updated.id, updated.slug);
     return NextResponse.json({ school: updated });
   } catch {
     return NextResponse.json({ error: "Failed to update school" }, { status: 400 });

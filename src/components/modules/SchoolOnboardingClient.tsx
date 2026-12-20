@@ -24,6 +24,7 @@ import {
   Badge,
 } from "@/components/ui/primitives";
 import { getAppDomain } from "@/lib/host";
+import { BrandingUploadField } from "@/components/ui/BrandingUploadField";
 
 interface SchoolRow {
   id: string;
@@ -73,6 +74,9 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
     adminName: "",
     adminEmail: "",
     adminPassword: "",
+    logoUrl: "",
+    loginBgUrl: "",
+    primaryColor: "#dc2626",
   });
 
   const domain = getAppDomain();
@@ -116,6 +120,9 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
         adminName: "",
         adminEmail: "",
         adminPassword: "",
+        logoUrl: "",
+        loginBgUrl: "",
+        primaryColor: "#dc2626",
       });
     } catch {
       setError("Network error. Please try again.");
@@ -314,6 +321,36 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
               >
                 <Wand2 className="h-4 w-4" /> Generate
               </Button>
+            </div>
+            <div className="sm:col-span-2">
+              <BrandingUploadField
+                label="School Logo (PNG/JPG/WEBP)"
+                value={form.logoUrl}
+                onChange={(url) => setForm({ ...form, logoUrl: url })}
+                previewClassName="h-10 w-10 object-contain"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <BrandingUploadField
+                label="Login Background Photo (PNG/JPG/WEBP)"
+                value={form.loginBgUrl}
+                onChange={(url) => setForm({ ...form, loginBgUrl: url })}
+                previewClassName="h-10 w-16 object-cover"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-semibold text-slate-600 shrink-0">Brand Color</label>
+              <input
+                type="color"
+                value={form.primaryColor}
+                onChange={(e) => setForm({ ...form, primaryColor: e.target.value })}
+                className="h-9 w-12 rounded border border-slate-200 bg-white p-0.5 cursor-pointer"
+              />
+              <Input
+                value={form.primaryColor}
+                onChange={(e) => setForm({ ...form, primaryColor: e.target.value })}
+                className="font-mono text-xs"
+              />
             </div>
             <div className="sm:col-span-2 flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setShowForm(false)}>

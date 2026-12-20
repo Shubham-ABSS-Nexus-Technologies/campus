@@ -26,6 +26,8 @@ export default async function AdminSettingsPage() {
             address: school.address ?? "",
             affiliationNo: school.affiliationNo ?? "",
             logoUrl: school.logoUrl ?? "",
+            loginBgUrl: school.loginBgUrl ?? "",
+            primaryColor: school.primaryColor ?? "#dc2626",
             principalSignature: school.principalSignature ?? "Dr. Sunita Sharma (Principal)",
             whatsappEnabled: school.whatsappEnabled,
             phone: school.phone,

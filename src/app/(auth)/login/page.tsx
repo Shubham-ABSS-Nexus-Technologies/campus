@@ -34,6 +34,8 @@ export default async function LoginPage({
     name: string;
     slug: string;
     logoUrl: string | null;
+    loginBgUrl: string | null;
+    primaryColor: string;
     city: string | null;
     board: string;
     isActive: boolean;
@@ -47,6 +49,8 @@ export default async function LoginPage({
         name: true,
         slug: true,
         logoUrl: true,
+        loginBgUrl: true,
+        primaryColor: true,
         city: true,
         board: true,
         isActive: true,
@@ -70,6 +74,8 @@ export default async function LoginPage({
         name: school.name,
         slug: school.slug,
         logoUrl: school.logoUrl,
+        loginBgUrl: school.loginBgUrl,
+        primaryColor: school.primaryColor,
         city: school.city,
         board: school.board,
       }}

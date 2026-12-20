@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { Save, SlidersHorizontal } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Badge } from "@/components/ui/primitives";
-import { FileUploadButton } from "@/components/ui/FileUploadButton";
+import { BrandingUploadField } from "@/components/ui/BrandingUploadField";
 import { getDefaultModulesForType, type InstitutionTypeValue } from "@/lib/institution";
 
 export function SchoolSettingsClient({
@@ -14,6 +14,8 @@ export function SchoolSettingsClient({
     address: string;
     affiliationNo: string;
     logoUrl: string;
+    loginBgUrl: string;
+    primaryColor: string;
     principalSignature: string;
     whatsappEnabled: boolean;
     phone: string;
@@ -99,10 +101,35 @@ export function SchoolSettingsClient({
               <Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-600">Logo URL</label>
-              <div className="flex gap-2 mt-1">
-                <Input placeholder="https://..." value={form.logoUrl} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} />
-                <FileUploadButton label="Upload Logo" accept=".png,.jpg,.jpeg" onUploaded={(url) => setForm({ ...form, logoUrl: url })} />
+              <BrandingUploadField
+                label="School Logo (PNG/JPG/WEBP)"
+                value={form.logoUrl}
+                onChange={(url) => setForm({ ...form, logoUrl: url })}
+                previewClassName="h-12 w-12 object-contain"
+              />
+            </div>
+            <div>
+              <BrandingUploadField
+                label="Login Background Photo (PNG/JPG/WEBP)"
+                value={form.loginBgUrl}
+                onChange={(url) => setForm({ ...form, loginBgUrl: url })}
+                previewClassName="h-12 w-20 object-cover"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Primary Brand Color</label>
+              <div className="flex items-center gap-2 mt-1">
+                <input
+                  type="color"
+                  value={form.primaryColor || "#dc2626"}
+                  onChange={(e) => setForm({ ...form, primaryColor: e.target.value })}
+                  className="h-9 w-12 rounded border border-slate-200 bg-white p-0.5 cursor-pointer"
+                />
+                <Input
+                  value={form.primaryColor || "#dc2626"}
+                  onChange={(e) => setForm({ ...form, primaryColor: e.target.value })}
+                  className="font-mono text-xs"
+                />
               </div>
             </div>
             <div>

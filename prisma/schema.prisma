@@ -262,6 +262,7 @@ model School {
   state            String?
   pincode          String?
   logoUrl               String?   @map("logo_url")
+  loginBgUrl            String?   @map("login_bg_url")
   principalSignature    String?   @map("principal_signature")
   whatsappEnabled       Boolean   @default(false) @map("whatsapp_enabled")
   biometricApiKey       String?   @unique @map("biometric_api_key")

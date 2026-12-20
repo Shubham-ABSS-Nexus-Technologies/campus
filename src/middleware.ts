@@ -189,6 +189,7 @@ export async function middleware(request: NextRequest) {
       pathname === "/api/auth/demo-unlock" ||
       pathname === "/api/auth/demo-login" ||
       pathname === "/api/auth/google/callback" ||
+      pathname.startsWith("/api/uploads/") ||
       (pathname === "/api/mobile/bootstrap" && request.method === "GET") ||
       pathname.startsWith("/api/webhooks/")
     ) {
@@ -226,6 +227,8 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/api/schools") ||
       pathname.startsWith("/api/leads") ||
       pathname.startsWith("/api/super-admin") ||
+      pathname === "/api/upload/branding" ||
+      pathname.startsWith("/api/uploads/") ||
       pathname === "/api/health";
 
     // Block all school-level dashboards on Platform Admin subdomain
@@ -242,6 +245,7 @@ export async function middleware(request: NextRequest) {
     // Public endpoints on admin subdomain
     if (
       pathname.startsWith("/api/auth/") ||
+      pathname.startsWith("/api/uploads/") ||
       pathname === "/api/health"
     ) {
       return NextResponse.next({ request: { headers: requestHeaders } });
@@ -322,6 +326,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/mobile/webview-session" ||
     pathname === "/api/admissions/enquiry" ||
     pathname.startsWith("/api/webhooks/") ||
+    pathname.startsWith("/api/uploads/") ||
     pathname === "/api/integrations/biometric" ||
     pathname === "/api/v1/integrations/biometric-attendance" ||
     pathname === "/api/health";

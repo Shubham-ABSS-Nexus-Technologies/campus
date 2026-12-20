@@ -27,6 +27,8 @@ export interface BrandedSchoolInfo {
   name: string;
   slug: string;
   logoUrl: string | null;
+  loginBgUrl?: string | null;
+  primaryColor?: string | null;
   city: string | null;
   board: string;
 }
@@ -119,15 +121,35 @@ export function LoginClient({
     await performLogin(email, password);
   }
 
+  const hasCustomBg = Boolean(!isPlatformAdmin && school?.loginBgUrl);
+  const brandPrimary = !isPlatformAdmin && school?.primaryColor ? school.primaryColor : undefined;
+
   return (
     <div
       className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-10"
-      style={{
-        backgroundColor: "#1a1113",
-        backgroundImage:
-          "radial-gradient(circle at 20% 20%, rgba(220, 38, 38, 0.38), transparent 45%), radial-gradient(circle at 80% 15%, rgba(190, 18, 60, 0.28), transparent 40%), linear-gradient(180deg, rgba(24, 15, 18, 0.78) 0%, rgba(36, 20, 25, 0.88) 55%, rgba(15, 15, 20, 0.95) 100%)",
-      }}
+      style={
+        hasCustomBg
+          ? {
+              backgroundColor: "#0f172a",
+              backgroundImage: `url("${school?.loginBgUrl}")`,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+            }
+          : {
+              backgroundColor: "#1a1113",
+              backgroundImage:
+                "radial-gradient(circle at 20% 20%, rgba(220, 38, 38, 0.38), transparent 45%), radial-gradient(circle at 80% 15%, rgba(190, 18, 60, 0.28), transparent 40%), linear-gradient(180deg, rgba(24, 15, 18, 0.78) 0%, rgba(36, 20, 25, 0.88) 55%, rgba(15, 15, 20, 0.95) 100%)",
+            }
+      }
     >
+      {/* Dark contrast gradient overlay when custom campus background photo is set */}
+      {hasCustomBg && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-slate-950/80 via-slate-900/70 to-slate-950/90"
+        />
+      )}
+
       {/* Subtle architectural campus grid backdrop */}
       <div
         aria-hidden="true"
@@ -238,7 +260,8 @@ export function LoginClient({
                   <button
                     type="submit"
                     disabled={loading}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-5 text-sm font-semibold text-white shadow-md hover:bg-red-500 disabled:bg-slate-400/70 transition-colors cursor-pointer"
+                    style={brandPrimary && !loading ? { backgroundColor: brandPrimary } : undefined}
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-5 text-sm font-semibold text-white shadow-md hover:opacity-90 disabled:bg-slate-400/70 transition-all cursor-pointer"
                   >
                     {loading
                       ? "Signing in..."
