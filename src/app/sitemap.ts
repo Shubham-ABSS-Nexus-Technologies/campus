@@ -5,13 +5,20 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
   const routes = [
     "/",
+    "/features",
+    "/roles",
+    "/pricing",
+    "/about",
     "/demo-portal",
     "/status",
     "/support",
     "/campus-hub",
     "/jobs",
     "/book-demo",
+    "/privacy",
     "/privacy-policy",
+    "/terms",
+    "/refund-policy",
     "/delete-account",
   ];
 

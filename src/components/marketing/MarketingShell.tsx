@@ -196,6 +196,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
               <Link href="/privacy" className="hover:text-white transition-colors">Privacy Policy</Link>
               <Link href="/terms" className="hover:text-white transition-colors">Terms of Service</Link>
               <Link href="/refund-policy" className="hover:text-white transition-colors">Refund Policy</Link>
+              <Link href="/delete-account" className="hover:text-white transition-colors">Data Deletion</Link>
             </div>
           </div>
         </div>
