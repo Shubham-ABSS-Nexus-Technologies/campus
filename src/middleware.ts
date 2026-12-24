@@ -181,6 +181,9 @@ export async function middleware(request: NextRequest) {
       pathname === "/campus-hub" ||
       pathname === "/jobs" ||
       pathname === "/privacy-policy" ||
+      pathname === "/privacy" ||
+      pathname === "/terms" ||
+      pathname === "/refund-policy" ||
       pathname === "/delete-account" ||
       pathname === "/manifest.webmanifest" ||
       pathname === "/api/health" ||
