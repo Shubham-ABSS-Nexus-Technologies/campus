@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Sparkles } from "lucide-react";
 import { MarketingShell } from "./MarketingShell";
+import { BrowserFrame } from "./BrowserFrame";
 
 const PRICING_TIERS = [
   {
@@ -209,6 +210,44 @@ export function PricingPageClient() {
                 </Link>
               </div>
             ))}
+          </div>
+
+          {/* Visual Billing & Payment Previews */}
+          <div className="pt-8 space-y-6">
+            <div className="text-center max-w-2xl mx-auto">
+              <h2 className="text-2xl font-bold text-slate-900">
+                Built-In SaaS Billing &amp; Parent UPI Fee Checkout
+              </h2>
+              <p className="mt-1.5 text-sm text-slate-600">
+                Transparent seat tracking for School Admins and effortless UPI payments for Parents &amp; Students.
+              </p>
+            </div>
+            <div className="grid gap-6 md:grid-cols-3">
+              <div className="space-y-2">
+                <BrowserFrame
+                  src="/images/marketing/screens/screen-billing.jpg"
+                  alt="School Admin SaaS Billing & Seat Usage"
+                  urlLabel="sunrise.campuscore.website/admin/billing"
+                />
+                <p className="text-xs font-semibold text-slate-800 px-1">School Seat &amp; Plan Billing</p>
+              </div>
+              <div className="space-y-2">
+                <BrowserFrame
+                  src="/images/marketing/screens/screen-student-fees.jpg"
+                  alt="Student Fees & Receipts"
+                  urlLabel="sunrise.campuscore.website/student/fees"
+                />
+                <p className="text-xs font-semibold text-slate-800 px-1">Student Fee Invoices</p>
+              </div>
+              <div className="space-y-2">
+                <BrowserFrame
+                  src="/images/marketing/screens/screen-parent-fees.jpg"
+                  alt="Parent UPI Fee Payment"
+                  urlLabel="sunrise.campuscore.website/parent/fees"
+                />
+                <p className="text-xs font-semibold text-slate-800 px-1">Parent 1-Click UPI Checkout</p>
+              </div>
+            </div>
           </div>
         </div>
       </section>

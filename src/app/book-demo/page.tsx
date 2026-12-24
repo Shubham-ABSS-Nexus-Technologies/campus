@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { ArrowRight, CheckCircle2, Sparkles } from "lucide-react";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
+import { BrowserFrame } from "@/components/marketing/BrowserFrame";
 
 export default function BookDemoPage() {
   const [demoForm, setDemoForm] = useState({
@@ -66,18 +67,42 @@ export default function BookDemoPage() {
 
   return (
     <MarketingShell>
-      <section className="py-16 bg-slate-50">
-        <div className="mx-auto max-w-3xl px-4 sm:px-6">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm">
-            <div className="text-center max-w-xl mx-auto mb-8">
+      <section className="py-14 sm:py-16 bg-slate-50">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 grid gap-10 lg:grid-cols-12 items-start">
+          {/* Left Visual Previews */}
+          <div className="lg:col-span-5 space-y-5">
+            <div className="space-y-3">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 border border-red-100">
-                <Sparkles className="h-3.5 w-3.5" /> Free Setup &amp; Excel Data Migration
+                <Sparkles className="h-3.5 w-3.5" /> 24-Hour School Launch
               </span>
-              <h1 className="mt-3 text-2xl sm:text-3xl font-bold text-slate-900">
-                Book a Free Personalized Demo
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+                See Your Own School Portal Live in 15 Minutes
               </h1>
-              <p className="mt-2 text-sm text-slate-600">
-                Launch your custom white-label school portal (yourschool.campuscore.website) in 24 hours.
+              <p className="text-sm text-slate-600 leading-relaxed">
+                We&apos;ll walk you through your custom branded login, Excel bulk student import, Fee Daybook, and Parent App.
+              </p>
+            </div>
+
+            <BrowserFrame
+              src="/images/marketing/screens/screen-demo-portal.jpg"
+              alt="CampusCore Live Sandbox Portal"
+              urlLabel="demo.campuscore.website"
+            />
+            <BrowserFrame
+              src="/images/marketing/screens/screen-login.jpg"
+              alt="Custom Branded School Login"
+              urlLabel="yourschool.campuscore.website/login"
+            />
+          </div>
+
+          {/* Right Lead Capture Form */}
+          <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm">
+            <div className="mb-7">
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                Schedule Your Free Personalized Demo
+              </h2>
+              <p className="mt-1.5 text-sm text-slate-600">
+                Includes free Excel data migration &amp; dedicated staff onboarding.
               </p>
             </div>
 
@@ -150,11 +175,11 @@ export default function BookDemoPage() {
                   <p className="sm:col-span-2 text-xs font-medium text-red-600">{error}</p>
                 )}
 
-                <div className="sm:col-span-2 flex justify-center pt-2">
+                <div className="sm:col-span-2 pt-2">
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-8 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60 cursor-pointer shadow-sm"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-8 py-3.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60 cursor-pointer shadow-sm"
                   >
                     {submitting ? "Submitting..." : "Book Free Demo"}
                     <ArrowRight className="h-4 w-4" />

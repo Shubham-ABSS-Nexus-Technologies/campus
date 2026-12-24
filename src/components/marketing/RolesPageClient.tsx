@@ -2,8 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ArrowRight, Sparkles } from "lucide-react";
+import { CheckCircle2, ArrowRight, Sparkles, X } from "lucide-react";
 import { MarketingShell } from "./MarketingShell";
+import { BrowserFrame } from "./BrowserFrame";
 
 const ROLES_SHOWCASE = [
   {
@@ -16,12 +17,15 @@ const ROLES_SHOWCASE = [
       "Issue QR-verified TC, Bonafide & Character certificates in seconds",
       "Monitor live fee collections, daily attendance & immutable Audit Logs",
     ],
-    previewTitle: "Principal Command Snapshot",
-    previewRows: [
-      { label: "Active Students", value: "1,420", status: "Nursery – Class 12" },
-      { label: "Today Attendance", value: "96.4%", status: "SMS/Alerts Sent" },
-      { label: "YTD Fee Collected", value: "₹42.8L", status: "Zero Leakage" },
-      { label: "Certificates Issued", value: "18", status: "QR Verified" },
+    primaryScreen: {
+      src: "/images/marketing/screens/screen-admin.jpg",
+      url: "sunrise.campuscore.website/admin",
+      title: "Principal Command Center",
+    },
+    gallery: [
+      { src: "/images/marketing/screens/screen-analytics.jpg", url: "/admin/analytics", label: "Principal Analytics" },
+      { src: "/images/marketing/screens/screen-staff.jpg", url: "/admin/staff", label: "Staff & HR Directory" },
+      { src: "/images/marketing/screens/screen-certificates.jpg", url: "/admin/certificates", label: "QR Certificates" },
     ],
   },
   {
@@ -34,12 +38,15 @@ const ROLES_SHOWCASE = [
       "Daily Counter Collection Daybook with 1-click Excel/CSV export",
       "Real-time pending dues & automated parent fee reminders",
     ],
-    previewTitle: "Accountant Fee & Daybook Desk",
-    previewRows: [
-      { label: "Today Counter + UPI", value: "₹2,45,000", status: "68 Receipts" },
-      { label: "Pending Dues", value: "₹3,12,400", status: "Reminders Ready" },
-      { label: "Concessions Approved", value: "₹48,500", status: "14 Scholarships" },
-      { label: "Cash / Cheque Tally", value: "100%", status: "Daybook Balanced" },
+    primaryScreen: {
+      src: "/images/marketing/screens/screen-daybook.jpg",
+      url: "sunrise.campuscore.website/accountant/daybook",
+      title: "Counter Collection & Day-Book",
+    },
+    gallery: [
+      { src: "/images/marketing/screens/screen-accountant.jpg", url: "/accountant", label: "Accounts Overview" },
+      { src: "/images/marketing/screens/screen-accountant-fees.jpg", url: "/accountant/fees", label: "Fee Invoices" },
+      { src: "/images/marketing/screens/screen-concessions.jpg", url: "/accountant/concessions", label: "Scholarships" },
     ],
   },
   {
@@ -52,12 +59,15 @@ const ROLES_SHOWCASE = [
       "Upload study materials, worksheets & grade homework online",
       "Manage weekly class timetables & student leave approvals",
     ],
-    previewTitle: "Teacher Daily Workspace",
-    previewRows: [
-      { label: "Class 10-A Attendance", value: "42 / 44", status: "Marked in 22s" },
-      { label: "Mid-Term Marks", value: "Submitted", status: "Auto-Graded" },
-      { label: "Homework Pending", value: "6", status: "Online Review" },
-      { label: "Next Period", value: "11:15 AM", status: "Class 9-B Maths" },
+    primaryScreen: {
+      src: "/images/marketing/screens/screen-teacher-attendance.jpg",
+      url: "sunrise.campuscore.website/teacher/attendance",
+      title: "Teacher 30-Sec Attendance",
+    },
+    gallery: [
+      { src: "/images/marketing/screens/screen-teacher.jpg", url: "/teacher", label: "Teacher Home" },
+      { src: "/images/marketing/screens/screen-teacher-exams.jpg", url: "/teacher/exams", label: "Bulk Marks Entry" },
+      { src: "/images/marketing/roles-classroom.jpg", url: "Classroom View", label: "Smart Classroom" },
     ],
   },
   {
@@ -70,12 +80,15 @@ const ROLES_SHOWCASE = [
       "Download printable NEP 2020 Report Cards & exam admit cards",
       "Track issued library books, bus route & request Bonafide certificates",
     ],
-    previewTitle: "Student Digital Campus",
-    previewRows: [
-      { label: "Attendance Rate", value: "97.2%", status: "184 / 189 Days" },
-      { label: "Term 1 Result", value: "94.0%", status: "Grade A1" },
-      { label: "Library Books", value: "2 Issued", status: "Due in 5 days" },
-      { label: "Digital ID", value: "Active", status: "QR Verified" },
+    primaryScreen: {
+      src: "/images/marketing/screens/screen-id-card.jpg",
+      url: "sunrise.campuscore.website/student/id-card",
+      title: "Digital Student ID Card",
+    },
+    gallery: [
+      { src: "/images/marketing/screens/screen-student.jpg", url: "/student", label: "Student Dashboard" },
+      { src: "/images/marketing/screens/screen-student-exams.jpg", url: "/student/exams", label: "Results & Charts" },
+      { src: "/images/marketing/screens/screen-student-library.jpg", url: "/student/library", label: "Library Books" },
     ],
   },
   {
@@ -88,12 +101,15 @@ const ROLES_SHOWCASE = [
       "Request early-leave Gate Passes & submit student leave notes",
       "Switch between multiple children under a single parent login",
     ],
-    previewTitle: "Parent Family Dashboard",
-    previewRows: [
-      { label: "Ward Attendance", value: "Present", status: "Checked in 8:05 AM" },
-      { label: "Next Fee Due", value: "₹0", status: "Q2 Paid via UPI" },
-      { label: "Bus Route #4", value: "On Time", status: "Driver Verified" },
-      { label: "Upcoming PTM", value: "Saturday", status: "10:30 AM Slot" },
+    primaryScreen: {
+      src: "/images/marketing/screens/screen-parent.jpg",
+      url: "sunrise.campuscore.website/parent",
+      title: "Parent Family Dashboard",
+    },
+    gallery: [
+      { src: "/images/marketing/screens/screen-parent-fees.jpg", url: "/parent/fees", label: "Online Fee Payment" },
+      { src: "/images/marketing/screens/screen-parent-gatepass.jpg", url: "/parent/gatepass", label: "Gate Pass Request" },
+      { src: "/images/marketing/home/home-fees-upi.jpg", url: "UPI Payment", label: "Parent Home Flow" },
     ],
   },
   {
@@ -106,12 +122,14 @@ const ROLES_SHOWCASE = [
       "Approve or reject student/parent hostel outpass requests",
       "Maintain digital hostel register synced with Gatekeeper logs",
     ],
-    previewTitle: "Hostel Warden Control",
-    previewRows: [
-      { label: "Total Capacity", value: "200 Beds", status: "Boys & Girls" },
-      { label: "Occupied Beds", value: "184", status: "92% Full" },
-      { label: "Pending Outpasses", value: "5", status: "Awaiting Approval" },
-      { label: "Students Out", value: "3", status: "Return Due 6 PM" },
+    primaryScreen: {
+      src: "/images/marketing/screens/screen-warden.jpg",
+      url: "sunrise.campuscore.website/ops/hostel",
+      title: "Hostel & Warden Desk",
+    },
+    gallery: [
+      { src: "/images/marketing/home/home-hostel.jpg", url: "Hostel Block", label: "Hostel Facilities" },
+      { src: "/images/marketing/screens/screen-parent-gatepass.jpg", url: "/parent/gatepass", label: "Outpass Requests" },
     ],
   },
   {
@@ -124,18 +142,21 @@ const ROLES_SHOWCASE = [
       "Log walk-in visitors, parents & delivery entries with ID check",
       "Prevent duplicate or expired pass usage automatically",
     ],
-    previewTitle: "Campus Security Gate Desk",
-    previewRows: [
-      { label: "Active Passes Today", value: "9", status: "Approved by Warden" },
-      { label: "Verified Exits", value: "7", status: "Parents Notified" },
-      { label: "Visitors Inside", value: "4", status: "Badge Issued" },
-      { label: "Expired / Blocked", value: "1", status: "Auto-Rejected" },
+    primaryScreen: {
+      src: "/images/marketing/screens/screen-gatekeeper.jpg",
+      url: "sunrise.campuscore.website/gatekeeper",
+      title: "Gatekeeper Verification Desk",
+    },
+    gallery: [
+      { src: "/images/marketing/home/home-gatekeeper.jpg", url: "Campus Gate", label: "Security Gate Flow" },
+      { src: "/images/marketing/screens/screen-id-card.jpg", url: "/student/id-card", label: "QR ID Verification" },
     ],
   },
 ];
 
 export function RolesPageClient() {
   const [activeRole, setActiveRole] = useState(ROLES_SHOWCASE[0]);
+  const [lightbox, setLightbox] = useState<{ src: string; title: string } | null>(null);
 
   return (
     <MarketingShell>
@@ -149,7 +170,7 @@ export function RolesPageClient() {
               One Platform. Purpose-Built Portals for Every Campus Role.
             </h1>
             <p className="text-sm sm:text-base text-slate-300 max-w-2xl">
-              From Principal &amp; Accountant to Teachers, Parents, Students, Wardens, and Gatekeepers—every user gets a clean, permission-controlled workspace.
+              From Principal &amp; Accountant to Teachers, Parents, Students, Wardens, and Gatekeepers—switch tabs below to inspect real screenshots of every dashboard.
             </p>
           </div>
           <div className="lg:col-span-5 overflow-hidden rounded-2xl border border-slate-700">
@@ -182,57 +203,69 @@ export function RolesPageClient() {
             ))}
           </div>
 
-          <div className="mx-auto max-w-5xl rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm grid gap-8 lg:grid-cols-12 items-center">
-            <div className="lg:col-span-7 space-y-4">
-              <span className="inline-block rounded-full bg-red-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-red-600">
-                {activeRole.key} Portal
-              </span>
-              <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{activeRole.title}</h2>
-              <p className="text-sm text-slate-600 leading-relaxed">{activeRole.desc}</p>
-              <div className="space-y-2.5 pt-1">
-                {activeRole.bullets.map((b, idx) => (
-                  <div key={idx} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                    <span>{b}</span>
-                  </div>
-                ))}
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-8">
+            <div className="grid gap-8 lg:grid-cols-12 items-center">
+              <div className="lg:col-span-5 space-y-4">
+                <span className="inline-block rounded-full bg-red-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-red-600">
+                  {activeRole.key} Portal
+                </span>
+                <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{activeRole.title}</h2>
+                <p className="text-sm text-slate-600 leading-relaxed">{activeRole.desc}</p>
+                <div className="space-y-2.5 pt-1">
+                  {activeRole.bullets.map((b, idx) => (
+                    <div key={idx} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <span>{b}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="pt-2 flex flex-wrap gap-3">
+                  <a
+                    href="https://demo.campuscore.website"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-red-700"
+                  >
+                    Try {activeRole.key} Live <ArrowRight className="h-4 w-4" />
+                  </a>
+                  <Link
+                    href="/book-demo"
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Book Demo
+                  </Link>
+                </div>
               </div>
-              <div className="pt-2 flex flex-wrap gap-3">
-                <a
-                  href="https://demo.campuscore.website"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-red-700"
-                >
-                  Try {activeRole.key} in Live Demo <ArrowRight className="h-4 w-4" />
-                </a>
-                <Link
-                  href="/book-demo"
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Schedule Walkthrough
-                </Link>
+
+              <div className="lg:col-span-7">
+                <BrowserFrame
+                  src={activeRole.primaryScreen.src}
+                  alt={activeRole.primaryScreen.title}
+                  urlLabel={activeRole.primaryScreen.url}
+                  onZoom={() =>
+                    setLightbox({
+                      src: activeRole.primaryScreen.src,
+                      title: `${activeRole.primaryScreen.title} (${activeRole.primaryScreen.url})`,
+                    })
+                  }
+                />
               </div>
             </div>
 
-            <div className="lg:col-span-5 rounded-2xl bg-slate-900 p-5 text-white shadow-lg space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <p className="text-xs font-semibold text-slate-200">{activeRole.previewTitle}</p>
-                <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                  RBAC Active
-                </span>
-              </div>
-              <div className="space-y-2.5">
-                {activeRole.previewRows.map((row) => (
-                  <div
-                    key={row.label}
-                    className="flex items-center justify-between rounded-xl bg-slate-800/90 px-3.5 py-2.5"
-                  >
-                    <div>
-                      <p className="text-[11px] text-slate-400">{row.label}</p>
-                      <p className="text-sm font-bold text-white">{row.value}</p>
-                    </div>
-                    <span className="text-[11px] font-medium text-emerald-300">{row.status}</span>
+            <div className="border-t border-slate-100 pt-6 space-y-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                More {activeRole.key} Screens (Click to Expand)
+              </p>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {activeRole.gallery.map((g) => (
+                  <div key={g.src} className="space-y-2">
+                    <BrowserFrame
+                      src={g.src}
+                      alt={g.label}
+                      urlLabel={g.url}
+                      onZoom={() => setLightbox({ src: g.src, title: `${g.label} (${g.url})` })}
+                    />
+                    <p className="text-xs font-semibold text-slate-800 px-1">{g.label}</p>
                   </div>
                 ))}
               </div>
@@ -240,6 +273,36 @@ export function RolesPageClient() {
           </div>
         </div>
       </section>
+
+      {lightbox && (
+        <div
+          onClick={() => setLightbox(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-5xl rounded-2xl border border-slate-700 bg-slate-900 p-3 shadow-2xl"
+          >
+            <div className="flex items-center justify-between px-2 pb-2.5 text-xs text-slate-200">
+              <span className="font-semibold truncate">{lightbox.title}</span>
+              <button
+                type="button"
+                onClick={() => setLightbox(null)}
+                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-red-600 hover:text-white cursor-pointer"
+                aria-label="Close preview"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={lightbox.src}
+              alt={lightbox.title}
+              className="w-full max-h-[80vh] rounded-xl object-contain bg-white"
+            />
+          </div>
+        </div>
+      )}
     </MarketingShell>
   );
 }
