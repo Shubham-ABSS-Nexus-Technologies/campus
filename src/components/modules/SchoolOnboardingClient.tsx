@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   Plus,
   Globe,
@@ -36,6 +37,9 @@ interface SchoolRow {
   isActive: boolean;
   subscriptionPlan: string;
   enabledModules: string[];
+  logoUrl?: string | null;
+  loginBgUrl?: string | null;
+  primaryColor?: string;
   _count: { students: number; users: number };
 }
 
@@ -379,8 +383,29 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
               {schools.map((s) => (
                 <tr key={s.id} className="hover:bg-slate-50/70">
                   <td className="py-3 pr-4 font-medium text-slate-900">
-                    <div>{s.name}</div>
-                    <div className="text-xs text-slate-500">{s.city ?? s.email}</div>
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white p-0.5">
+                        {s.logoUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={s.logoUrl} alt={s.name} className="h-full w-full object-contain" />
+                        ) : (
+                          <span className="text-[10px] font-bold text-slate-400">
+                            {s.name.slice(0, 2).toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span>{s.name}</span>
+                          {s.loginBgUrl && (
+                            <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              Login BG
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-500">{s.city ?? s.email}</div>
+                      </div>
+                    </div>
                   </td>
                   <td className="py-3 pr-4">
                     <span className="inline-flex items-center gap-1 text-xs font-mono text-red-700 bg-red-50 px-2 py-1 rounded">
@@ -406,9 +431,17 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
                     )}
                   </td>
                   <td className="py-3 text-right">
-                    <Button variant="outline" size="sm" onClick={() => toggleActive(s)}>
-                      {s.isActive ? "Suspend" : "Activate"}
-                    </Button>
+                    <div className="inline-flex items-center gap-2">
+                      <Link
+                        href="/super-admin/schools"
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        Branding
+                      </Link>
+                      <Button variant="outline" size="sm" onClick={() => toggleActive(s)}>
+                        {s.isActive ? "Suspend" : "Activate"}
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}

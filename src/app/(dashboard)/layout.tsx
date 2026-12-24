@@ -59,8 +59,23 @@ export default async function DashboardLayout({
       }
     : null;
 
+  const brandingSource = activeSchool ?? tenantSchool;
+  const schoolBranding = brandingSource
+    ? {
+        name: brandingSource.name,
+        logoUrl: brandingSource.logoUrl,
+        loginBgUrl: brandingSource.loginBgUrl,
+        primaryColor: brandingSource.primaryColor,
+      }
+    : null;
+
   return (
-    <DashboardShell session={session} branches={branches} tenantModules={tenantModules}>
+    <DashboardShell
+      session={session}
+      branches={branches}
+      tenantModules={tenantModules}
+      schoolBranding={schoolBranding}
+    >
       {children}
     </DashboardShell>
   );

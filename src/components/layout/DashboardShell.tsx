@@ -80,15 +80,24 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Download,
 };
 
+export interface SchoolBrandingProps {
+  name: string;
+  logoUrl: string | null;
+  loginBgUrl: string | null;
+  primaryColor: string;
+}
+
 export function DashboardShell({
   session,
   branches = [],
   tenantModules = null,
+  schoolBranding = null,
   children,
 }: {
   session: SessionPayload;
   branches?: Array<{ id: string; name: string }>;
   tenantModules?: TenantModuleFlags | null;
+  schoolBranding?: SchoolBrandingProps | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -156,6 +165,7 @@ export function DashboardShell({
         href={item.href}
         prefetch={false}
         onClick={() => setMobileOpen(false)}
+        style={active && schoolBranding?.primaryColor ? { backgroundColor: schoolBranding.primaryColor } : undefined}
         className={cn(
           "flex items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition-colors",
           active
@@ -180,13 +190,29 @@ export function DashboardShell({
     <div className="flex h-full flex-col justify-between bg-slate-950 text-slate-100">
       <div className="flex-1 overflow-y-auto">
         <div className="flex items-center gap-3 border-b border-slate-800 px-5 py-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-600 text-white">
-            <School className="h-5 w-5" />
-          </div>
+          {schoolBranding?.logoUrl ? (
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1 shadow-xs">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={schoolBranding.logoUrl}
+                alt={schoolBranding.name}
+                className="h-full w-full object-contain"
+              />
+            </div>
+          ) : (
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-600 text-white"
+              style={schoolBranding?.primaryColor ? { backgroundColor: schoolBranding.primaryColor } : undefined}
+            >
+              <School className="h-5 w-5" />
+            </div>
+          )}
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold tracking-tight text-white">CampusCore</p>
+            <p className="truncate text-sm font-bold tracking-tight text-white">
+              {schoolBranding?.name ?? session.schoolName ?? "CampusCore"}
+            </p>
             <p className="truncate text-[11px] text-slate-400">
-              {session.schoolName ?? "Platform Owner"}
+              {schoolBranding ? "Powered by CampusCore" : "Platform Owner"}
             </p>
           </div>
         </div>
@@ -234,7 +260,14 @@ export function DashboardShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div
+      className="flex min-h-screen bg-slate-50"
+      style={
+        schoolBranding?.primaryColor
+          ? ({ "--tenant-primary": schoolBranding.primaryColor } as React.CSSProperties)
+          : undefined
+      }
+    >
       <aside className="hidden w-64 shrink-0 lg:block print:hidden">{sidebarContent}</aside>
 
       {mobileOpen && (
@@ -254,8 +287,16 @@ export function DashboardShell({
             >
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
+            {schoolBranding?.logoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={schoolBranding.logoUrl}
+                alt={schoolBranding.name}
+                className="h-7 w-7 rounded-md border border-slate-200 bg-white object-contain p-0.5 shrink-0"
+              />
+            )}
             <span className="text-sm font-semibold text-slate-800 truncate">
-              {session.schoolName ?? "CampusCore SaaS Control Plane"}
+              {schoolBranding?.name ?? session.schoolName ?? "CampusCore SaaS Control Plane"}
             </span>
             {(session.role === "SCHOOL_ADMIN" || session.role === "TEACHER" || session.role === "ACCOUNTANT") && (
               <GlobalStudentSearch role={session.role} />

@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { Save, SlidersHorizontal } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Save, SlidersHorizontal, Eye } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Badge } from "@/components/ui/primitives";
 import { BrandingUploadField } from "@/components/ui/BrandingUploadField";
 import { getDefaultModulesForType, type InstitutionTypeValue } from "@/lib/institution";
@@ -30,8 +31,10 @@ export function SchoolSettingsClient({
     hasLibrary: boolean;
   };
 }) {
+  const router = useRouter();
   const [form, setForm] = useState(initial);
   const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
 
   function applyInstitutionPreset(type: InstitutionTypeValue) {
@@ -46,6 +49,7 @@ export function SchoolSettingsClient({
     e.preventDefault();
     setSaving(true);
     setMsg("");
+    setErr("");
     try {
       const res = await fetch("/api/school/settings", {
         method: "PATCH",
@@ -53,7 +57,11 @@ export function SchoolSettingsClient({
         body: JSON.stringify(form),
       });
       if (res.ok) {
-        setMsg("Institution branding & module settings saved.");
+        setMsg("Institution branding & module settings saved across all portals.");
+        router.refresh();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setErr(data.error ?? "Failed to save settings");
       }
     } finally {
       setSaving(false);
@@ -146,6 +154,46 @@ export function SchoolSettingsClient({
                 Enable Meta WhatsApp Cloud API Alerts (Absent, Fee Receipts, Gate Pass &amp; Infirmary)
               </label>
             </div>
+            <div className="sm:col-span-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                <Eye className="h-3.5 w-3.5 text-red-600" /> Live Login &amp; Portal Branding Preview
+              </p>
+              <div
+                className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-900 p-5 text-white"
+                style={
+                  form.loginBgUrl
+                    ? {
+                        backgroundImage: `linear-gradient(135deg, rgba(15,23,42,0.82), rgba(15,23,42,0.72)), url("${form.loginBgUrl}")`,
+                        backgroundSize: "cover",
+                        backgroundPosition: "center",
+                      }
+                    : undefined
+                }
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow">
+                    {form.logoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={form.logoUrl} alt={form.name} className="h-full w-full object-contain" />
+                    ) : (
+                      <span className="text-[10px] font-bold text-slate-400">LOGO</span>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-white">{form.name || "School Name"}</p>
+                    <p className="truncate text-[11px] text-slate-300">
+                      Portal Login Background &amp; Sidebar Brand Preview
+                    </p>
+                  </div>
+                  <span
+                    className="rounded-lg px-3 py-1.5 text-[11px] font-semibold text-white shadow-xs shrink-0"
+                    style={{ backgroundColor: form.primaryColor || "#dc2626" }}
+                  >
+                    Sign In Theme
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -207,6 +255,7 @@ export function SchoolSettingsClient({
 
           <div className="flex items-center justify-between pt-2">
             {msg && <span className="text-xs font-medium text-emerald-700">{msg}</span>}
+            {err && <span className="text-xs font-medium text-red-600">{err}</span>}
             <Button type="submit" disabled={saving} className="ml-auto">
               <Save className="h-4 w-4" /> {saving ? "Saving..." : "Save Settings"}
             </Button>

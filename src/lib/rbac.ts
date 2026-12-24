@@ -242,16 +242,19 @@ export const SPECIALIZED_OPS_NAV: Record<string, NavItem[]> = {
     { label: "Group Overview", href: "/ops/group-overview", icon: "Building2" },
     { label: "Audit Logs", href: "/admin/audit-logs", icon: "ShieldAlert" },
     { label: "Communication Hub", href: "/admin/communication", icon: "Megaphone" },
+    { label: "School Branding & Settings", href: "/admin/settings", icon: "Settings" },
   ],
   CEO_DIRECTOR: [
     { label: "Group Overview", href: "/ops/group-overview", icon: "Building2" },
     { label: "Audit Logs", href: "/admin/audit-logs", icon: "ShieldAlert" },
     { label: "Communication Hub", href: "/admin/communication", icon: "Megaphone" },
+    { label: "School Branding & Settings", href: "/admin/settings", icon: "Settings" },
   ],
   CENTRAL_ADMIN: [
     { label: "Group Overview", href: "/ops/group-overview", icon: "Building2" },
     { label: "Audit Logs", href: "/admin/audit-logs", icon: "ShieldAlert" },
     { label: "Communication Hub", href: "/admin/communication", icon: "Megaphone" },
+    { label: "School Branding & Settings", href: "/admin/settings", icon: "Settings" },
   ],
   HR_MANAGER: [
     { label: "HR & Payroll Desk", href: "/ops/hr", icon: "Briefcase" },

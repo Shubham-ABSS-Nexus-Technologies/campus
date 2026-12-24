@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { getCachedSchoolById } from "@/lib/tenant-cache";
 import { Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui/primitives";
 import { formatCurrencyINR } from "@/lib/utils";
 
@@ -40,6 +41,7 @@ export default async function SchoolAdminDashboard() {
     upcomingExams,
     recentLogs,
     examMarks,
+    schoolBrand,
   ] = await Promise.all([
     prisma.studentProfile.count({ where: { schoolId, status: "ACTIVE" } }),
     prisma.staffProfile.count({ where: { schoolId } }),
@@ -91,6 +93,7 @@ export default async function SchoolAdminDashboard() {
       },
       take: 200,
     }),
+    getCachedSchoolById(schoolId),
   ]);
 
   const feeRevenue = Number(feeAgg._sum.amount ?? 0);
@@ -130,10 +133,50 @@ export default async function SchoolAdminDashboard() {
             href="/admin/settings"
             className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            Institution Settings
+            Logo, Login Photo &amp; Settings
           </Link>
         </div>
       </div>
+
+      {/* School Portal Identity & Branding Banner */}
+      {schoolBrand && (
+        <Card className="border-slate-200/90">
+          <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xs">
+                {schoolBrand.logoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={schoolBrand.logoUrl} alt={schoolBrand.name} className="h-full w-full object-contain" />
+                ) : (
+                  <span className="text-[11px] font-bold text-slate-400">No Logo</span>
+                )}
+              </div>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-bold text-slate-900 truncate">{schoolBrand.name}</p>
+                  <span
+                    className="inline-block h-3 w-3 rounded-full border border-slate-300"
+                    style={{ backgroundColor: schoolBrand.primaryColor || "#dc2626" }}
+                    title={`Brand Color: ${schoolBrand.primaryColor}`}
+                  />
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                    {schoolBrand.loginBgUrl ? "Login Background Active" : "Default Login Background"}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 truncate">
+                  School Logo &amp; Login Background sync automatically across /login, Student ID Cards, Receipts &amp; Portals.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/admin/settings"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 transition-colors"
+            >
+              Update Logo &amp; Login BG <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Core Counts Grid */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

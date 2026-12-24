@@ -31,12 +31,23 @@ export default async function StudentIdCardPage() {
       <div className="grid gap-6 md:grid-cols-2">
         {/* Front Card */}
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-md">
-          <div className="bg-slate-950 px-5 py-4 text-white flex items-center justify-between">
-            <div>
-              <p className="text-sm font-bold">{school.name}</p>
-              <p className="text-[11px] text-slate-300">{school.city ?? "CampusCore Verified"}</p>
+          <div
+            className="bg-slate-950 px-5 py-4 text-white flex items-center justify-between gap-3"
+            style={school.primaryColor ? { backgroundColor: school.primaryColor } : undefined}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              {school.logoUrl && (
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={school.logoUrl} alt={school.name} className="h-full w-full object-contain" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold">{school.name}</p>
+                <p className="truncate text-[11px] text-white/80">{school.city ?? "CampusCore Verified"}</p>
+              </div>
             </div>
-            <span className="rounded bg-red-600 px-2 py-0.5 text-[10px] font-bold uppercase">Student</span>
+            <span className="rounded bg-black/25 px-2 py-0.5 text-[10px] font-bold uppercase shrink-0">Student</span>
           </div>
           <div className="p-6 flex flex-col items-center text-center space-y-3">
             <div className="flex h-20 w-20 items-center justify-center rounded-full bg-red-100 text-2xl font-bold text-red-700 border-2 border-red-200">

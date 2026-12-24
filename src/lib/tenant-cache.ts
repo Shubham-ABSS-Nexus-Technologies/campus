@@ -8,6 +8,8 @@ export interface CachedSchool extends TenantModuleFlags {
   board: string;
   city: string | null;
   logoUrl: string | null;
+  loginBgUrl: string | null;
+  primaryColor: string;
   isActive: boolean;
 }
 
@@ -35,6 +37,8 @@ const SCHOOL_SELECT = {
   board: true,
   city: true,
   logoUrl: true,
+  loginBgUrl: true,
+  primaryColor: true,
   isActive: true,
   institutionType: true,
   hasHostel: true,
