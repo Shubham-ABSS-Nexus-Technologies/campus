@@ -5,42 +5,92 @@ import Link from "next/link";
 import {
   ArrowRight,
   CheckCircle2,
-  FileSpreadsheet,
-  Globe,
-  GraduationCap,
-  IndianRupee,
   Database,
   Headphones,
   Sparkles,
   MessageCircle,
   ChevronDown,
+  ShieldCheck,
 } from "lucide-react";
 import { MarketingShell } from "./MarketingShell";
 
-const HIGHLIGHTS = [
+const CAMPUS_MODULES_GALLERY = [
   {
-    icon: Globe,
-    title: "White-Label Portal",
-    desc: "Custom logo, campus background photo & brand color on yourschool.campuscore.website.",
+    title: "1-Click Excel Bulk Import",
+    tag: "Onboarding",
+    desc: "Upload 2,000+ students, staff, classes & fees from Excel with an instant Failed Rows Report.",
+    image: "/images/marketing/features-excel.jpg",
     href: "/features",
   },
   {
-    icon: FileSpreadsheet,
-    title: "1-Click Excel Import",
-    desc: "Upload 2,000+ students, staff & fees with instant Failed Rows Report (.xlsx).",
+    title: "30-Sec Smart Attendance",
+    tag: "Teachers",
+    desc: "Fast mobile & tablet attendance marking with instant absent notifications to parents.",
+    image: "/images/marketing/roles-classroom.jpg",
+    href: "/roles",
+  },
+  {
+    title: "Accountant Fee & Daybook",
+    tag: "Finance",
+    desc: "Zero-leakage Cash, Cheque & Counter UPI receipts with daily Daybook & concession tracking.",
+    image: "/images/marketing/home/home-accountant.jpg",
+    href: "/roles",
+  },
+  {
+    title: "Parent UPI Fee Payments",
+    tag: "Parents",
+    desc: "Parents pay school fees from home via UPI/Card and download official PDF receipts.",
+    image: "/images/marketing/home/home-fees-upi.jpg",
+    href: "/roles",
+  },
+  {
+    title: "NEP 2020 Report Cards",
+    tag: "Examinations",
+    desc: "Auto CBSE/ICSE 8-point grading, bulk marks entry & printable Holistic Progress Cards.",
+    image: "/images/marketing/home/home-report-card.jpg",
     href: "/features",
   },
   {
-    icon: IndianRupee,
-    title: "Fees & Daybook",
-    desc: "Razorpay UPI, scholarships, concessions & Counter Cash/Cheque receipts.",
+    title: "Online CBT & Computer Lab",
+    tag: "Assessments",
+    desc: "Timed MCQ quizzes with automatic grading, question navigation & instant student results.",
+    image: "/images/marketing/home/home-computer-lab.jpg",
+    href: "/features",
+  },
+  {
+    title: "Library & Circulation",
+    tag: "Library",
+    desc: "Track ISBN catalog, student/staff book issues, due dates & automatic overdue fine rules.",
+    image: "/images/marketing/home/home-library.jpg",
     href: "/roles",
   },
   {
-    icon: GraduationCap,
-    title: "7 Role Portals",
-    desc: "Dedicated dashboards for Admin, Accountant, Teacher, Student, Parent, Warden & Gatekeeper.",
+    title: "School Bus & Transport",
+    tag: "Transport",
+    desc: "Manage bus routes, driver contacts, vehicle numbers & student pickup/drop stoppages.",
+    image: "/images/marketing/home/home-transport-bus.jpg",
+    href: "/features",
+  },
+];
+
+const SAFETY_CAMPUS_CARDS = [
+  {
+    title: "Hostel & Bed Management",
+    desc: "Allocate blocks, rooms & beds cleanly while wardens approve student outpasses in 1 click.",
+    image: "/images/marketing/home/home-hostel.jpg",
     href: "/roles",
+  },
+  {
+    title: "Gatekeeper QR Verification",
+    desc: "Verify GP-XXXXXX early-leave QR passes & log campus visitors with Exit/Return timestamps.",
+    image: "/images/marketing/home/home-gatekeeper.jpg",
+    href: "/roles",
+  },
+  {
+    title: "AES-256 & Daily Backups",
+    desc: "Strict school_id tenant isolation, daily encrypted backups & immutable compliance audit logs.",
+    image: "/images/marketing/about-security.jpg",
+    href: "/about",
   },
 ];
 
@@ -68,7 +118,7 @@ export function LandingPageClient() {
 
   return (
     <MarketingShell>
-      {/* Hero Section */}
+      {/* 1. Hero Section */}
       <section className="relative overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-red-950 text-white py-14 sm:py-20 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid gap-10 lg:grid-cols-12 items-center">
           <div className="lg:col-span-6 space-y-6">
@@ -107,7 +157,6 @@ export function LandingPageClient() {
             </div>
           </div>
 
-          {/* Hero Visual with Real Campus Image + Live Overlay */}
           <div className="lg:col-span-6 relative">
             <div className="overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-900 shadow-2xl">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -135,104 +184,106 @@ export function LandingPageClient() {
         </div>
       </section>
 
-      {/* Explore Dedicated Pages Grid */}
+      {/* 2. Visual Campus Modules Gallery (8 Real-World Photos) */}
       <section className="py-16 sm:py-20 bg-slate-50">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-10">
           <div className="text-center max-w-2xl mx-auto">
-            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">
-              Everything Your School Needs — Organized Clearly
+            <span className="inline-block rounded-full bg-red-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-red-600">
+              Complete School Operating System
+            </span>
+            <h2 className="mt-3 text-2xl sm:text-3xl font-bold text-slate-900">
+              Every Department Connected in One Visual Platform
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Explore dedicated pages for features, all 7 role portals, transparent INR pricing, and our security architecture.
+              From morning school buses and classroom attendance to UPI fee receipts and NEP report cards.
             </p>
           </div>
 
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {HIGHLIGHTS.map((h) => {
-              const Icon = h.icon;
-              return (
-                <Link
-                  key={h.title}
-                  href={h.href}
-                  className="group rounded-2xl border border-slate-200 bg-white p-6 shadow-xs hover:border-red-300 hover:shadow-md transition-all flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600">
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <h3 className="text-base font-bold text-slate-900 group-hover:text-red-600">
-                      {h.title}
-                    </h3>
-                    <p className="mt-2 text-xs text-slate-600 leading-relaxed">{h.desc}</p>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {CAMPUS_MODULES_GALLERY.map((item) => (
+              <Link
+                key={item.title}
+                href={item.href}
+                className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs hover:border-red-300 hover:shadow-md transition-all flex flex-col justify-between"
+              >
+                <div>
+                  <div className="relative h-44 w-full overflow-hidden bg-slate-100">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.image}
+                      alt={item.title}
+                      className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                    <span className="absolute top-3 left-3 rounded-full bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-xs">
+                      {item.tag}
+                    </span>
                   </div>
-                  <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-red-600">
-                    Learn more <ArrowRight className="h-3.5 w-3.5" />
+                  <div className="p-5">
+                    <h3 className="text-sm font-bold text-slate-900 group-hover:text-red-600">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">{item.desc}</p>
+                  </div>
+                </div>
+                <div className="px-5 pb-4">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600">
+                    Explore module <ArrowRight className="h-3.5 w-3.5" />
                   </span>
-                </Link>
-              );
-            })}
+                </div>
+              </Link>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Split Preview Section */}
+      {/* 3. Campus Safety, Hostel & Security Visual Strip */}
       <section className="py-16 sm:py-20 bg-white">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid gap-10 lg:grid-cols-2 items-center">
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-sm">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/marketing/roles-classroom.jpg"
-              alt="Teacher marking digital attendance in Indian smart classroom"
-              className="h-72 sm:h-80 w-full object-cover"
-            />
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-10">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-xl">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-red-600">
+                <ShieldCheck className="h-4 w-4" /> Campus Safety &amp; Data Protection
+              </span>
+              <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900">
+                Built for Boarding Schools, Gate Security &amp; Bank-Grade Privacy
+              </h2>
+            </div>
+            <Link
+              href="/about"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-red-600 hover:underline"
+            >
+              View Security Architecture <ArrowRight className="h-4 w-4" />
+            </Link>
           </div>
-          <div className="space-y-5">
-            <span className="inline-block rounded-full bg-red-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-red-600">
-              Built for Indian Principals &amp; Teachers
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">
-              Save 10+ Hours Every Week Across Office, Accounts &amp; Classrooms
-            </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Whether your school has 200 or 3,000 students, CampusCore replaces manual registers with instant digital workflows—complete with Hindi/English-friendly simplicity for office clerks and teachers.
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2 text-xs sm:text-sm text-slate-700">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                <span>7 Role-Specific Portals</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                <span>Automated Daily Backups</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                <span>QR Gate Pass &amp; Certificates</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                <span>Transparent INR Calculator</span>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-3 pt-2">
+
+          <div className="grid gap-6 md:grid-cols-3">
+            {SAFETY_CAMPUS_CARDS.map((card) => (
               <Link
-                href="/roles"
-                className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800"
+                key={card.title}
+                href={card.href}
+                className="group overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 hover:border-red-300 hover:shadow-md transition-all"
               >
-                Explore 7 Role Portals <ArrowRight className="h-4 w-4" />
+                <div className="h-52 w-full overflow-hidden bg-slate-200">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={card.image}
+                    alt={card.title}
+                    className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
+                <div className="p-6 space-y-2">
+                  <h3 className="text-base font-bold text-slate-900 group-hover:text-red-600">
+                    {card.title}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{card.desc}</p>
+                </div>
               </Link>
-              <Link
-                href="/pricing"
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-              >
-                Calculate School Pricing
-              </Link>
-            </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Principal FAQ + CTA */}
+      {/* 4. Principal FAQ + CTA */}
       <section className="py-16 sm:py-20 bg-slate-50 border-t border-slate-200">
         <div className="mx-auto max-w-4xl px-4 space-y-10">
           <div className="space-y-6">
@@ -263,12 +314,15 @@ export function LandingPageClient() {
           </div>
 
           <div className="rounded-2xl bg-slate-900 p-8 text-center text-white space-y-4">
-            <div className="flex justify-center gap-6 text-xs text-slate-300">
+            <div className="flex flex-wrap justify-center gap-6 text-xs text-slate-300">
               <span className="inline-flex items-center gap-1.5">
                 <Database className="h-4 w-4 text-emerald-400" /> Daily Encrypted Backups
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Headphones className="h-4 w-4 text-red-400" /> Dedicated Onboarding
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-sky-400" /> 14-Day Refund Guarantee
               </span>
             </div>
             <h3 className="text-2xl font-bold">Ready to Launch Your School&apos;s Branded ERP?</h3>
@@ -282,14 +336,12 @@ export function LandingPageClient() {
               >
                 Book Free Demo <ArrowRight className="h-4 w-4" />
               </Link>
-              <a
-                href="https://demo.campuscore.website"
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                href="/pricing"
                 className="inline-flex items-center gap-2 rounded-xl border border-slate-600 px-6 py-3 text-sm font-semibold text-white hover:bg-white/10"
               >
-                Open Live Sandbox
-              </a>
+                Calculate INR Pricing
+              </Link>
             </div>
           </div>
         </div>
