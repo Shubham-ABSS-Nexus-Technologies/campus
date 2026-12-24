@@ -2,158 +2,324 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ArrowRight, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  GraduationCap,
+  IndianRupee,
+  Lock,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  UserCheck,
+  Users,
+} from "lucide-react";
 import { MarketingShell } from "./MarketingShell";
 
-const ROLES_SHOWCASE = [
+interface RoleShowcaseItem {
+  key: string;
+  tagline: string;
+  title: string;
+  desc: string;
+  image: string;
+  imageAlt: string;
+  icon: React.ComponentType<{ className?: string }>;
+  color: string;
+  chips: string[];
+  bullets: string[];
+  highlights: Array<{ label: string; value: string }>;
+}
+
+const ROLES_SHOWCASE: RoleShowcaseItem[] = [
   {
     key: "School Admin",
+    tagline: "Command & Governance",
     title: "Principal & School Admin Command Center",
-    desc: "Control admissions, classes, staff, fees, and compliance from your own branded subdomain (yourschool.campuscore.website).",
+    desc: "Manage admissions, classes, staff, fees, and compliance from your own branded subdomain (yourschool.campuscore.website).",
     image: "/images/marketing/hero-campus.jpg",
-    imageAlt: "Principal and administrator reviewing school metrics",
+    imageAlt: "Principal and administrator reviewing CampusCore portal",
+    icon: ShieldCheck,
+    color: "from-red-600 to-rose-700",
+    chips: ["2,000-Row Excel Import", "Academic Rollover", "QR Certificates", "Audit Logs"],
     bullets: [
-      "Onboard 2,000+ students & staff in 1 click from Excel with error reports",
-      "1-Click Academic Year Rollover & Alumni Directory graduation",
+      "Onboard thousands of students & staff in minutes from formatted Excel files",
+      "1-Click Academic Year Rollover & Alumni Network graduation",
       "Issue QR-verified TC, Bonafide & Character certificates in seconds",
-      "Monitor live fee collections, daily attendance & audit logs",
+      "Full oversight of fee collections, attendance & staff leaves",
+    ],
+    highlights: [
+      { label: "Excel Onboarding", value: "Up to 2,000 Rows" },
+      { label: "Custom Branding", value: "Logo + Campus BG" },
     ],
   },
   {
     key: "Accountant",
-    title: "Zero-Leakage Fee Desk, Concessions & Daybook",
-    desc: "Eliminate manual fee registers with automated class-wise fee structures, scholarship concessions, online UPI, and daily Daybook reports.",
+    tagline: "Zero-Leakage Finance",
+    title: "Fee Desk, Concessions & Accountant Daybook",
+    desc: "Replace manual fee registers with automated class-wise fee heads, scholarship concessions, UPI checkout, and balanced daily Daybooks.",
     image: "/images/marketing/home/home-accountant.jpg",
-    imageAlt: "School accountant managing fee counter",
+    imageAlt: "School accountant managing fee counter and Daybook",
+    icon: IndianRupee,
+    color: "from-amber-600 to-orange-700",
+    chips: ["Counter Cash / UPI", "Scholarships", "Daily Daybook", "CSV Export"],
     bullets: [
-      "Fee Concessions & sibling scholarships tracked with approval trail",
+      "Fee Concessions & sibling scholarships tracked with approval history",
       "Accept UPI, Cards, Cash & Cheque with instant PDF & email receipts",
-      "Daily Counter Collection Daybook with 1-click Excel/CSV export",
-      "Real-time pending dues & automated parent fee reminders",
+      "Daily Counter Collection Daybook with 1-click Excel/CSV reconciliation",
+      "Track pending dues cleanly and send automated payment reminders",
+    ],
+    highlights: [
+      { label: "Payment Modes", value: "UPI, Cash & Cheque" },
+      { label: "Receipts", value: "Auto PDF + Email" },
     ],
   },
   {
     key: "Teacher",
-    title: "30-Second Classroom, Attendance & Marks Suite",
-    desc: "Save teachers 6+ hours every week by replacing paper registers with fast mobile-ready attendance, homework, and marks entry.",
+    tagline: "30-Sec Classroom Flow",
+    title: "Attendance, Homework & Bulk Marks Suite",
+    desc: "Save teachers 6+ hours every week with fast mobile & tablet workflows for daily attendance, timetables, assignments, and exam marks.",
     image: "/images/marketing/roles-classroom.jpg",
-    imageAlt: "Teacher marking digital attendance in classroom",
+    imageAlt: "Teacher marking digital attendance in Indian classroom",
+    icon: UserCheck,
+    color: "from-indigo-600 to-blue-700",
+    chips: ["1-Tap Attendance", "Weekly Timetable", "Bulk Marks Entry", "Syllabus Notes"],
     bullets: [
-      "1-tap Present/Absent/Late attendance with instant parent alerts",
-      "Bulk exam marks entry with auto CBSE/ICSE 8-point grading",
-      "Upload study materials, worksheets & grade homework online",
-      "Manage weekly class timetables & student leave approvals",
+      "Mark an entire class Present in 1 tap and trigger instant parent absent alerts",
+      "Spreadsheet-style bulk exam marks entry with auto CBSE/ICSE grading",
+      "Share study material PDFs & grade student homework online",
+      "View personal weekly timetable & approve student leave requests",
+    ],
+    highlights: [
+      { label: "Marking Speed", value: "Under 30 Seconds" },
+      { label: "Grading", value: "Auto CBSE / ICSE" },
     ],
   },
   {
     key: "Student",
-    title: "Digital Student Portal, ID Card & Report Cards",
-    desc: "Give students a clean, modern portal for daily timetables, attendance tracking, downloadable report cards, and verified digital ID cards.",
+    tagline: "Digital Campus Life",
+    title: "Student Portal, Digital ID & Report Cards",
+    desc: "Give students a crisp mobile-first portal for timetables, attendance %, online quizzes, library books, and verified digital ID cards.",
     image: "/images/marketing/home/home-computer-lab.jpg",
-    imageAlt: "Students taking online exam in computer lab",
+    imageAlt: "Indian students taking online quiz in school computer lab",
+    icon: GraduationCap,
+    color: "from-emerald-600 to-teal-700",
+    chips: ["QR Digital ID", "NEP Report Cards", "Online Quizzes", "Library Tracker"],
     bullets: [
-      "Verified Digital Student ID Card with QR authenticity check",
-      "View monthly attendance %, daily timetable & homework deadlines",
+      "Verified Digital Student ID Card with public QR authenticity check",
+      "Check monthly attendance %, daily timetable & homework deadlines",
       "Download printable NEP 2020 Report Cards & exam admit cards",
       "Track issued library books, bus route & request Bonafide certificates",
+    ],
+    highlights: [
+      { label: "Assessments", value: "Timed MCQ Exams" },
+      { label: "Certificates", value: "Self-Service Request" },
     ],
   },
   {
     key: "Parent",
+    tagline: "Complete Peace of Mind",
     title: "Transparent Parent Portal & 1-Click Fee Pay",
-    desc: "Keep parents informed and build trust with instant absence alerts, homework visibility, transport details, and online UPI fee payments.",
+    desc: "Build parent trust with instant absence alerts, daily homework updates, bus route details, and 1-click UPI fee payments from home.",
     image: "/images/marketing/home/home-fees-upi.jpg",
-    imageAlt: "Parent paying school fees via UPI on smartphone",
+    imageAlt: "Indian parent paying school fees via UPI at home",
+    icon: Users,
+    color: "from-sky-600 to-cyan-700",
+    chips: ["UPI Fee Checkout", "Absent Alerts", "Bus Route Info", "Gate Pass Request"],
     bullets: [
-      "Pay school fees online via UPI/Card & download receipts anytime",
-      "Instant visibility into daily attendance & teacher remarks",
-      "Request early-leave Gate Passes & submit student leave notes",
+      "Pay school fees online via UPI/Card & download official receipts anytime",
+      "Real-time visibility into daily attendance & teacher remarks",
+      "Request early-leave Gate Passes & submit leave applications",
       "Switch between multiple children under a single parent login",
+    ],
+    highlights: [
+      { label: "Fee Payment", value: "24x7 UPI & Card" },
+      { label: "Multi-Child", value: "1 Family Login" },
     ],
   },
   {
     key: "Warden",
+    tagline: "Residential Campus Control",
     title: "Hostel Room Allocation & Outpass Approvals",
     desc: "Manage residential blocks, room capacities, bed allocations, and student hostel gate pass requests cleanly from one desk.",
     image: "/images/marketing/home/home-hostel.jpg",
-    imageAlt: "Modern school hostel room",
+    imageAlt: "Clean modern Indian boarding school hostel room",
+    icon: Building2,
+    color: "from-purple-600 to-violet-700",
+    chips: ["Block & Room Matrix", "Bed Occupancy", "Outpass Approvals", "Excel Import"],
     bullets: [
       "Bulk import hostel blocks & rooms via Excel in seconds",
       "Track real-time bed occupancy & vacant slots per block",
-      "Approve or reject student/parent hostel outpass requests",
-      "Maintain digital hostel register synced with Gatekeeper logs",
+      "Approve or reject student/parent hostel outpass requests in 1 click",
+      "Keep digital hostel records synced with Gatekeeper verification",
+    ],
+    highlights: [
+      { label: "Pass Workflow", value: "1-Click Approve" },
+      { label: "Bed Tracking", value: "Live Occupancy" },
     ],
   },
   {
     key: "Gatekeeper",
+    tagline: "Campus Gate Security",
     title: "Live Gate Pass Verification & Visitor Log",
-    desc: "Strengthen campus safety with instant QR Gate Pass verification, student pickup checks, and digital visitor entry/exit logs.",
+    desc: "Protect your campus with instant QR Gate Pass verification, authorized pickup checks, and digital visitor entry/exit logs.",
     image: "/images/marketing/home/home-gatekeeper.jpg",
-    imageAlt: "School security guard checking pass at gate",
+    imageAlt: "School security guard checking pass at campus gate",
+    icon: ShieldAlert,
+    color: "from-slate-700 to-slate-900",
+    chips: ["QR Pass Scan", "Exit / Return Time", "Visitor Log", "Anti-Duplicate"],
     bullets: [
-      "Verify GP-XXXXXX Gate Pass QR codes before student exit",
+      "Verify GP-XXXXXX Gate Pass QR codes before authorizing student exit",
       "Record exact Exit & Return timestamps synced to parents & warden",
-      "Log walk-in visitors, parents & delivery entries with ID check",
-      "Prevent duplicate or expired pass usage automatically",
+      "Log walk-in visitors, parents & delivery entries cleanly",
+      "Prevent duplicate or expired gate pass usage automatically",
+    ],
+    highlights: [
+      { label: "Verification", value: "Instant QR Token" },
+      { label: "Parent Sync", value: "Real-Time Status" },
     ],
   },
 ];
 
 export function RolesPageClient() {
   const [activeRole, setActiveRole] = useState(ROLES_SHOWCASE[0]);
+  const ActiveIcon = activeRole.icon;
 
   return (
     <MarketingShell>
-      <section className="bg-slate-950 text-white py-14 sm:py-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid gap-8 lg:grid-cols-12 items-center">
-          <div className="lg:col-span-7 space-y-4">
+      {/* Hero Banner */}
+      <section className="bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white py-14 sm:py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid gap-10 lg:grid-cols-12 items-center">
+          <div className="lg:col-span-7 space-y-5">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/15 border border-red-400/30 px-3 py-1 text-xs font-semibold text-red-200">
               <Sparkles className="h-3.5 w-3.5" /> 7 Role-Based Portals
             </span>
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight">
               One Platform. Purpose-Built Portals for Every Campus Role.
             </h1>
-            <p className="text-sm sm:text-base text-slate-300 max-w-2xl">
-              From Principal &amp; Accountant to Teachers, Parents, Students, Wardens, and Gatekeepers—every user gets a private, permission-controlled workspace.
+            <p className="text-sm sm:text-base text-slate-300 max-w-2xl leading-relaxed">
+              From School Admin &amp; Accountant to Teachers, Parents, Students, Wardens, and Gatekeepers—every member sees only what their role needs, protected by strict permissions.
             </p>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Link
+                href="/book-demo"
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-sm font-semibold text-white hover:bg-red-500"
+              >
+                Book Free Demo <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/features"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-600 px-6 py-3 text-sm font-semibold text-white hover:bg-white/10"
+              >
+                Explore All Features
+              </Link>
+            </div>
           </div>
-          <div className="lg:col-span-5 overflow-hidden rounded-2xl border border-slate-700">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/marketing/roles-classroom.jpg"
-              alt="Indian teacher using digital tablet in classroom"
-              className="h-56 w-full object-cover"
-            />
+
+          <div className="lg:col-span-5 grid grid-cols-2 gap-3">
+            <div className="overflow-hidden rounded-2xl border border-slate-700">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/marketing/roles-classroom.jpg"
+                alt="Teacher using digital tablet in classroom"
+                className="h-40 sm:h-44 w-full object-cover"
+              />
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-slate-700">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/marketing/home/home-accountant.jpg"
+                alt="School accountant fee desk"
+                className="h-40 sm:h-44 w-full object-cover"
+              />
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-slate-700">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/marketing/home/home-fees-upi.jpg"
+                alt="Parent paying school fee online"
+                className="h-36 sm:h-40 w-full object-cover"
+              />
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-slate-700">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/marketing/home/home-gatekeeper.jpg"
+                alt="Campus security gatekeeper"
+                className="h-36 sm:h-40 w-full object-cover"
+              />
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="py-16 bg-slate-50">
+      {/* Interactive 7-Role Deep Dive */}
+      <section id="role-explorer" className="py-16 bg-slate-50">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
-          <div className="flex flex-wrap justify-center gap-2">
-            {ROLES_SHOWCASE.map((r) => (
-              <button
-                key={r.key}
-                type="button"
-                onClick={() => setActiveRole(r)}
-                className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                  activeRole.key === r.key
-                    ? "bg-red-600 text-white shadow-xs"
-                    : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                {r.key}
-              </button>
-            ))}
+          <div className="text-center max-w-2xl mx-auto">
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">
+              Select a Role to Explore Daily Workflows
+            </h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Every login opens a clean, distraction-free workspace tailored to that person&apos;s responsibilities.
+            </p>
           </div>
 
-          <div className="mx-auto max-w-5xl rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm grid gap-8 lg:grid-cols-12 items-center">
-            <div className="lg:col-span-6 space-y-4">
-              <span className="inline-block rounded-full bg-red-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-red-600">
-                {activeRole.key} Portal
-              </span>
-              <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{activeRole.title}</h2>
-              <p className="text-sm text-slate-600 leading-relaxed">{activeRole.desc}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {ROLES_SHOWCASE.map((r) => {
+              const Icon = r.icon;
+              const isActive = activeRole.key === r.key;
+              return (
+                <button
+                  key={r.key}
+                  type="button"
+                  onClick={() => setActiveRole(r)}
+                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                    isActive
+                      ? "bg-red-600 text-white shadow-sm"
+                      : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {r.key}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mx-auto max-w-6xl rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm grid gap-8 lg:grid-cols-12 items-center">
+            <div className="lg:col-span-6 space-y-5">
+              <div className="flex items-center gap-3">
+                <div
+                  className={`flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br ${activeRole.color} text-white shadow-sm`}
+                >
+                  <ActiveIcon className="h-5 w-5" />
+                </div>
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-red-600">
+                    {activeRole.tagline}
+                  </span>
+                  <h3 className="text-xl sm:text-2xl font-bold text-slate-900 leading-tight">
+                    {activeRole.title}
+                  </h3>
+                </div>
+              </div>
+
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                {activeRole.desc}
+              </p>
+
+              <div className="flex flex-wrap gap-2">
+                {activeRole.chips.map((chip) => (
+                  <span
+                    key={chip}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+                  >
+                    {chip}
+                  </span>
+                ))}
+              </div>
+
               <div className="space-y-2.5 pt-1">
                 {activeRole.bullets.map((b, idx) => (
                   <div key={idx} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700">
@@ -162,24 +328,130 @@ export function RolesPageClient() {
                   </div>
                 ))}
               </div>
-              <div className="pt-2 flex flex-wrap gap-3">
+
+              <div className="pt-2">
                 <Link
                   href="/book-demo"
-                  className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-red-700"
+                  className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-xs sm:text-sm font-semibold text-white hover:bg-red-700"
                 >
-                  Book {activeRole.key} Demo <ArrowRight className="h-4 w-4" />
+                  Book {activeRole.key} Walkthrough <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
             </div>
 
-            <div className="lg:col-span-6 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={activeRole.image}
-                alt={activeRole.imageAlt}
-                className="h-64 sm:h-80 w-full object-cover"
-              />
+            <div className="lg:col-span-6 space-y-4">
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeRole.image}
+                  alt={activeRole.imageAlt}
+                  className="h-64 sm:h-80 w-full object-cover"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {activeRole.highlights.map((h) => (
+                  <div
+                    key={h.label}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"
+                  >
+                    <p className="text-[11px] font-medium text-slate-500">{h.label}</p>
+                    <p className="text-sm font-bold text-slate-900 mt-0.5">{h.value}</p>
+                  </div>
+                ))}
+              </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* All 7 Roles Visual Overview Cards */}
+      <section className="py-16 bg-white border-t border-slate-200">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-10">
+          <div className="text-center max-w-2xl mx-auto">
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">
+              All 7 Campus Stakeholders at a Glance
+            </h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Click any role card below to inspect its workflows above.
+            </p>
+          </div>
+
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {ROLES_SHOWCASE.map((r) => {
+              const Icon = r.icon;
+              return (
+                <a
+                  key={r.key}
+                  href="#role-explorer"
+                  onClick={() => setActiveRole(r)}
+                  className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs hover:border-red-300 hover:shadow-md transition-all flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="relative h-40 w-full overflow-hidden bg-slate-100">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={r.image}
+                        alt={r.imageAlt}
+                        className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    </div>
+                    <div className="p-5 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <div
+                          className={`flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br ${r.color} text-white`}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-900 group-hover:text-red-600">
+                          {r.key}
+                        </h3>
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                        {r.desc}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="px-5 pb-4">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600">
+                      Inspect portal <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
+                </a>
+              );
+            })}
+
+            {/* 8th Card: RBAC Security Guarantee */}
+            <Link
+              href="/about"
+              className="group overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 text-white shadow-xs hover:border-red-400 hover:shadow-md transition-all flex flex-col justify-between"
+            >
+              <div>
+                <div className="relative h-40 w-full overflow-hidden bg-white">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/images/marketing/about-security.jpg"
+                    alt="Role-based security and tenant isolation"
+                    className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
+                <div className="p-5 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-600 text-white">
+                      <Lock className="h-3.5 w-3.5" />
+                    </div>
+                    <h3 className="text-sm font-bold text-white">Strict RBAC Privacy</h3>
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Teachers cannot access fee ledgers, and parents only view their own ward&apos;s records—enforced at API and database layers.
+                  </p>
+                </div>
+              </div>
+              <div className="px-5 pb-4">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-400">
+                  Security Architecture <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </div>
+            </Link>
           </div>
         </div>
       </section>
