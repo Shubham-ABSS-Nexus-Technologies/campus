@@ -4,6 +4,7 @@ import { Sparkles } from "lucide-react";
 import { DemoPortalClient } from "@/components/saas/DemoPortalClient";
 import { verifyShortLivedToken } from "@/lib/auth";
 import { buildSubdomainUrl, getAppDomain, getRequestHost, getRequestProto } from "@/lib/host";
+import { getCachedPlatformBranding } from "@/lib/tenant-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export default async function DemoPortalPage() {
     unlockPayload?.unlocked && unlockPayload.purpose === "demo_sandbox"
   );
   const requiresAccessCode = Boolean(process.env.DEMO_ACCESS_CODE?.trim());
+  const platformBrand = await getCachedPlatformBranding();
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -30,7 +32,7 @@ export default async function DemoPortalPage() {
           <Link href="/" className="flex items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/images/campuscore-logo.svg"
+              src={platformBrand.logoUrl || "/images/campuscore-logo.svg"}
               alt="CampusCore Logo"
               className="h-9 w-9 rounded-lg object-contain bg-white p-0.5 border border-slate-200"
             />

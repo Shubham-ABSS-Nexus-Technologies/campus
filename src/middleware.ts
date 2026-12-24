@@ -198,6 +198,7 @@ export async function middleware(request: NextRequest) {
       pathname === "/api/health" ||
       pathname === "/api/support" ||
       pathname === "/api/public/demo-lead" ||
+      pathname === "/api/public/branding" ||
       pathname === "/api/auth/demo-unlock" ||
       pathname === "/api/auth/demo-login" ||
       pathname === "/api/auth/google/callback" ||
@@ -327,6 +328,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/manifest.webmanifest" ||
     pathname.startsWith("/verify/") ||
     pathname === "/api/public/admissions" ||
+    pathname === "/api/public/branding" ||
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/logout" ||
     pathname === "/api/auth/forgot-password" ||

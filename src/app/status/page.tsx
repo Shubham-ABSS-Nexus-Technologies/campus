@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { Activity, CheckCircle2, Database, Mail, CreditCard, HardDrive, ShieldCheck, AlertTriangle } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
+import { getCachedPlatformBranding } from "@/lib/tenant-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ export default async function StatusPage() {
 
   const emailConfigured = Boolean(process.env.RESEND_API_KEY);
   const razorpayConfigured = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+  const platformBrand = await getCachedPlatformBranding();
   const authConfigured = Boolean(process.env.AUTH_SECRET || process.env.JWT_SECRET);
 
   const services = [
@@ -67,8 +69,14 @@ export default async function StatusPage() {
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4 sm:px-6">
-          <Link href="/" className="text-lg font-bold text-slate-900">
-            CampusCore <span className="text-red-600">Status</span>
+          <Link href="/" className="flex items-center gap-2.5 text-lg font-bold text-slate-900">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={platformBrand.logoUrl || "/images/campuscore-logo.svg"}
+              alt="CampusCore Logo"
+              className="h-8 w-8 rounded-lg object-contain bg-white p-0.5 border border-slate-200"
+            />
+            <span>CampusCore <span className="text-red-600">Status</span></span>
           </Link>
           <div className="flex gap-4 text-xs font-semibold text-slate-600">
             <a href={buildSubdomainUrl("demo", "/", host)} className="hover:text-slate-900">Live Sandbox</a>

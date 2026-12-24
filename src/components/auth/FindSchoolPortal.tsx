@@ -6,7 +6,13 @@ import { School, ArrowRight, Globe, ShieldCheck } from "lucide-react";
 import { Button, Card, CardContent, Input } from "@/components/ui/primitives";
 import { buildSubdomainUrl, getAdminSubdomain, getAppDomain, isReservedSubdomain } from "@/lib/host";
 
-export function FindSchoolPortal({ currentHost }: { currentHost: string | null }) {
+export function FindSchoolPortal({
+  currentHost,
+  logoUrl,
+}: {
+  currentHost: string | null;
+  logoUrl?: string | null;
+}) {
   const [slug, setSlug] = useState("");
   const [error, setError] = useState("");
 
@@ -54,8 +60,13 @@ export function FindSchoolPortal({ currentHost }: { currentHost: string | null }
     <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-red-950 p-4">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center text-white">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-red-600 shadow-lg">
-            <School className="h-6 w-6 text-white" />
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5 shadow-lg">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={logoUrl || "/images/campuscore-logo.svg"}
+              alt="CampusCore Logo"
+              className="h-full w-full object-contain"
+            />
           </div>
           <h1 className="text-2xl font-bold tracking-tight">Find Your School Portal</h1>
           <p className="mt-1 text-sm text-slate-300">
