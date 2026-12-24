@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import {
   getCachedOrgBranches,
+  getCachedPlatformBranding,
   getCachedSchoolById,
   getCachedSchoolBySlug,
 } from "@/lib/tenant-cache";
@@ -60,12 +61,22 @@ export default async function DashboardLayout({
     : null;
 
   const brandingSource = activeSchool ?? tenantSchool;
+  const isPlatformControl = !brandingSource;
+  const platformBranding = isPlatformControl ? await getCachedPlatformBranding() : null;
+
   const schoolBranding = brandingSource
     ? {
         name: brandingSource.name,
         logoUrl: brandingSource.logoUrl,
         loginBgUrl: brandingSource.loginBgUrl,
         primaryColor: brandingSource.primaryColor,
+      }
+    : platformBranding
+    ? {
+        name: platformBranding.platformName,
+        logoUrl: platformBranding.logoUrl,
+        loginBgUrl: platformBranding.loginBgUrl,
+        primaryColor: platformBranding.primaryColor,
       }
     : null;
 
@@ -75,6 +86,7 @@ export default async function DashboardLayout({
       branches={branches}
       tenantModules={tenantModules}
       schoolBranding={schoolBranding}
+      isPlatformControl={isPlatformControl}
     >
       {children}
     </DashboardShell>

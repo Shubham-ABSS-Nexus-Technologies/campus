@@ -1945,3 +1945,14 @@ model FeeConcession {
   @@index([schoolId, studentId])
   @@map("fee_concessions")
 }
+
+model PlatformBranding {
+  id           String   @id @default("default")
+  platformName String   @default("CampusCore Platform Control") @map("platform_name")
+  logoUrl      String?  @map("logo_url")
+  loginBgUrl   String?  @map("login_bg_url")
+  primaryColor String   @default("#dc2626") @map("primary_color")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_branding")
+}

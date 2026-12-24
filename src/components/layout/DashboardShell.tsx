@@ -92,12 +92,14 @@ export function DashboardShell({
   branches = [],
   tenantModules = null,
   schoolBranding = null,
+  isPlatformControl = false,
   children,
 }: {
   session: SessionPayload;
   branches?: Array<{ id: string; name: string }>;
   tenantModules?: TenantModuleFlags | null;
   schoolBranding?: SchoolBrandingProps | null;
+  isPlatformControl?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -212,7 +214,7 @@ export function DashboardShell({
               {schoolBranding?.name ?? session.schoolName ?? "CampusCore"}
             </p>
             <p className="truncate text-[11px] text-slate-400">
-              {schoolBranding ? "Powered by CampusCore" : "Platform Owner"}
+              {isPlatformControl ? "Platform Owner Control" : schoolBranding ? "Powered by CampusCore" : "Platform Owner"}
             </p>
           </div>
         </div>

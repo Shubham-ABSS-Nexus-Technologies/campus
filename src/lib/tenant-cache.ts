@@ -20,10 +20,25 @@ interface CacheEntry<T> {
 
 const TTL_MS = 60_000;
 
+export interface CachedPlatformBranding {
+  platformName: string;
+  logoUrl: string | null;
+  loginBgUrl: string | null;
+  primaryColor: string;
+}
+
+const DEFAULT_PLATFORM_BRANDING: CachedPlatformBranding = {
+  platformName: "CampusCore Platform Control",
+  logoUrl: null,
+  loginBgUrl: null,
+  primaryColor: "#dc2626",
+};
+
 const globalForCache = globalThis as unknown as {
   __campusTenantSlugCache?: Map<string, CacheEntry<CachedSchool | null>>;
   __campusTenantIdCache?: Map<string, CacheEntry<CachedSchool | null>>;
   __campusOrgBranchesCache?: Map<string, CacheEntry<Array<{ id: string; name: string }>>>;
+  __campusPlatformBrandingCache?: CacheEntry<CachedPlatformBranding>;
 };
 
 const slugCache = (globalForCache.__campusTenantSlugCache ??= new Map());
@@ -110,4 +125,33 @@ export async function getCachedOrgBranches(
 export function invalidateTenantCache(schoolId?: string | null, slug?: string | null) {
   if (schoolId) idCache.delete(schoolId);
   if (slug) slugCache.delete(slug);
+}
+
+export async function getCachedPlatformBranding(): Promise<CachedPlatformBranding> {
+  const now = Date.now();
+  const hit = globalForCache.__campusPlatformBrandingCache;
+  if (hit && hit.expiresAt > now) {
+    return hit.value;
+  }
+
+  try {
+    const row = await prisma.platformBranding.findUnique({
+      where: { id: "default" },
+      select: {
+        platformName: true,
+        logoUrl: true,
+        loginBgUrl: true,
+        primaryColor: true,
+      },
+    });
+    const value = row ?? DEFAULT_PLATFORM_BRANDING;
+    globalForCache.__campusPlatformBrandingCache = { value, expiresAt: now + TTL_MS };
+    return value;
+  } catch {
+    return DEFAULT_PLATFORM_BRANDING;
+  }
+}
+
+export function invalidatePlatformBrandingCache() {
+  delete globalForCache.__campusPlatformBrandingCache;
 }

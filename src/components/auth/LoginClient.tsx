@@ -33,12 +33,21 @@ export interface BrandedSchoolInfo {
   board: string;
 }
 
+export interface PlatformBrandingInfo {
+  platformName: string;
+  logoUrl: string | null;
+  loginBgUrl: string | null;
+  primaryColor: string;
+}
+
 export function LoginClient({
   mode,
   school,
+  platformBranding,
 }: {
   mode: "PLATFORM_ADMIN" | "SCHOOL_TENANT";
   school?: BrandedSchoolInfo | null;
+  platformBranding?: PlatformBrandingInfo | null;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -121,8 +130,12 @@ export function LoginClient({
     await performLogin(email, password);
   }
 
-  const hasCustomBg = Boolean(!isPlatformAdmin && school?.loginBgUrl);
-  const brandPrimary = !isPlatformAdmin && school?.primaryColor ? school.primaryColor : undefined;
+  const activeBgUrl = isPlatformAdmin ? platformBranding?.loginBgUrl : school?.loginBgUrl;
+  const activeLogoUrl = isPlatformAdmin ? platformBranding?.logoUrl : school?.logoUrl;
+  const hasCustomBg = Boolean(activeBgUrl);
+  const brandPrimary = isPlatformAdmin
+    ? platformBranding?.primaryColor || undefined
+    : school?.primaryColor || undefined;
 
   return (
     <div
@@ -131,7 +144,7 @@ export function LoginClient({
         hasCustomBg
           ? {
               backgroundColor: "#0f172a",
-              backgroundImage: `url("${school?.loginBgUrl}")`,
+              backgroundImage: `url("${activeBgUrl}")`,
               backgroundSize: "cover",
               backgroundPosition: "center",
             }
@@ -166,11 +179,11 @@ export function LoginClient({
         <div className="flex flex-col items-center text-center text-white">
           <div className="mb-4 rounded-2xl bg-white/20 p-2 backdrop-blur-md shadow-xl ring-1 ring-white/30">
             <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-xl bg-white shadow-inner">
-              {school?.logoUrl ? (
+              {activeLogoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={school.logoUrl}
-                  alt={school.name}
+                  src={activeLogoUrl}
+                  alt={isPlatformAdmin ? platformBranding?.platformName ?? "CampusCore" : school?.name ?? "School Logo"}
                   className="h-full w-full object-contain p-1.5"
                 />
               ) : isPlatformAdmin ? (
@@ -191,7 +204,7 @@ export function LoginClient({
           </p>
           <h1 className="mt-1 max-w-2xl text-3xl sm:text-5xl font-bold tracking-tight text-white drop-shadow-md leading-tight">
             {isPlatformAdmin
-              ? "CampusCore Platform Control"
+              ? platformBranding?.platformName || "CampusCore Platform Control"
               : school?.name ?? "CampusCore ERP"}
           </h1>
           {!isPlatformAdmin && school && (

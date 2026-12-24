@@ -26,7 +26,9 @@ export default async function LoginPage({
   }
 
   if (zone === "PLATFORM_ADMIN") {
-    return <LoginClient mode="PLATFORM_ADMIN" />;
+    const { getCachedPlatformBranding } = await import("@/lib/tenant-cache");
+    const platformBranding = await getCachedPlatformBranding();
+    return <LoginClient mode="PLATFORM_ADMIN" platformBranding={platformBranding} />;
   }
 
   // SCHOOL_TENANT: lazily import Prisma only for tenant subdomains

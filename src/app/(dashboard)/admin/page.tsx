@@ -151,6 +151,12 @@ export default async function SchoolAdminDashboard() {
                   <span className="text-[11px] font-bold text-slate-400">No Logo</span>
                 )}
               </div>
+              {schoolBrand.loginBgUrl && (
+                <div className="hidden sm:block h-14 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-200">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={schoolBrand.loginBgUrl} alt="Login Background" className="h-full w-full object-cover" />
+                </div>
+              )}
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-bold text-slate-900 truncate">{schoolBrand.name}</p>
