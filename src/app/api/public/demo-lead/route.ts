@@ -6,12 +6,16 @@ import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendDemoLeadEmails } from "@/lib/email";
 
 const demoLeadSchema = z.object({
-  schoolName: z.string().min(2),
-  contactName: z.string().min(2),
+  schoolName: z.string().trim().min(2, "Please enter your school name."),
+  contactName: z.string().trim().min(2, "Please enter your full name."),
   designation: z.string().optional().default("Principal / Director"),
-  phone: z.string().min(6),
-  email: z.string().email(),
-  city: z.string().optional().default("India"),
+  phone: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/[\s\-+]/g, "").replace(/^91(?=\d{10}$)/, ""))
+    .refine((v) => /^\d{6,15}$/.test(v), "Please enter a valid mobile number."),
+  email: z.string().email().optional().or(z.literal("")),
+  city: z.string().trim().optional().default("India"),
   studentCount: z.coerce.number().int().min(10).default(500),
 });
 
@@ -28,14 +32,19 @@ export async function POST(req: NextRequest) {
     }
 
     const d = parsed.data;
+    const resolvedEmail =
+      d.email && d.email.trim().length > 0
+        ? d.email.toLowerCase().trim()
+        : `demo-${d.phone}@lead.campuscore.website`;
+
     const lead = await prisma.demoLead.create({
       data: {
-        schoolName: d.schoolName.trim(),
-        contactName: d.contactName.trim(),
+        schoolName: d.schoolName,
+        contactName: d.contactName,
         designation: d.designation.trim(),
-        phone: d.phone.trim(),
-        email: d.email.toLowerCase().trim(),
-        city: d.city.trim(),
+        phone: d.phone,
+        email: resolvedEmail,
+        city: d.city || "India",
         board: BoardType.CBSE,
         studentCount: d.studentCount,
         status: LeadStatus.NEW,
