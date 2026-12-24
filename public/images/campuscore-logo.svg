@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="ccCrimson" x1="64" y1="64" x2="448" y2="448" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ef4444" />
+      <stop offset="48%" stop-color="#dc2626" />
+      <stop offset="100%" stop-color="#991b1b" />
+    </linearGradient>
+    <linearGradient id="ccGem" x1="210" y1="200" x2="302" y2="312" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f43f5e" />
+      <stop offset="50%" stop-color="#dc2626" />
+      <stop offset="100%" stop-color="#881337" />
+    </linearGradient>
+  </defs>
+
+  <!-- Crisp white rounded backing -->
+  <rect width="512" height="512" rx="96" fill="#ffffff" />
+
+  <!-- Left interlocking C (outer + inner parallel ribbon) -->
+  <path
+    d="M 244 108 A 148 148 0 1 0 244 404 L 244 364 A 108 108 0 1 1 244 148 Z"
+    fill="url(#ccCrimson)"
+  />
+  <path
+    d="M 238 154 A 102 102 0 1 0 238 358 L 238 326 A 70 70 0 1 1 238 186 Z"
+    fill="url(#ccCrimson)"
+  />
+
+  <!-- Right interlocking C (180-deg symmetric twin) -->
+  <path
+    d="M 268 404 A 148 148 0 1 0 268 108 L 268 148 A 108 108 0 1 1 268 364 Z"
+    fill="url(#ccCrimson)"
+  />
+  <path
+    d="M 274 358 A 102 102 0 1 0 274 154 L 274 186 A 70 70 0 1 1 274 326 Z"
+    fill="url(#ccCrimson)"
+  />
+
+  <!-- Interlocking S-weave bridge with white knockout gap -->
+  <path
+    d="M 204 178 C 236 146, 276 146, 308 178 L 284 202 C 266 184, 246 184, 228 202 L 194 236 C 178 252, 178 260, 194 276 L 228 310 C 246 328, 266 328, 284 310 L 308 334 C 276 366, 236 366, 204 334 L 166 296 C 138 268, 138 244, 166 216 Z"
+    fill="#ffffff"
+  />
+  <path
+    d="M 308 178 C 276 146, 236 146, 204 178 L 228 202 C 246 184, 266 184, 284 202 L 318 236 C 334 252, 334 260, 318 276 L 284 310 C 266 328, 246 328, 228 310 L 204 334 C 236 366, 276 366, 308 334 L 346 296 C 374 268, 374 244, 346 216 Z"
+    fill="url(#ccCrimson)"
+    opacity="0.96"
+  />
+
+  <!-- Center white diamond chamber -->
+  <polygon points="256,184 322,256 256,328 190,256" fill="#ffffff" />
+
+  <!-- Faceted 4-quadrant crimson diamond gem -->
+  <polygon points="256,204 304,256 256,308 208,256" fill="url(#ccGem)" />
+  <!-- Facet cut lines -->
+  <path
+    d="M 256 204 L 256 308 M 208 256 L 304 256"
+    stroke="#ffffff"
+    stroke-width="4"
+    stroke-linecap="round"
+  />
+  <polygon
+    points="256,232 278,256 256,280 234,256"
+    fill="url(#ccCrimson)"
+    stroke="#ffffff"
+    stroke-width="4"
+  />
+</svg>

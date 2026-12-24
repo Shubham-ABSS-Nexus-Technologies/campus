@@ -178,7 +178,7 @@ export function LoginClient({
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src="/images/campuscore-logo.jpg"
+                  src="/images/campuscore-logo.svg"
                   alt="CampusCore"
                   className="h-full w-full object-contain p-1.5"
                 />
