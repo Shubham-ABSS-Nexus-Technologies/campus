@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies, headers } from "next/headers";
-import { School, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { DemoPortalClient } from "@/components/saas/DemoPortalClient";
 import { verifyShortLivedToken } from "@/lib/auth";
 import { buildSubdomainUrl, getAppDomain, getRequestHost, getRequestProto } from "@/lib/host";
@@ -28,9 +28,12 @@ export default async function DemoPortalPage() {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-600 text-white">
-              <School className="h-5 w-5" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/campuscore-logo.jpg"
+              alt="CampusCore Logo"
+              className="h-9 w-9 rounded-lg object-contain bg-white p-0.5 border border-slate-200"
+            />
             <div>
               <p className="text-base font-bold text-slate-900 leading-none">CampusCore</p>
               <p className="text-[11px] text-slate-500">Interactive Live Sandbox</p>

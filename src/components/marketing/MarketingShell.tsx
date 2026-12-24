@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { School, Menu, X, ExternalLink, Mail, MessageCircle } from "lucide-react";
+import { Menu, X, ExternalLink, Mail, MessageCircle } from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home" },
@@ -23,9 +23,12 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link href="/" className="flex items-center gap-2.5 shrink-0">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-600 text-white shadow-xs">
-              <School className="h-5 w-5" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/campuscore-logo.jpg"
+              alt="CampusCore Logo"
+              className="h-9 w-9 rounded-lg object-contain bg-white p-0.5 border border-slate-200 shadow-xs"
+            />
             <span className="text-lg font-bold tracking-tight text-slate-900">CampusCore</span>
           </Link>
 
@@ -122,7 +125,13 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 text-xs">
           <div className="space-y-2">
             <div className="flex items-center gap-2 font-bold text-white text-sm">
-              <School className="h-4 w-4 text-red-500" /> CampusCore
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/campuscore-logo.jpg"
+                alt="CampusCore Logo"
+                className="h-7 w-7 rounded-md object-contain bg-white p-0.5"
+              />
+              CampusCore
             </div>
             <p className="text-slate-400">Operated by ABS Nexus Technologies</p>
             <a

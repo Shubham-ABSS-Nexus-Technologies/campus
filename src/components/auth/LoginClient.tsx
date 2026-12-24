@@ -176,7 +176,12 @@ export function LoginClient({
               ) : isPlatformAdmin ? (
                 <ShieldCheck className="h-10 w-10 text-rose-700" />
               ) : (
-                <School className="h-10 w-10 text-red-600" />
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src="/images/campuscore-logo.jpg"
+                  alt="CampusCore"
+                  className="h-full w-full object-contain p-1.5"
+                />
               )}
             </div>
           </div>
