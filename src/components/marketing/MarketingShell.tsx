@@ -155,7 +155,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
               />
               CampusCore
             </div>
-            <p className="text-slate-400">Operated by ABS Nexus Technologies</p>
+            <p className="text-slate-400">White-Label School &amp; College ERP</p>
             <a
               href="mailto:support@campuscore.website"
               className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white"
@@ -201,7 +201,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mt-8 pt-6 border-t border-slate-800 text-center text-[11px] text-slate-500">
-          © {new Date().getFullYear()} ABS Nexus Technologies. Made for Indian Schools &amp; Colleges.
+          © {new Date().getFullYear()} CampusCore. Made for Indian Schools &amp; Colleges.
         </div>
       </footer>
 

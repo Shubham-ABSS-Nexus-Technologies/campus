@@ -3,7 +3,7 @@ import { RefreshCw, ShieldCheck, Clock, CreditCard, Ban, Mail } from "lucide-rea
 import { LegalDocumentLayout, LegalTocItem } from "@/components/marketing/LegalDocumentLayout";
 
 export const metadata = {
-  title: "Cancellation & Refund Policy | CampusCore ERP by ABS Nexus Technologies",
+  title: "Cancellation & Refund Policy | CampusCore ERP",
   description:
     "Clear 14-day SaaS money-back guarantee, subscription cancellation terms, and parent school fee refund policy for CampusCore.",
 };
@@ -98,7 +98,7 @@ export default function RefundPolicyPage() {
         </h2>
         <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs sm:text-sm text-amber-950 leading-relaxed space-y-2">
           <p>
-            <strong>Please Note for Parents &amp; Students:</strong> Tuition, exam, hostel, or bus fees paid via Razorpay/UPI inside a school&apos;s CampusCore portal settle directly to that respective School or College&apos;s bank account—not to ABS Nexus Technologies.
+            <strong>Please Note for Parents &amp; Students:</strong> Tuition, exam, hostel, or bus fees paid via Razorpay/UPI inside a school&apos;s CampusCore portal settle directly to that respective School or College&apos;s bank account—not to CampusCore.
           </p>
           <p>
             For duplicate fee transactions, scholarship adjustments, or admission fee withdrawals, parents must contact their School Accountant or Principal directly. Refunds of school fees are governed exclusively by that institution&apos;s fee refund policy.

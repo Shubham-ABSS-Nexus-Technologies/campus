@@ -90,7 +90,7 @@ export function LegalDocumentLayout({
             <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-300 print:text-slate-600">
               <span className="inline-flex items-center gap-1.5">
                 <Building2 className="h-3.5 w-3.5 text-emerald-400" />
-                Operated by <strong className="text-white print:text-slate-900">ABS Nexus Technologies</strong>
+                Operated by <strong className="text-white print:text-slate-900">CampusCore</strong>
               </span>
               <span>•</span>
               <span>Effective: {effectiveDate}</span>
@@ -165,7 +165,7 @@ export function LegalDocumentLayout({
                   </p>
                   <div className="space-y-1.5 text-xs text-slate-700 pt-1 border-t border-slate-100">
                     <p>
-                      <strong>Entity:</strong> ABS Nexus Technologies
+                      <strong>Platform:</strong> CampusCore ERP
                     </p>
                     <p>
                       <strong>Platform:</strong> CampusCore ERP

@@ -3,7 +3,7 @@ import { ShieldCheck, Lock, Database, Users, FileCheck, Bell } from "lucide-reac
 import { LegalDocumentLayout, LegalTocItem } from "@/components/marketing/LegalDocumentLayout";
 
 export const metadata = {
-  title: "Privacy Policy | CampusCore ERP by ABS Nexus Technologies",
+  title: "Privacy Policy | CampusCore ERP",
   description:
     "Comprehensive student, parent, staff, and institutional data privacy policy for CampusCore ERP under India's DPDP Act 2023 and IT Act 2000.",
 };
@@ -24,7 +24,7 @@ export default function PrivacyPolicyPage() {
     <LegalDocumentLayout
       badge="Privacy & DPDP Compliance"
       title="CampusCore Privacy Policy"
-      subtitle="How ABS Nexus Technologies protects student, parent, teacher, and institutional records across web portals (*.campuscore.website), custom domains, and companion mobile workflows."
+      subtitle="How CampusCore protects student, parent, teacher, and institutional records across web portals (*.campuscore.website), custom domains, and companion mobile workflows."
       effectiveDate="December 2026"
       toc={TOC}
       nextDoc={{
@@ -45,7 +45,7 @@ export default function PrivacyPolicyPage() {
         <p>
           This Privacy Policy governs your access to and use of the <strong>CampusCore</strong> multi-tenant School &amp; College ERP software-as-a-service platform, including{" "}
           <code>campuscore.website</code>, institution-branded subdomains (<code>yourschool.campuscore.website</code>), custom mapped domains, demo sandboxes, and mobile applications operated by{" "}
-          <strong>ABS Nexus Technologies</strong> (&ldquo;Company&rdquo;, &ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;us&rdquo;).
+          <strong>CampusCore</strong> (&ldquo;Company&rdquo;, &ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;us&rdquo;).
         </p>
       </section>
 
@@ -62,7 +62,7 @@ export default function PrivacyPolicyPage() {
             <strong>Educational Institution as Data Fiduciary:</strong> Each subscribing school, college, or educational trust determines the lawful educational purpose, admissions consent, and retention rules for its students, parents, and staff.
           </li>
           <li>
-            <strong>ABS Nexus Technologies as Data Processor:</strong> We process personal records strictly on the documented instructions of the subscribing institution. Every database query and session cookie is scoped by the tenant&apos;s unique <code>schoolId</code> so data from one institution is never accessible to another.
+            <strong>CampusCore as Data Processor:</strong> We process personal records strictly on the documented instructions of the subscribing institution. Every database query and session cookie is scoped by the tenant&apos;s unique <code>schoolId</code> so data from one institution is never accessible to another.
           </li>
         </ul>
       </section>
@@ -158,7 +158,7 @@ export default function PrivacyPolicyPage() {
           In accordance with the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules and the DPDP Act, 2023, privacy grievances or data access requests may be addressed to:
         </p>
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs space-y-1">
-          <p><strong>Grievance &amp; Data Protection Desk:</strong> ABS Nexus Technologies (CampusCore)</p>
+          <p><strong>Grievance &amp; Data Protection Desk:</strong> CampusCore Compliance Desk</p>
           <p><strong>Email:</strong> support@campuscore.website</p>
           <p><strong>Response SLA:</strong> Initial acknowledgement within 48 hours; resolution within 15 business days.</p>
         </div>

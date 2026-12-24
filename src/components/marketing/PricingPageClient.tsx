@@ -206,7 +206,7 @@ const PRICING_FAQS = [
   },
   {
     q: "Do you provide official GST Tax Invoices for school trust audits?",
-    a: "Yes. Every invoice is issued by ABS Nexus Technologies with full GST compliance so your school accountant and CA can claim input credit and file clean audits.",
+    a: "Yes. Every invoice is issued by CampusCore with full GST compliance so your school accountant and CA can claim input credit and file clean audits.",
   },
   {
     q: "How does the 14-day money-back guarantee work?",
@@ -241,7 +241,7 @@ export function PricingPageClient() {
     studentCountSlider * (recommendedTier.monthlyPerStudent * 12 - recommendedTier.annualPerStudent);
 
   const whatsappText = encodeURIComponent(
-    `Hi ABS Nexus team, we are interested in CampusCore (${recommendedTier.name} plan) for around ${studentCountSlider} students (${institutionMode === "COLLEGE" ? "College / Multi-Branch" : "K-12 School"}, ${annualBilling ? "Annual" : "Monthly"} billing). Please share a custom proposal.`
+    `Hi CampusCore team, we are interested in CampusCore (${recommendedTier.name} plan) for around ${studentCountSlider} students (${institutionMode === "COLLEGE" ? "College / Multi-Branch" : "K-12 School"}, ${annualBilling ? "Annual" : "Monthly"} billing). Please share a custom proposal.`
   );
 
   function renderCell(val: boolean | string) {
@@ -747,7 +747,7 @@ export function PricingPageClient() {
                   </Link>
                   <a
                     href={`https://wa.me/919999999999?text=${encodeURIComponent(
-                      "Hi ABS Nexus team, we run multiple school/college branches and want volume Enterprise pricing for CampusCore."
+                      "Hi CampusCore team, we run multiple school/college branches and want volume Enterprise pricing for CampusCore."
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"

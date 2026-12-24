@@ -114,13 +114,13 @@ export function AboutPageClient() {
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid gap-10 lg:grid-cols-12 items-center">
           <div className="lg:col-span-6 space-y-5 animate-fade-slide-up">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 px-3.5 py-1 text-xs font-semibold text-red-200">
-              <ShieldCheck className="h-3.5 w-3.5 text-red-400" /> Operated by ABS Nexus Technologies
+              <ShieldCheck className="h-3.5 w-3.5 text-red-400" /> CampusCore Enterprise Trust &amp; Security
             </span>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight">
               Building India&apos;s Most Dependable School &amp; College Operating System
             </h1>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              CampusCore was engineered by ABS Nexus Technologies with one goal: giving Indian CBSE, ICSE, State Board schools, and colleges a fast, white-label, bank-grade ERP that office staff actually love using.
+              CampusCore was engineered with one goal: giving Indian CBSE, ICSE, State Board schools, and colleges a fast, white-label, bank-grade ERP that office staff actually love using.
             </p>
             <div className="pt-2 flex flex-wrap gap-3">
               <Link
@@ -213,7 +213,7 @@ export function AboutPageClient() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/marketing/about-team.jpg"
-                alt="ABS Nexus Technologies engineering and onboarding team"
+                alt="CampusCore engineering and onboarding team"
                 className="h-72 sm:h-96 w-full object-cover"
               />
             </div>
@@ -224,7 +224,7 @@ export function AboutPageClient() {
               <Sparkles className="h-3.5 w-3.5" /> Who We Are
             </span>
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-snug">
-              Built in India by ABS Nexus Technologies — With Clerks, Principals &amp; Parents in Mind
+              Built in India by CampusCore — With Clerks, Principals &amp; Parents in Mind
             </h2>
             <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
               Too many Indian schools struggle with clunky desktop software from the 2000s or juggle five disconnected tools for attendance, Excel fee registers, WhatsApp circulars, and PDF report cards.
@@ -401,7 +401,7 @@ export function AboutPageClient() {
                   Book Free Demo <ArrowRight className="h-4 w-4" />
                 </Link>
                 <a
-                  href="https://wa.me/919999999999?text=Hi%20ABS%20Nexus%20team%2C%20I%20would%20like%20to%20discuss%20CampusCore%20for%20our%20school."
+                  href="https://wa.me/919999999999?text=Hi%20CampusCore%20team%2C%20I%20would%20like%20to%20discuss%20CampusCore%20for%20our%20school."
                   target="_blank"
                   rel="noopener noreferrer"
                   className="glass-btn inline-flex items-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold text-emerald-200"

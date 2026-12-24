@@ -3,7 +3,7 @@ import { FileText, ShieldAlert, Scale, CreditCard, Database, Server } from "luci
 import { LegalDocumentLayout, LegalTocItem } from "@/components/marketing/LegalDocumentLayout";
 
 export const metadata = {
-  title: "Terms of Service | CampusCore ERP by ABS Nexus Technologies",
+  title: "Terms of Service | CampusCore ERP",
   description:
     "Master SaaS Terms of Service governing institutional subscriptions, white-label subdomains, data ownership, billing, and SLA for CampusCore ERP.",
 };
@@ -40,7 +40,7 @@ export default function TermsPage() {
         </h2>
         <p>
           These Terms of Service (&ldquo;Terms&rdquo;) constitute a legally binding agreement between{" "}
-          <strong>ABS Nexus Technologies</strong> (&ldquo;Provider&rdquo;) and the subscribing school, college, or educational trust (&ldquo;Institution&rdquo; or &ldquo;Customer&rdquo;). By provisioning a tenant portal, activating a subscription plan, or accessing any CampusCore subdomain, the signatory confirms legal authority to bind the Institution.
+          <strong>CampusCore</strong> (&ldquo;Provider&rdquo;) and the subscribing school, college, or educational trust (&ldquo;Institution&rdquo; or &ldquo;Customer&rdquo;). By provisioning a tenant portal, activating a subscription plan, or accessing any CampusCore subdomain, the signatory confirms legal authority to bind the Institution.
         </p>
       </section>
 
@@ -57,7 +57,7 @@ export default function TermsPage() {
             Each Institution receives an isolated tenant subdomain (<code>yourschool.campuscore.website</code>) and optional custom domain CNAME mapping (<code>erp.yourschool.in</code>) on eligible plans.
           </li>
           <li>
-            Subdomain names remain the property of ABS Nexus Technologies as part of the hosted service routing infrastructure; however, your school logos, emblems, and branding assets remain 100% yours.
+            Subdomain names remain the property of CampusCore as part of the hosted service routing infrastructure; however, your school logos, emblems, and branding assets remain 100% yours.
           </li>
         </ul>
       </section>
@@ -68,7 +68,7 @@ export default function TermsPage() {
           3. 100% Institutional Data Ownership
         </h2>
         <p>
-          The Institution retains complete ownership and intellectual property rights over all student profiles, parent records, attendance registers, marksheets, certificates, fee ledgers, and uploaded documents (&ldquo;Tenant Data&rdquo;). ABS Nexus Technologies does not claim ownership over Tenant Data and provides self-service Excel/CSV export tools for zero vendor lock-in.
+          The Institution retains complete ownership and intellectual property rights over all student profiles, parent records, attendance registers, marksheets, certificates, fee ledgers, and uploaded documents (&ldquo;Tenant Data&rdquo;). CampusCore does not claim ownership over Tenant Data and provides self-service Excel/CSV export tools for zero vendor lock-in.
         </p>
       </section>
 
@@ -91,7 +91,7 @@ export default function TermsPage() {
           5. Parent Fee Settlements &amp; Third-Party Gateways
         </h2>
         <p>
-          CampusCore provides workflow software to generate fee invoices, apply concessions, and record online/offline receipts. Where an Institution enables online parent fee checkout via Razorpay or UPI, funds settle directly into the Institution&apos;s designated merchant account. ABS Nexus Technologies is not a bank, payment aggregator, or NBFC and assumes no responsibility for bank settlement timelines or gateway transaction fees.
+          CampusCore provides workflow software to generate fee invoices, apply concessions, and record online/offline receipts. Where an Institution enables online parent fee checkout via Razorpay or UPI, funds settle directly into the Institution&apos;s designated merchant account. CampusCore is not a bank, payment aggregator, or NBFC and assumes no responsibility for bank settlement timelines or gateway transaction fees.
         </p>
       </section>
 
@@ -127,7 +127,7 @@ export default function TermsPage() {
           8. Limitation of Liability &amp; Governing Law
         </h2>
         <p>
-          To the maximum extent permitted under Indian law, ABS Nexus Technologies&apos; aggregate liability arising out of or relating to these Terms shall not exceed the total SaaS subscription fees actually paid by the Institution during the twelve (12) months preceding the claim. Neither party shall be liable for indirect, incidental, or consequential damages.
+          To the maximum extent permitted under Indian law, CampusCore&apos;s aggregate liability arising out of or relating to these Terms shall not exceed the total SaaS subscription fees actually paid by the Institution during the twelve (12) months preceding the claim. Neither party shall be liable for indirect, incidental, or consequential damages.
         </p>
         <p>
           These Terms are governed by the laws of <strong>India</strong>, and disputes shall be resolved amicably first before referral to competent courts / arbitration in India. See also our{" "}
