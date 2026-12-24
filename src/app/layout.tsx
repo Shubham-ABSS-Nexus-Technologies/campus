@@ -4,6 +4,10 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "CampusCore — Multi-Tenant K-12 School ERP & AI Platform",
   description: "Modern K-12 School ERP for Nursery to Class 12 institutions.",
+  icons: {
+    icon: "/images/campuscore-logo.svg",
+    apple: "/images/campuscore-logo.svg",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -12,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#2563eb",
+  themeColor: "#ca112a",
   width: "device-width",
   initialScale: 1,
 };

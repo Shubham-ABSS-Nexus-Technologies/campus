@@ -30,7 +30,7 @@ export default async function DemoPortalPage() {
           <Link href="/" className="flex items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/images/campuscore-logo.jpg"
+              src="/images/campuscore-logo.svg"
               alt="CampusCore Logo"
               className="h-9 w-9 rounded-lg object-contain bg-white p-0.5 border border-slate-200"
             />
