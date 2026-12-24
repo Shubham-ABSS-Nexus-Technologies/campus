@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X, ExternalLink, Mail, MessageCircle } from "lucide-react";
+import { ScrollProgressBar } from "./MotionPrimitives";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home" },
@@ -16,18 +17,36 @@ const NAV_ITEMS = [
 export function MarketingShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    function onScroll() {
+      setScrolled(window.scrollY > 12);
+    }
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-slate-900">
-      {/* Sticky Top Navbar */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur">
+      <ScrollProgressBar />
+
+      {/* Sticky Frosted-Glass Navbar */}
+      <header
+        className={`sticky top-0 z-40 border-b transition-all duration-300 ${
+          scrolled
+            ? "border-slate-200/80 bg-white/80 backdrop-blur-xl shadow-[0_8px_30px_rgba(15,23,42,0.06)]"
+            : "border-slate-200/60 bg-white/90 backdrop-blur-md"
+        }`}
+      >
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link href="/" className="flex items-center gap-2.5 shrink-0">
+          <Link href="/" className="group flex items-center gap-2.5 shrink-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/images/campuscore-logo.svg"
               alt="CampusCore Logo"
-              className="h-9 w-9 rounded-lg object-contain bg-white p-0.5 border border-slate-200 shadow-xs"
+              className="h-9 w-9 rounded-lg object-contain bg-white p-0.5 border border-slate-200 shadow-xs transition-transform duration-300 group-hover:scale-105"
             />
             <span className="text-lg font-bold tracking-tight text-slate-900">CampusCore</span>
           </Link>
@@ -39,11 +58,14 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`transition-colors ${
+                  className={`relative py-1 transition-colors ${
                     active ? "text-red-600 font-semibold" : "text-slate-600 hover:text-red-600"
                   }`}
                 >
                   {item.label}
+                  {active && (
+                    <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-gradient-to-r from-red-600 to-rose-500" />
+                  )}
                 </Link>
               );
             })}
@@ -54,13 +76,13 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
               href="https://demo.campuscore.website"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="glass-btn-light inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-700"
             >
               Live Demo <ExternalLink className="h-3.5 w-3.5" />
             </a>
             <Link
               href="/book-demo"
-              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 shadow-xs"
+              className="glass-btn-primary rounded-xl px-4 py-2 text-sm font-semibold text-white"
             >
               Book Free Demo
             </Link>
@@ -78,7 +100,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
 
         {/* Mobile Hamburger Menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-3 shadow-lg">
+          <div className="md:hidden border-t border-slate-200 bg-white/95 backdrop-blur-xl px-4 py-4 space-y-3 shadow-lg animate-fade-slide-up">
             <div className="flex flex-col space-y-2.5 text-sm font-medium">
               {NAV_ITEMS.map((item) => {
                 const active = pathname === item.href;
@@ -102,14 +124,14 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 py-2.5 text-xs font-semibold text-slate-700"
+                className="glass-btn-light flex items-center justify-center gap-1 rounded-xl py-2.5 text-xs font-semibold text-slate-700"
               >
                 Live Demo <ExternalLink className="h-3 w-3" />
               </a>
               <Link
                 href="/book-demo"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center justify-center rounded-lg bg-red-600 py-2.5 text-xs font-semibold text-white"
+                className="glass-btn-primary flex items-center justify-center rounded-xl py-2.5 text-xs font-semibold text-white"
               >
                 Book Free Demo
               </Link>
@@ -121,7 +143,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
       <main className="flex-1">{children}</main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-200 bg-slate-950 text-slate-300 py-12">
+      <footer className="border-t border-slate-800 bg-slate-950 text-slate-300 py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 text-xs">
           <div className="space-y-2">
             <div className="flex items-center gap-2 font-bold text-white text-sm">
@@ -145,23 +167,23 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
           <div className="space-y-2">
             <p className="font-semibold text-white uppercase tracking-wider text-[11px]">Platform</p>
             <div className="flex flex-col space-y-1.5">
-              <Link href="/features" className="hover:text-white">Features</Link>
-              <Link href="/roles" className="hover:text-white">7 Role Portals</Link>
-              <Link href="/pricing" className="hover:text-white">INR Pricing &amp; Calculator</Link>
-              <Link href="/about" className="hover:text-white">About &amp; Security</Link>
+              <Link href="/features" className="hover:text-white transition-colors">Features</Link>
+              <Link href="/roles" className="hover:text-white transition-colors">7 Role Portals</Link>
+              <Link href="/pricing" className="hover:text-white transition-colors">INR Pricing &amp; Calculator</Link>
+              <Link href="/about" className="hover:text-white transition-colors">About &amp; Security</Link>
             </div>
           </div>
 
           <div className="space-y-2">
             <p className="font-semibold text-white uppercase tracking-wider text-[11px]">Quick Access</p>
             <div className="flex flex-col space-y-1.5">
-              <Link href="/book-demo" className="hover:text-white">Book Free Demo</Link>
-              <Link href="/login" className="hover:text-white">Find School Portal</Link>
+              <Link href="/book-demo" className="hover:text-white transition-colors">Book Free Demo</Link>
+              <Link href="/login" className="hover:text-white transition-colors">Find School Portal</Link>
               <a
                 href="https://demo.campuscore.website"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-white"
+                className="hover:text-white transition-colors"
               >
                 Live Sandbox
               </a>
@@ -171,9 +193,9 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
           <div className="space-y-2">
             <p className="font-semibold text-white uppercase tracking-wider text-[11px]">Legal</p>
             <div className="flex flex-col space-y-1.5">
-              <Link href="/privacy" className="hover:text-white">Privacy Policy</Link>
-              <Link href="/terms" className="hover:text-white">Terms of Service</Link>
-              <Link href="/refund-policy" className="hover:text-white">Refund Policy</Link>
+              <Link href="/privacy" className="hover:text-white transition-colors">Privacy Policy</Link>
+              <Link href="/terms" className="hover:text-white transition-colors">Terms of Service</Link>
+              <Link href="/refund-policy" className="hover:text-white transition-colors">Refund Policy</Link>
             </div>
           </div>
         </div>
@@ -182,14 +204,18 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
         </div>
       </footer>
 
-      {/* Floating WhatsApp Inquiry Button */}
+      {/* Floating Glass WhatsApp Inquiry Button */}
       <a
         href="https://wa.me/919999999999?text=Hi%20CampusCore%20team%2C%20I%20would%20like%20a%20free%20demo%20for%20our%20school."
         target="_blank"
         rel="noopener noreferrer"
         aria-label="WhatsApp Inquiry"
-        className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-xs sm:text-sm font-semibold text-white shadow-xl hover:bg-emerald-700 transition-transform hover:scale-105"
+        className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-full bg-emerald-600/95 backdrop-blur-md border border-emerald-400/40 px-4 py-3 text-xs sm:text-sm font-semibold text-white shadow-[0_12px_32px_rgba(5,150,105,0.45)] hover:bg-emerald-500 transition-all duration-300 hover:-translate-y-1 hover:scale-105"
       >
+        <span className="relative flex h-2.5 w-2.5">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-200 opacity-75" />
+          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-white" />
+        </span>
         <MessageCircle className="h-4 w-4" />
         <span className="hidden sm:inline">WhatsApp Demo</span>
       </a>

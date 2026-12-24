@@ -16,6 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import { MarketingShell } from "./MarketingShell";
+import { ScrollReveal } from "./MotionPrimitives";
 
 interface RoleShowcaseItem {
   key: string;
@@ -188,11 +189,15 @@ export function RolesPageClient() {
   return (
     <MarketingShell>
       {/* Hero Banner */}
-      <section className="bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white py-14 sm:py-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid gap-10 lg:grid-cols-12 items-center">
-          <div className="lg:col-span-7 space-y-5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/15 border border-red-400/30 px-3 py-1 text-xs font-semibold text-red-200">
-              <Sparkles className="h-3.5 w-3.5" /> 7 Role-Based Portals
+      <section className="relative overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white py-14 sm:py-16">
+        <div
+          aria-hidden="true"
+          className="animate-float-slow pointer-events-none absolute -top-20 left-10 h-72 w-72 rounded-full bg-red-600/20 blur-3xl"
+        />
+        <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid gap-10 lg:grid-cols-12 items-center">
+          <div className="lg:col-span-7 space-y-5 animate-fade-slide-up">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 px-3 py-1 text-xs font-semibold text-red-200">
+              <Sparkles className="h-3.5 w-3.5 text-red-400" /> 7 Role-Based Portals
             </span>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight">
               One Platform. Purpose-Built Portals for Every Campus Role.
@@ -203,21 +208,21 @@ export function RolesPageClient() {
             <div className="flex flex-wrap gap-3 pt-1">
               <Link
                 href="/book-demo"
-                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-sm font-semibold text-white hover:bg-red-500"
+                className="glass-btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white"
               >
                 Book Free Demo <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/features"
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-600 px-6 py-3 text-sm font-semibold text-white hover:bg-white/10"
+                className="glass-btn inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white"
               >
                 Explore All Features
               </Link>
             </div>
           </div>
 
-          <div className="lg:col-span-5 grid grid-cols-2 gap-3">
-            <div className="overflow-hidden rounded-2xl border border-slate-700">
+          <div className="lg:col-span-5 grid grid-cols-2 gap-3 animate-fade-slide-up" style={{ animationDelay: "120ms" }}>
+            <div className="premium-card overflow-hidden rounded-2xl border border-white/15">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/marketing/roles-classroom.jpg"
@@ -225,7 +230,7 @@ export function RolesPageClient() {
                 className="h-40 sm:h-44 w-full object-cover"
               />
             </div>
-            <div className="overflow-hidden rounded-2xl border border-slate-700">
+            <div className="premium-card overflow-hidden rounded-2xl border border-white/15">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/marketing/home/home-accountant.jpg"
@@ -233,7 +238,7 @@ export function RolesPageClient() {
                 className="h-40 sm:h-44 w-full object-cover"
               />
             </div>
-            <div className="overflow-hidden rounded-2xl border border-slate-700">
+            <div className="premium-card overflow-hidden rounded-2xl border border-white/15">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/marketing/home/home-fees-upi.jpg"
@@ -241,7 +246,7 @@ export function RolesPageClient() {
                 className="h-36 sm:h-40 w-full object-cover"
               />
             </div>
-            <div className="overflow-hidden rounded-2xl border border-slate-700">
+            <div className="premium-card overflow-hidden rounded-2xl border border-white/15">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/marketing/home/home-gatekeeper.jpg"
@@ -276,8 +281,8 @@ export function RolesPageClient() {
                   onClick={() => setActiveRole(r)}
                   className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all cursor-pointer ${
                     isActive
-                      ? "bg-red-600 text-white shadow-sm"
-                      : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                      ? "glass-btn-primary text-white"
+                      : "glass-btn-light text-slate-700"
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -287,7 +292,10 @@ export function RolesPageClient() {
             })}
           </div>
 
-          <div className="mx-auto max-w-6xl rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm grid gap-8 lg:grid-cols-12 items-center">
+          <div
+            key={activeRole.key}
+            className="animate-fade-slide-up mx-auto max-w-6xl rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm grid gap-8 lg:grid-cols-12 items-center"
+          >
             <div className="lg:col-span-6 space-y-5">
               <div className="flex items-center gap-3">
                 <div
@@ -332,7 +340,7 @@ export function RolesPageClient() {
               <div className="pt-2">
                 <Link
                   href="/book-demo"
-                  className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-xs sm:text-sm font-semibold text-white hover:bg-red-700"
+                  className="glass-btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-3 text-xs sm:text-sm font-semibold text-white"
                 >
                   Book {activeRole.key} Walkthrough <ArrowRight className="h-4 w-4" />
                 </Link>
@@ -377,81 +385,84 @@ export function RolesPageClient() {
           </div>
 
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {ROLES_SHOWCASE.map((r) => {
+            {ROLES_SHOWCASE.map((r, idx) => {
               const Icon = r.icon;
               return (
-                <a
-                  key={r.key}
-                  href="#role-explorer"
-                  onClick={() => setActiveRole(r)}
-                  className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs hover:border-red-300 hover:shadow-md transition-all flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="relative h-40 w-full overflow-hidden bg-slate-100">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={r.image}
-                        alt={r.imageAlt}
-                        className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                    </div>
-                    <div className="p-5 space-y-2">
-                      <div className="flex items-center gap-2">
-                        <div
-                          className={`flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br ${r.color} text-white`}
-                        >
-                          <Icon className="h-3.5 w-3.5" />
-                        </div>
-                        <h3 className="text-sm font-bold text-slate-900 group-hover:text-red-600">
-                          {r.key}
-                        </h3>
+                <ScrollReveal key={r.key} delayMs={(idx % 4) * 70}>
+                  <a
+                    href="#role-explorer"
+                    onClick={() => setActiveRole(r)}
+                    className="premium-card group h-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs hover:border-red-300 flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="relative h-40 w-full overflow-hidden bg-slate-100">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={r.image}
+                          alt={r.imageAlt}
+                          className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
                       </div>
-                      <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
-                        {r.desc}
-                      </p>
+                      <div className="p-5 space-y-2">
+                        <div className="flex items-center gap-2">
+                          <div
+                            className={`flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br ${r.color} text-white`}
+                          >
+                            <Icon className="h-3.5 w-3.5" />
+                          </div>
+                          <h3 className="text-sm font-bold text-slate-900 group-hover:text-red-600">
+                            {r.key}
+                          </h3>
+                        </div>
+                        <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                          {r.desc}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="px-5 pb-4">
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600">
-                      Inspect portal <ArrowRight className="h-3.5 w-3.5" />
-                    </span>
-                  </div>
-                </a>
+                    <div className="px-5 pb-4">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600">
+                        Inspect portal <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                      </span>
+                    </div>
+                  </a>
+                </ScrollReveal>
               );
             })}
 
             {/* 8th Card: RBAC Security Guarantee */}
-            <Link
-              href="/about"
-              className="group overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 text-white shadow-xs hover:border-red-400 hover:shadow-md transition-all flex flex-col justify-between"
-            >
-              <div>
-                <div className="relative h-40 w-full overflow-hidden bg-white">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/images/marketing/about-security.jpg"
-                    alt="Role-based security and tenant isolation"
-                    className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                </div>
-                <div className="p-5 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-600 text-white">
-                      <Lock className="h-3.5 w-3.5" />
-                    </div>
-                    <h3 className="text-sm font-bold text-white">Strict RBAC Privacy</h3>
+            <ScrollReveal delayMs={210}>
+              <Link
+                href="/about"
+                className="premium-card group h-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 text-white shadow-xs hover:border-red-400 flex flex-col justify-between"
+              >
+                <div>
+                  <div className="relative h-40 w-full overflow-hidden bg-white">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/images/marketing/about-security.jpg"
+                      alt="Role-based security and tenant isolation"
+                      className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
                   </div>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Teachers cannot access fee ledgers, and parents only view their own ward&apos;s records—enforced at API and database layers.
-                  </p>
+                  <div className="p-5 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-600 text-white">
+                        <Lock className="h-3.5 w-3.5" />
+                      </div>
+                      <h3 className="text-sm font-bold text-white">Strict RBAC Privacy</h3>
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      Teachers cannot access fee ledgers, and parents only view their own ward&apos;s records—enforced at API and database layers.
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div className="px-5 pb-4">
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-400">
-                  Security Architecture <ArrowRight className="h-3.5 w-3.5" />
-                </span>
-              </div>
-            </Link>
+                <div className="px-5 pb-4">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-400">
+                    Security Architecture <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                  </span>
+                </div>
+              </Link>
+            </ScrollReveal>
           </div>
         </div>
       </section>

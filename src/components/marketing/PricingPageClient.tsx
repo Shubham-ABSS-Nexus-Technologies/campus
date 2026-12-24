@@ -2,8 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Sparkles } from "lucide-react";
+import { CheckCircle2, Sparkles, ArrowRight } from "lucide-react";
 import { MarketingShell } from "./MarketingShell";
+import { ScrollReveal } from "./MotionPrimitives";
 
 const PRICING_TIERS = [
   {
@@ -71,15 +72,19 @@ export function PricingPageClient() {
 
   return (
     <MarketingShell>
-      <section className="bg-slate-950 text-white py-14 text-center px-4">
-        <div className="mx-auto max-w-3xl space-y-4">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/15 border border-red-400/30 px-3 py-1 text-xs font-semibold text-red-200">
-            <Sparkles className="h-3.5 w-3.5" /> Transparent INR Pricing
+      <section className="relative overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white py-14 sm:py-16 text-center px-4">
+        <div
+          aria-hidden="true"
+          className="animate-float-slow pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 h-72 w-96 rounded-full bg-red-600/20 blur-3xl"
+        />
+        <div className="relative z-10 mx-auto max-w-3xl space-y-4 animate-fade-slide-up">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 px-3 py-1 text-xs font-semibold text-red-200">
+            <Sparkles className="h-3.5 w-3.5 text-red-400" /> Transparent INR Pricing
           </span>
-          <h1 className="text-3xl sm:text-4xl font-extrabold">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight">
             Simple Per-Student Pricing for Indian Schools
           </h1>
-          <p className="text-sm sm:text-base text-slate-300">
+          <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
             Every plan includes Free Excel Data Migration, Custom School Subdomain, Daily Encrypted Backups, and Dedicated Staff Training.
           </p>
         </div>
@@ -88,12 +93,12 @@ export function PricingPageClient() {
       <section className="py-16 bg-slate-50">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-10">
           <div className="flex justify-center">
-            <div className="inline-flex items-center rounded-full border border-slate-200 bg-white p-1">
+            <div className="inline-flex items-center rounded-full border border-slate-200 bg-white/80 backdrop-blur-md p-1 shadow-xs">
               <button
                 type="button"
                 onClick={() => setAnnualBilling(true)}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold cursor-pointer ${
-                  annualBilling ? "bg-red-600 text-white" : "text-slate-600"
+                className={`rounded-full px-5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                  annualBilling ? "glass-btn-primary text-white" : "text-slate-600 hover:text-slate-900"
                 }`}
               >
                 Annual Billing (Best Value)
@@ -101,8 +106,8 @@ export function PricingPageClient() {
               <button
                 type="button"
                 onClick={() => setAnnualBilling(false)}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold cursor-pointer ${
-                  !annualBilling ? "bg-red-600 text-white" : "text-slate-600"
+                className={`rounded-full px-5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                  !annualBilling ? "glass-btn-primary text-white" : "text-slate-600 hover:text-slate-900"
                 }`}
               >
                 Monthly Billing
@@ -110,104 +115,107 @@ export function PricingPageClient() {
             </div>
           </div>
 
-          <div className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-red-600">
-                  Interactive School Calculator
-                </p>
-                <p className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">
-                  {studentCountSlider.toLocaleString("en-IN")} Students · Plan:{" "}
-                  <span className="text-red-600">{recommendedTier.name}</span>
-                </p>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  ₹{perStudentRate} / student / {annualBilling ? "year" : "month"}
-                </p>
+          <ScrollReveal>
+            <div className="mx-auto max-w-4xl rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-red-600">
+                    Interactive School Calculator
+                  </p>
+                  <p className="text-lg sm:text-2xl font-bold text-slate-900 mt-0.5">
+                    {studentCountSlider.toLocaleString("en-IN")} Students · Plan:{" "}
+                    <span className="text-red-600">{recommendedTier.name}</span>
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    ₹{perStudentRate} / student / {annualBilling ? "year" : "month"}
+                  </p>
+                </div>
+                <div className="text-left sm:text-right">
+                  <p className="text-3xl sm:text-4xl font-extrabold text-slate-900">
+                    ₹{estimatedTotal.toLocaleString("en-IN")}
+                    <span className="text-xs font-medium text-slate-500">
+                      /{annualBilling ? "year" : "month"}
+                    </span>
+                  </p>
+                  <p className="text-xs font-semibold text-emerald-700">
+                    14-Day Money-Back Guarantee
+                  </p>
+                </div>
               </div>
-              <div className="text-left sm:text-right">
-                <p className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-                  ₹{estimatedTotal.toLocaleString("en-IN")}
-                  <span className="text-xs font-medium text-slate-500">
-                    /{annualBilling ? "year" : "month"}
-                  </span>
-                </p>
-                <p className="text-xs font-semibold text-emerald-700">
-                  14-Day Money-Back Guarantee
-                </p>
-              </div>
-            </div>
 
-            <div className="space-y-2">
-              <input
-                type="range"
-                min={100}
-                max={3000}
-                step={50}
-                value={studentCountSlider}
-                onChange={(e) => setStudentCountSlider(Number(e.target.value))}
-                aria-label="Student count slider"
-                className="w-full accent-red-600 cursor-pointer"
-              />
-              <div className="flex justify-between text-[11px] font-medium text-slate-500">
-                <span>100</span>
-                <span>1,000</span>
-                <span>2,000</span>
-                <span>3,000 Students</span>
+              <div className="space-y-2">
+                <input
+                  type="range"
+                  min={100}
+                  max={3000}
+                  step={50}
+                  value={studentCountSlider}
+                  onChange={(e) => setStudentCountSlider(Number(e.target.value))}
+                  aria-label="Student count slider"
+                  className="w-full accent-red-600 cursor-pointer"
+                />
+                <div className="flex justify-between text-[11px] font-medium text-slate-500">
+                  <span>100</span>
+                  <span>1,000</span>
+                  <span>2,000</span>
+                  <span>3,000 Students</span>
+                </div>
               </div>
             </div>
-          </div>
+          </ScrollReveal>
 
           <div className="grid gap-6 lg:grid-cols-3">
-            {PRICING_TIERS.map((tier) => (
-              <div
-                key={tier.name}
-                className={`rounded-2xl bg-white p-7 flex flex-col justify-between ${
-                  tier.highlighted
-                    ? "border-2 border-red-600 shadow-xl ring-4 ring-red-50"
-                    : "border border-slate-200 shadow-xs"
-                }`}
-              >
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-lg font-bold text-slate-900">{tier.name}</h2>
-                    {tier.highlighted && (
-                      <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                        Most Popular
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500">{tier.desc}</p>
-                  <div>
-                    <span className="text-3xl font-extrabold text-slate-900">
-                      ₹{annualBilling ? tier.annualPerStudent : tier.monthlyPerStudent}
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      {" "}
-                      / student / {annualBilling ? "year" : "month"}
-                    </span>
-                    <p className="text-xs font-medium text-red-700 mt-1">{tier.cap}</p>
-                  </div>
-                  <ul className="space-y-2 pt-2 border-t border-slate-100">
-                    {tier.features.map((f) => (
-                      <li key={f} className="flex items-center gap-2 text-xs text-slate-700">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                        <span>{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <Link
-                  href="/book-demo"
-                  className={`mt-6 block w-full rounded-xl py-2.5 text-center text-sm font-semibold ${
+            {PRICING_TIERS.map((tier, idx) => (
+              <ScrollReveal key={tier.name} delayMs={idx * 90}>
+                <div
+                  className={`premium-card h-full rounded-3xl bg-white p-7 flex flex-col justify-between ${
                     tier.highlighted
-                      ? "bg-red-600 text-white hover:bg-red-700"
-                      : "border border-slate-200 text-slate-800 hover:bg-slate-50"
+                      ? "border-2 border-red-600 shadow-xl ring-4 ring-red-50"
+                      : "border border-slate-200 shadow-xs"
                   }`}
                 >
-                  Choose {tier.name}
-                </Link>
-              </div>
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-lg font-bold text-slate-900">{tier.name}</h2>
+                      {tier.highlighted && (
+                        <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                          Most Popular
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500">{tier.desc}</p>
+                    <div>
+                      <span className="text-3xl font-extrabold text-slate-900">
+                        ₹{annualBilling ? tier.annualPerStudent : tier.monthlyPerStudent}
+                      </span>
+                      <span className="text-xs text-slate-500">
+                        {" "}
+                        / student / {annualBilling ? "year" : "month"}
+                      </span>
+                      <p className="text-xs font-medium text-red-700 mt-1">{tier.cap}</p>
+                    </div>
+                    <ul className="space-y-2 pt-2 border-t border-slate-100">
+                      {tier.features.map((f) => (
+                        <li key={f} className="flex items-center gap-2 text-xs text-slate-700">
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <Link
+                    href="/book-demo"
+                    className={`mt-6 flex items-center justify-center gap-1.5 w-full rounded-xl py-3 text-center text-sm font-semibold ${
+                      tier.highlighted
+                        ? "glass-btn-primary text-white"
+                        : "glass-btn-light text-slate-800"
+                    }`}
+                  >
+                    Choose {tier.name} <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              </ScrollReveal>
             ))}
           </div>
         </div>

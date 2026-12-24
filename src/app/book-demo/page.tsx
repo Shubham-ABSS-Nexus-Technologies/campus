@@ -171,7 +171,7 @@ export default function BookDemoPage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-8 py-3.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60 cursor-pointer shadow-sm"
+                    className="glass-btn-primary w-full inline-flex items-center justify-center gap-2 rounded-xl px-8 py-3.5 text-sm font-semibold text-white disabled:opacity-60 cursor-pointer"
                   >
                     {submitting ? "Submitting..." : "Book Free Demo"}
                     <ArrowRight className="h-4 w-4" />

@@ -22,6 +22,7 @@ import {
   Users,
 } from "lucide-react";
 import { MarketingShell } from "./MarketingShell";
+import { ScrollReveal } from "./MotionPrimitives";
 
 type Category = "ALL" | "ADMIN" | "FINANCE" | "ACADEMICS" | "CAMPUS";
 
@@ -186,12 +187,17 @@ export function FeaturesPageClient() {
 
   return (
     <MarketingShell>
-      {/* Hero Banner */}
-      <section className="bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white py-14 sm:py-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid gap-10 lg:grid-cols-12 items-center">
-          <div className="lg:col-span-6 space-y-5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/15 border border-red-400/30 px-3 py-1 text-xs font-semibold text-red-200">
-              <Sparkles className="h-3.5 w-3.5" /> Complete School &amp; College ERP Suite
+      {/* Hero Banner with Ambient Glow & Glass Buttons */}
+      <section className="relative overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white py-14 sm:py-16">
+        <div
+          aria-hidden="true"
+          className="animate-float-slow pointer-events-none absolute -top-20 right-10 h-72 w-72 rounded-full bg-red-600/20 blur-3xl"
+        />
+
+        <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid gap-10 lg:grid-cols-12 items-center">
+          <div className="lg:col-span-6 space-y-5 animate-fade-slide-up">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 px-3 py-1 text-xs font-semibold text-red-200">
+              <Sparkles className="h-3.5 w-3.5 text-red-400" /> Complete School &amp; College ERP Suite
             </span>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight">
               Every Feature Designed for Real Indian School Workflows
@@ -204,21 +210,21 @@ export function FeaturesPageClient() {
                 href="https://demo.campuscore.website"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-sm font-semibold text-white hover:bg-red-500"
+                className="glass-btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white"
               >
-                Request Live Sandbox <ExternalLink className="h-4 w-4" />
+                Live Sandbox <ExternalLink className="h-4 w-4" />
               </a>
               <Link
                 href="/book-demo"
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-600 px-6 py-3 text-sm font-semibold text-white hover:bg-white/10"
+                className="glass-btn inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white"
               >
                 Book Free Demo <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
           </div>
 
-          <div className="lg:col-span-6 grid grid-cols-2 gap-3">
-            <div className="overflow-hidden rounded-2xl border border-slate-700 bg-white">
+          <div className="lg:col-span-6 grid grid-cols-2 gap-3 animate-fade-slide-up" style={{ animationDelay: "120ms" }}>
+            <div className="premium-card overflow-hidden rounded-2xl border border-white/15 bg-white">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/marketing/features-excel.jpg"
@@ -226,7 +232,7 @@ export function FeaturesPageClient() {
                 className="h-44 sm:h-52 w-full object-cover"
               />
             </div>
-            <div className="overflow-hidden rounded-2xl border border-slate-700">
+            <div className="premium-card overflow-hidden rounded-2xl border border-white/15">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/marketing/home/home-report-card.jpg"
@@ -234,7 +240,7 @@ export function FeaturesPageClient() {
                 className="h-44 sm:h-52 w-full object-cover"
               />
             </div>
-            <div className="overflow-hidden rounded-2xl border border-slate-700">
+            <div className="premium-card overflow-hidden rounded-2xl border border-white/15">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/marketing/home/home-library.jpg"
@@ -242,7 +248,7 @@ export function FeaturesPageClient() {
                 className="h-36 sm:h-40 w-full object-cover"
               />
             </div>
-            <div className="overflow-hidden rounded-2xl border border-slate-700 bg-white">
+            <div className="premium-card overflow-hidden rounded-2xl border border-white/15 bg-white">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/marketing/about-security.jpg"
@@ -254,8 +260,8 @@ export function FeaturesPageClient() {
         </div>
       </section>
 
-      {/* Filter Bar */}
-      <section className="border-b border-slate-200 bg-white sticky top-16 z-30">
+      {/* Frosted Glass Filter Bar */}
+      <section className="border-b border-slate-200/80 bg-white/85 backdrop-blur-lg sticky top-16 z-30">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
             {(
@@ -271,10 +277,10 @@ export function FeaturesPageClient() {
                 key={key}
                 type="button"
                 onClick={() => setFilter(key)}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-all duration-200 cursor-pointer ${
                   filter === key
-                    ? "bg-red-600 text-white shadow-xs"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    ? "glass-btn-primary text-white"
+                    : "glass-btn-light text-slate-700"
                 }`}
               >
                 {label}
@@ -287,76 +293,75 @@ export function FeaturesPageClient() {
         </div>
       </section>
 
-      {/* Alternating Deep-Dive Visual Showcase */}
+      {/* Alternating Deep-Dive Visual Showcase with ScrollReveal */}
       <section className="py-16 bg-slate-50">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-12">
           {visibleSpotlights.map((item, idx) => {
             const reverse = idx % 2 === 1;
             return (
-              <div
-                key={item.id}
-                className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-xs grid gap-8 lg:grid-cols-12 items-center"
-              >
-                <div className={`lg:col-span-6 ${reverse ? "lg:order-2" : ""}`}>
-                  {item.secondaryImage ? (
-                    <div className="grid grid-cols-2 gap-3">
+              <ScrollReveal key={item.id} delayMs={60}>
+                <div className="premium-card rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-xs grid gap-8 lg:grid-cols-12 items-center">
+                  <div className={`lg:col-span-6 ${reverse ? "lg:order-2" : ""}`}>
+                    {item.secondaryImage ? (
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={item.image}
+                            alt={item.imageAlt}
+                            className="h-56 sm:h-64 w-full object-cover hover:scale-105 transition-transform duration-500"
+                          />
+                        </div>
+                        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={item.secondaryImage}
+                            alt={item.secondaryAlt ?? item.title}
+                            className="h-56 sm:h-64 w-full object-cover hover:scale-105 transition-transform duration-500"
+                          />
+                        </div>
+                      </div>
+                    ) : (
                       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={item.image}
                           alt={item.imageAlt}
-                          className="h-56 sm:h-64 w-full object-cover"
+                          className="h-64 sm:h-72 w-full object-cover hover:scale-105 transition-transform duration-500"
                         />
                       </div>
-                      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={item.secondaryImage}
-                          alt={item.secondaryAlt ?? item.title}
-                          className="h-56 sm:h-64 w-full object-cover"
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={item.image}
-                        alt={item.imageAlt}
-                        className="h-64 sm:h-72 w-full object-cover"
-                      />
-                    </div>
-                  )}
-                </div>
+                    )}
+                  </div>
 
-                <div className={`lg:col-span-6 space-y-5 ${reverse ? "lg:order-1" : ""}`}>
-                  <span className="inline-block rounded-full bg-red-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-red-600 border border-red-100">
-                    {item.badge}
-                  </span>
-                  <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-snug">
-                    {item.title}
-                  </h2>
-                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                    {item.subtitle}
-                  </p>
-                  <ul className="space-y-3 pt-1">
-                    {item.points.map((pt) => (
-                      <li key={pt} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>{pt}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="pt-2 flex flex-wrap gap-3">
-                    <Link
-                      href="/book-demo"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-red-600 transition-colors"
-                    >
-                      Book Live Walkthrough <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
+                  <div className={`lg:col-span-6 space-y-5 ${reverse ? "lg:order-1" : ""}`}>
+                    <span className="inline-block rounded-full bg-red-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-red-600 border border-red-100">
+                      {item.badge}
+                    </span>
+                    <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-snug">
+                      {item.title}
+                    </h2>
+                    <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                      {item.subtitle}
+                    </p>
+                    <ul className="space-y-3 pt-1">
+                      {item.points.map((pt) => (
+                        <li key={pt} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700">
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                          <span>{pt}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="pt-2 flex flex-wrap gap-3">
+                      <Link
+                        href="/book-demo"
+                        className="glass-btn-primary inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-semibold text-white"
+                      >
+                        Book Live Walkthrough <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
                   </div>
                 </div>
-              </div>
+              </ScrollReveal>
             );
           })}
         </div>
@@ -365,29 +370,28 @@ export function FeaturesPageClient() {
       {/* Complete 12-Module Grid */}
       <section className="py-16 bg-white border-t border-slate-200">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-10">
-          <div className="text-center max-w-2xl mx-auto">
+          <ScrollReveal className="text-center max-w-2xl mx-auto">
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">
               Plus Everything Else Your Campus Runs On
             </h2>
             <p className="mt-2 text-sm text-slate-600">
               Every module works together inside your school&apos;s private tenant portal.
             </p>
-          </div>
+          </ScrollReveal>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {EXTRA_MODULES.map((mod) => {
+            {EXTRA_MODULES.map((mod, idx) => {
               const Icon = mod.icon;
               return (
-                <div
-                  key={mod.label}
-                  className="rounded-2xl border border-slate-200 p-5 hover:border-red-300 hover:shadow-sm transition-all"
-                >
-                  <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-red-600">
-                    <Icon className="h-5 w-5" />
+                <ScrollReveal key={mod.label} delayMs={(idx % 4) * 60}>
+                  <div className="premium-card h-full rounded-2xl border border-slate-200 p-5 hover:border-red-300 bg-white">
+                    <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-red-600">
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900">{mod.label}</h3>
+                    <p className="mt-1 text-xs text-slate-600 leading-relaxed">{mod.desc}</p>
                   </div>
-                  <h3 className="text-sm font-bold text-slate-900">{mod.label}</h3>
-                  <p className="mt-1 text-xs text-slate-600 leading-relaxed">{mod.desc}</p>
-                </div>
+                </ScrollReveal>
               );
             })}
           </div>
