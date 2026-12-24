@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import { ArrowRight, CheckCircle2, Sparkles } from "lucide-react";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
-import { BrowserFrame } from "@/components/marketing/BrowserFrame";
 
 export default function BookDemoPage() {
   const [demoForm, setDemoForm] = useState({
@@ -68,34 +67,27 @@ export default function BookDemoPage() {
   return (
     <MarketingShell>
       <section className="py-14 sm:py-16 bg-slate-50">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 grid gap-10 lg:grid-cols-12 items-start">
-          {/* Left Visual Previews */}
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 grid gap-10 lg:grid-cols-12 items-center">
           <div className="lg:col-span-5 space-y-5">
-            <div className="space-y-3">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 border border-red-100">
-                <Sparkles className="h-3.5 w-3.5" /> 24-Hour School Launch
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-                See Your Own School Portal Live in 15 Minutes
-              </h1>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                We&apos;ll walk you through your custom branded login, Excel bulk student import, Fee Daybook, and Parent App.
-              </p>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 border border-red-100">
+              <Sparkles className="h-3.5 w-3.5" /> 24-Hour School Launch
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+              See Your Own School Portal Live in 15 Minutes
+            </h1>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Our onboarding specialist will give your Principal and Office Team a private, guided demo—with free Excel migration setup included.
+            </p>
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/marketing/hero-campus.jpg"
+                alt="School principal reviewing CampusCore ERP"
+                className="h-56 w-full object-cover"
+              />
             </div>
-
-            <BrowserFrame
-              src="/images/marketing/screens/screen-demo-portal.jpg"
-              alt="CampusCore Live Sandbox Portal"
-              urlLabel="demo.campuscore.website"
-            />
-            <BrowserFrame
-              src="/images/marketing/screens/screen-login.jpg"
-              alt="Custom Branded School Login"
-              urlLabel="yourschool.campuscore.website/login"
-            />
           </div>
 
-          {/* Right Lead Capture Form */}
           <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm">
             <div className="mb-7">
               <h2 className="text-xl sm:text-2xl font-bold text-slate-900">

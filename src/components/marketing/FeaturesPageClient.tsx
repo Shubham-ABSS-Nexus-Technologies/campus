@@ -4,14 +4,24 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  Award,
+  BookOpen,
+  Building2,
+  Bus,
   CheckCircle2,
+  Database,
+  Download,
   ExternalLink,
+  FileCheck2,
+  Headphones,
+  Laptop,
+  Lock,
+  QrCode,
+  ShieldCheck,
   Sparkles,
-  X,
-  Images,
+  Users,
 } from "lucide-react";
 import { MarketingShell } from "./MarketingShell";
-import { BrowserFrame } from "./BrowserFrame";
 
 type Category = "ALL" | "ADMIN" | "FINANCE" | "ACADEMICS" | "CAMPUS";
 
@@ -21,10 +31,10 @@ interface FeatureSpotlight {
   badge: string;
   title: string;
   subtitle: string;
-  screenImage: string;
-  screenUrl: string;
-  photoImage: string;
-  photoAlt: string;
+  image: string;
+  imageAlt: string;
+  secondaryImage?: string;
+  secondaryAlt?: string;
   points: string[];
 }
 
@@ -35,15 +45,13 @@ const FEATURE_SPOTLIGHTS: FeatureSpotlight[] = [
     badge: "White-Label Identity",
     title: "Your Own Branded School Portal & Custom Login Screen",
     subtitle:
-      "Every school runs on its own subdomain (yourschool.campuscore.website) displaying your official school logo, campus photo background, and primary brand colors.",
-    screenImage: "/images/marketing/screens/screen-login.jpg",
-    screenUrl: "sunrise.campuscore.website/login",
-    photoImage: "/images/marketing/screens/screen-settings.jpg",
-    photoAlt: "School Profile and Branding Settings",
+      "Parents, students, and staff log in on yourschool.campuscore.website—featuring your official school logo, campus background photo, and brand colors.",
+    image: "/images/marketing/hero-campus.jpg",
+    imageAlt: "Indian school principal reviewing CampusCore portal",
     points: [
       "Custom school subdomain provisioned in under 24 hours",
-      "Upload School Logo, Campus Login Background Photo & Brand Color",
-      "Zero third-party branding on student digital IDs & report cards",
+      "Your School Logo, Campus Photo & Brand Colors on login",
+      "Zero third-party branding on student ID cards & report cards",
       "Optional custom domain CNAME support (e.g. erp.yourschool.in)",
     ],
   },
@@ -53,16 +61,14 @@ const FEATURE_SPOTLIGHTS: FeatureSpotlight[] = [
     badge: "24-Hour Onboarding",
     title: "Unified Bulk Excel Import + Failed Rows Error Report",
     subtitle:
-      "Download formatted .xlsx templates for Students, Staff, Classes, Fees, Library, Hostel & Transport—upload up to 2,000 rows and get a Failed Rows Excel report for any typos.",
-    screenImage: "/images/marketing/screens/screen-import.jpg",
-    screenUrl: "sunrise.campuscore.website/admin/import",
-    photoImage: "/images/marketing/features-excel.jpg",
-    photoAlt: "Excel spreadsheet to digital school ERP records",
+      "Migrate your school in minutes. Download formatted .xlsx templates for Students, Staff, Classes, Fees, Library, Hostel & Transport—upload up to 2,000 rows cleanly.",
+    image: "/images/marketing/features-excel.jpg",
+    imageAlt: "Excel spreadsheet flowing into organized school cards",
     points: [
-      "Upload up to 2,000 rows per Excel (.xlsx / .xls / .csv) batch cleanly",
-      "Valid rows save immediately without aborting if one row has an error",
-      "Instant Total, Added (Green), and Failed (Red) summary counters",
-      "1-Click Download Failed Rows Report (.xlsx) with Error Reason column",
+      "Upload up to 2,000 rows per Excel (.xlsx / .xls / .csv) batch",
+      "Valid rows save immediately without crashing on single typos",
+      "Instant summary showing Total, Added, and Failed row counts",
+      "1-Click Failed Rows Report (.xlsx) for quick fixes and re-upload",
     ],
   },
   {
@@ -71,16 +77,16 @@ const FEATURE_SPOTLIGHTS: FeatureSpotlight[] = [
     badge: "Zero-Leakage Finance",
     title: "UPI Online Fees, Concessions & Accountant Daily Daybook",
     subtitle:
-      "Parents pay via Razorpay UPI/Cards from home while your fee clerk records Cash, Cheque & Counter UPI receipts into a live Accountant Daybook.",
-    screenImage: "/images/marketing/screens/screen-daybook.jpg",
-    screenUrl: "sunrise.campuscore.website/accountant/daybook",
-    photoImage: "/images/marketing/screens/screen-concessions.jpg",
-    photoAlt: "Fee Concessions and Scholarships screen",
+      "Parents pay via UPI/Cards from home while your fee counter records Cash, Cheque & Counter UPI receipts into a balanced daily Daybook.",
+    image: "/images/marketing/home/home-accountant.jpg",
+    imageAlt: "School accountant managing fee counter",
+    secondaryImage: "/images/marketing/home/home-fees-upi.jpg",
+    secondaryAlt: "Indian parent paying school fees via UPI at home",
     points: [
       "Automated class-wise fee invoices + sibling & scholarship concessions",
-      "Razorpay UPI/Card online payment with instant email & PDF receipts",
+      "Online UPI/Card payments with instant email & PDF receipts",
       "Offline Counter Desk (Cash / Cheque / Counter UPI) with reference tracking",
-      "Daily Accountant Daybook with 1-click Excel/CSV export",
+      "Daily Accountant Daybook with 1-click Excel/CSV reconciliation",
     ],
   },
   {
@@ -89,34 +95,32 @@ const FEATURE_SPOTLIGHTS: FeatureSpotlight[] = [
     badge: "30-Sec Classroom Flow",
     title: "Instant Attendance, Timetable & Bulk Marks Entry",
     subtitle:
-      "Replace paper attendance registers with fast mobile & tablet workflows. Notify parents automatically and compute CBSE/ICSE grades in seconds.",
-    screenImage: "/images/marketing/screens/screen-teacher-attendance.jpg",
-    screenUrl: "sunrise.campuscore.website/teacher/attendance",
-    photoImage: "/images/marketing/screens/screen-teacher-exams.jpg",
-    photoAlt: "Teacher Bulk Exam Marks Entry screen",
+      "Replace paper attendance registers with fast mobile & tablet workflows. Notify parents automatically when a student is absent.",
+    image: "/images/marketing/roles-classroom.jpg",
+    imageAlt: "Teacher marking digital attendance in classroom",
     points: [
       "Mark entire class Present in 1 tap and toggle Absent/Late exceptions",
-      "Clash-free weekly timetable builder with teacher conflict detection",
-      "Spreadsheet-style bulk marks entry with automatic CBSE/ICSE grading",
-      "AI Academic Co-Pilot generates Bloom's Taxonomy question papers",
+      "Clash-free weekly timetable builder with teacher conflict checks",
+      "Bulk exam marks entry with automatic CBSE/ICSE 8-point grading",
+      "Share syllabus notes, worksheets & grade homework online",
     ],
   },
   {
     id: "exams-certificates",
     category: "ACADEMICS",
-    badge: "Certificates & Digital IDs",
-    title: "Verifiable Certificates (TC / Bonafide) & QR Digital ID Cards",
+    badge: "Exams, CBT & Certificates",
+    title: "NEP 2020 Report Cards, Online Quizzes & QR Certificates",
     subtitle:
-      "Issue official print-ready Transfer, Bonafide & Character certificates plus smart Student ID cards—each verified by a live public QR page.",
-    screenImage: "/images/marketing/screens/screen-certificates.jpg",
-    screenUrl: "sunrise.campuscore.website/admin/certificates",
-    photoImage: "/images/marketing/screens/screen-id-card.jpg",
-    photoAlt: "Digital Student ID Card with QR verification",
+      "Publish error-free marksheets, conduct timed computer-lab MCQ tests, and issue verifiable Transfer, Bonafide & Character certificates.",
+    image: "/images/marketing/home/home-report-card.jpg",
+    imageAlt: "Principal reviewing student NEP 2020 report card",
+    secondaryImage: "/images/marketing/home/home-computer-lab.jpg",
+    secondaryAlt: "Students taking online test in school computer lab",
     points: [
-      "Auto-generated serial numbers & school letterhead print templates",
-      "Public QR verification URL confirms certificate & student ID authenticity",
-      "Student & parent self-service certificate requests with Admin approval",
-      "1-Click PDF printing with automatic navbar hiding",
+      "Print-ready NEP 2020 Report Cards & College SGPA/CGPA transcripts",
+      "Timed Online MCQ Quizzes with instant auto-grading",
+      "Official TC, Bonafide & Character certificates with QR verification",
+      "1-Click PDF printing for student ID cards and report cards",
     ],
   },
   {
@@ -125,93 +129,75 @@ const FEATURE_SPOTLIGHTS: FeatureSpotlight[] = [
     badge: "Library, Bus, Hostel & Gate",
     title: "Complete Campus Safety, Hostel, Library & Transport Desk",
     subtitle:
-      "Connect every physical checkpoint on campus—from bus route tracking and ISBN library books to hostel outpasses and gatekeeper QR checks.",
-    screenImage: "/images/marketing/screens/screen-transport.jpg",
-    screenUrl: "sunrise.campuscore.website/admin/transport",
-    photoImage: "/images/marketing/screens/screen-gatekeeper.jpg",
-    photoAlt: "Gatekeeper live QR gate pass verification",
+      "Connect every physical checkpoint on campus—from morning school bus routes and library circulation to hostel outpasses and gate security.",
+    image: "/images/marketing/home/home-transport-bus.jpg",
+    imageAlt: "School bus arriving at school campus gate",
+    secondaryImage: "/images/marketing/home/home-gatekeeper.jpg",
+    secondaryAlt: "School security guard checking campus pass",
     points: [
-      "Bus route fleet directory with driver contact, vehicle number & stops",
+      "Bus route directory with driver contact, vehicle number & stops",
       "ISBN library catalog, issue/return tracker & automatic overdue fines",
-      "Hostel block/room bed allocation + digital student outpass workflow",
-      "Gatekeeper live GP-XXXXXX QR verification with Exit/Return timestamps",
+      "Hostel block/room bed allocation + digital student outpass approvals",
+      "Gatekeeper QR pass verification with Exit & Return timestamps",
     ],
   },
   {
-    id: "rollover-analytics",
+    id: "rollover-security",
     category: "ADMIN",
-    badge: "Rollover & Analytics",
-    title: "1-Click Academic Year Rollover, Alumni Network & Principal Analytics",
+    badge: "Rollover & Data Vault",
+    title: "1-Click Academic Year Rollover, Alumni & Daily Backups",
     subtitle:
-      "Promote classes seamlessly at year-end, graduate senior batches into your Alumni Directory, and monitor school-wide defaulters from one screen.",
-    screenImage: "/images/marketing/screens/screen-promotion.jpg",
-    screenUrl: "sunrise.campuscore.website/admin/promotion",
-    photoImage: "/images/marketing/screens/screen-analytics.jpg",
-    photoAlt: "Principal Analytics and Fee Defaulters",
+      "Promote classes seamlessly at year-end, graduate senior batches into your Alumni Directory, and protect every byte with AES-256 encryption.",
+    image: "/images/marketing/about-security.jpg",
+    imageAlt: "Cloud security shield protecting encrypted school data",
+    secondaryImage: "/images/marketing/home/home-hostel.jpg",
+    secondaryAlt: "Clean modern school hostel campus room",
     points: [
-      "Batch promote students across academic sessions preserving full history",
-      "Auto-graduate final-year batches into a searchable Alumni Directory",
-      "Principal Analytics tracks collection %, class attendance & defaulters",
-      "1-Click Alumni Career profile updates & batch directory",
+      "Batch promote students across academic sessions preserving history",
+      "Auto-graduate senior batches into a searchable Alumni Directory",
+      "AES-256-GCM field encryption + immutable compliance audit logs",
+      "Strict school_id tenant isolation + automated daily backups",
     ],
   },
 ];
 
-const ALL_ERP_SCREENS = [
-  { title: "Principal Command Center", url: "sunrise.campuscore.website/admin", src: "/images/marketing/screens/screen-admin.jpg", cat: "ADMIN" },
-  { title: "Principal Analytics & Defaulters", url: "sunrise.campuscore.website/admin/analytics", src: "/images/marketing/screens/screen-analytics.jpg", cat: "ADMIN" },
-  { title: "White-Label Tenant Login", url: "sunrise.campuscore.website/login", src: "/images/marketing/screens/screen-login.jpg", cat: "ADMIN" },
-  { title: "Bulk Excel Importer", url: "sunrise.campuscore.website/admin/import", src: "/images/marketing/screens/screen-import.jpg", cat: "ADMIN" },
-  { title: "Academic Year Promotion", url: "sunrise.campuscore.website/admin/promotion", src: "/images/marketing/screens/screen-promotion.jpg", cat: "ADMIN" },
-  { title: "Alumni Network Directory", url: "sunrise.campuscore.website/alumni", src: "/images/marketing/screens/screen-alumni.jpg", cat: "ADMIN" },
-  { title: "Admissions & Enquiry CRM", url: "sunrise.campuscore.website/admin/admissions", src: "/images/marketing/screens/screen-admissions.jpg", cat: "ADMIN" },
-  { title: "Staff, HR & Leave Desk", url: "sunrise.campuscore.website/admin/staff", src: "/images/marketing/screens/screen-staff.jpg", cat: "ADMIN" },
-  { title: "Academics & Subjects", url: "sunrise.campuscore.website/admin/academics", src: "/images/marketing/screens/screen-academics.jpg", cat: "ACADEMICS" },
-  { title: "Weekly Timetable Builder", url: "sunrise.campuscore.website/admin/timetable", src: "/images/marketing/screens/screen-timetable.jpg", cat: "ACADEMICS" },
-  { title: "Exam Schedules & Setup", url: "sunrise.campuscore.website/admin/exams", src: "/images/marketing/screens/screen-admin-exams.jpg", cat: "ACADEMICS" },
-  { title: "AI Academic Co-Pilot", url: "sunrise.campuscore.website/admin/ai-assistant", src: "/images/marketing/screens/screen-ai-assistant.jpg", cat: "ACADEMICS" },
-  { title: "Accountant Overview", url: "sunrise.campuscore.website/accountant", src: "/images/marketing/screens/screen-accountant.jpg", cat: "FINANCE" },
-  { title: "Fee Structures & Invoices", url: "sunrise.campuscore.website/accountant/fees", src: "/images/marketing/screens/screen-accountant-fees.jpg", cat: "FINANCE" },
-  { title: "Counter Collection & Day-Book", url: "sunrise.campuscore.website/accountant/daybook", src: "/images/marketing/screens/screen-daybook.jpg", cat: "FINANCE" },
-  { title: "Fee Concessions & Scholarships", url: "sunrise.campuscore.website/accountant/concessions", src: "/images/marketing/screens/screen-concessions.jpg", cat: "FINANCE" },
-  { title: "30-Sec Teacher Attendance", url: "sunrise.campuscore.website/teacher/attendance", src: "/images/marketing/screens/screen-teacher-attendance.jpg", cat: "ACADEMICS" },
-  { title: "Teacher Bulk Marks Entry", url: "sunrise.campuscore.website/teacher/exams", src: "/images/marketing/screens/screen-teacher-exams.jpg", cat: "ACADEMICS" },
-  { title: "Student Digital ID Card", url: "sunrise.campuscore.website/student/id-card", src: "/images/marketing/screens/screen-id-card.jpg", cat: "CAMPUS" },
-  { title: "Student Results & Analytics", url: "sunrise.campuscore.website/student/exams", src: "/images/marketing/screens/screen-student-exams.jpg", cat: "ACADEMICS" },
-  { title: "Library Circulation", url: "sunrise.campuscore.website/admin/library", src: "/images/marketing/screens/screen-library.jpg", cat: "CAMPUS" },
-  { title: "Transport & Bus Fleet", url: "sunrise.campuscore.website/admin/transport", src: "/images/marketing/screens/screen-transport.jpg", cat: "CAMPUS" },
-  { title: "Hostel & Warden Desk", url: "sunrise.campuscore.website/ops/hostel", src: "/images/marketing/screens/screen-warden.jpg", cat: "CAMPUS" },
-  { title: "Gatekeeper QR Verification", url: "sunrise.campuscore.website/gatekeeper", src: "/images/marketing/screens/screen-gatekeeper.jpg", cat: "CAMPUS" },
+const EXTRA_MODULES = [
+  { icon: Users, label: "Admissions CRM", desc: "Public enquiry form to 1-click enrolled student conversion." },
+  { icon: BookOpen, label: "Library Circulation", desc: "ISBN catalog, issue history, due alerts & auto fines." },
+  { icon: Building2, label: "Hostel & Mess", desc: "Block & room capacity tracking + warden pass approvals." },
+  { icon: QrCode, label: "Digital ID Cards", desc: "Printable & scannable student IDs with live verification." },
+  { icon: Bus, label: "Transport Manager", desc: "Route stops, timings, vehicle numbers & student assignment." },
+  { icon: Award, label: "Scholarships & Concessions", desc: "Percentage/fixed fee waivers tracked per academic year." },
+  { icon: Laptop, label: "AI Academic Co-Pilot", desc: "Generate Bloom's Taxonomy question papers & remarks." },
+  { icon: FileCheck2, label: "Staff Payroll & Slips", desc: "Monthly payroll runs with printable employee payslips." },
+  { icon: ShieldCheck, label: "Role-Based Access", desc: "Granular permissions tailored for every campus staff role." },
+  { icon: Download, label: "1-Click Data Export", desc: "Download Excel/CSV rosters, daybooks & backups anytime." },
+  { icon: Lock, label: "Email OTP & 2FA", desc: "Secure password reset & optional 2-factor authentication." },
+  { icon: Headphones, label: "Staff Training Included", desc: "Dedicated onboarding for clerks, teachers & accountants." },
 ];
 
 export function FeaturesPageClient() {
   const [filter, setFilter] = useState<Category>("ALL");
-  const [lightbox, setLightbox] = useState<{ src: string; title: string } | null>(null);
 
   const visibleSpotlights =
     filter === "ALL"
       ? FEATURE_SPOTLIGHTS
       : FEATURE_SPOTLIGHTS.filter((item) => item.category === filter);
 
-  const visibleScreens =
-    filter === "ALL"
-      ? ALL_ERP_SCREENS
-      : ALL_ERP_SCREENS.filter((item) => item.cat === filter);
-
   return (
     <MarketingShell>
       {/* Hero Banner */}
       <section className="bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white py-14 sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid gap-10 lg:grid-cols-12 items-center">
-          <div className="lg:col-span-5 space-y-5">
+          <div className="lg:col-span-6 space-y-5">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/15 border border-red-400/30 px-3 py-1 text-xs font-semibold text-red-200">
-              <Sparkles className="h-3.5 w-3.5" /> Real Live Product Screenshots
+              <Sparkles className="h-3.5 w-3.5" /> Complete School &amp; College ERP Suite
             </span>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight">
-              Inside CampusCore ERP — Built for Real Indian Schools
+              Every Feature Designed for Real Indian School Workflows
             </h1>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              See the actual software your Principal, Accountant, Teachers, and Parents will use every day. Click any screen below to inspect it in full HD.
+              From white-label login branding and 2,000-row Excel uploads to Counter Fee Daybooks, QR Gate Passes, and NEP 2020 Report Cards—see everything included for your campus.
             </p>
             <div className="pt-1 flex flex-wrap gap-3">
               <a
@@ -220,7 +206,7 @@ export function FeaturesPageClient() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-sm font-semibold text-white hover:bg-red-500"
               >
-                Explore Live Sandbox <ExternalLink className="h-4 w-4" />
+                Request Live Sandbox <ExternalLink className="h-4 w-4" />
               </a>
               <Link
                 href="/book-demo"
@@ -231,18 +217,39 @@ export function FeaturesPageClient() {
             </div>
           </div>
 
-          <div className="lg:col-span-7">
-            <BrowserFrame
-              src="/images/marketing/screens/screen-admin.jpg"
-              alt="Principal Command Center"
-              urlLabel="sunrise.campuscore.website/admin"
-              onZoom={() =>
-                setLightbox({
-                  src: "/images/marketing/screens/screen-admin.jpg",
-                  title: "Principal Command Center — sunrise.campuscore.website/admin",
-                })
-              }
-            />
+          <div className="lg:col-span-6 grid grid-cols-2 gap-3">
+            <div className="overflow-hidden rounded-2xl border border-slate-700 bg-white">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/marketing/features-excel.jpg"
+                alt="Excel spreadsheet to digital ERP cards"
+                className="h-44 sm:h-52 w-full object-cover"
+              />
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-slate-700">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/marketing/home/home-report-card.jpg"
+                alt="Principal reviewing report cards"
+                className="h-44 sm:h-52 w-full object-cover"
+              />
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-slate-700">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/marketing/home/home-library.jpg"
+                alt="Modern school library"
+                className="h-36 sm:h-40 w-full object-cover"
+              />
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-slate-700 bg-white">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/marketing/about-security.jpg"
+                alt="Data security architecture"
+                className="h-36 sm:h-40 w-full object-cover"
+              />
+            </div>
           </div>
         </div>
       </section>
@@ -253,7 +260,7 @@ export function FeaturesPageClient() {
           <div className="flex flex-wrap gap-2">
             {(
               [
-                ["ALL", "All Modules"],
+                ["ALL", "All Features"],
                 ["ADMIN", "Onboarding & Admin"],
                 ["FINANCE", "Fees & Daybook"],
                 ["ACADEMICS", "Academics & Exams"],
@@ -274,16 +281,15 @@ export function FeaturesPageClient() {
               </button>
             ))}
           </div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
-            <Images className="h-3.5 w-3.5 text-red-600" />
-            {visibleScreens.length} live ERP screens shown
+          <span className="text-xs font-medium text-slate-500">
+            Showing {visibleSpotlights.length} core feature suites
           </span>
         </div>
       </section>
 
-      {/* Alternating Deep-Dive Feature Spotlights with Real Browser Screens */}
+      {/* Alternating Deep-Dive Visual Showcase */}
       <section className="py-16 bg-slate-50">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-14">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-12">
           {visibleSpotlights.map((item, idx) => {
             const reverse = idx % 2 === 1;
             return (
@@ -291,50 +297,48 @@ export function FeaturesPageClient() {
                 key={item.id}
                 className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-xs grid gap-8 lg:grid-cols-12 items-center"
               >
-                <div className={`lg:col-span-7 space-y-4 ${reverse ? "lg:order-2" : ""}`}>
-                  <BrowserFrame
-                    src={item.screenImage}
-                    alt={item.title}
-                    urlLabel={item.screenUrl}
-                    onZoom={() =>
-                      setLightbox({
-                        src: item.screenImage,
-                        title: `${item.title} (${item.screenUrl})`,
-                      })
-                    }
-                  />
-                  <div
-                    onClick={() =>
-                      setLightbox({
-                        src: item.photoImage,
-                        title: item.photoAlt,
-                      })
-                    }
-                    className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 cursor-zoom-in hover:border-red-300 transition-colors"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={item.photoImage}
-                      alt={item.photoAlt}
-                      className="h-16 w-28 rounded-xl object-cover border border-slate-200 shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900 truncate">{item.photoAlt}</p>
-                      <p className="text-[11px] text-slate-500">
-                        Click any screenshot or companion preview to expand full-size HD view
-                      </p>
+                <div className={`lg:col-span-6 ${reverse ? "lg:order-2" : ""}`}>
+                  {item.secondaryImage ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={item.image}
+                          alt={item.imageAlt}
+                          className="h-56 sm:h-64 w-full object-cover"
+                        />
+                      </div>
+                      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={item.secondaryImage}
+                          alt={item.secondaryAlt ?? item.title}
+                          className="h-56 sm:h-64 w-full object-cover"
+                        />
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={item.image}
+                        alt={item.imageAlt}
+                        className="h-64 sm:h-72 w-full object-cover"
+                      />
+                    </div>
+                  )}
                 </div>
 
-                <div className={`lg:col-span-5 space-y-5 ${reverse ? "lg:order-1" : ""}`}>
+                <div className={`lg:col-span-6 space-y-5 ${reverse ? "lg:order-1" : ""}`}>
                   <span className="inline-block rounded-full bg-red-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-red-600 border border-red-100">
                     {item.badge}
                   </span>
                   <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-snug">
                     {item.title}
                   </h2>
-                  <p className="text-sm text-slate-600 leading-relaxed">{item.subtitle}</p>
+                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                    {item.subtitle}
+                  </p>
                   <ul className="space-y-3 pt-1">
                     {item.points.map((pt) => (
                       <li key={pt} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700">
@@ -344,19 +348,11 @@ export function FeaturesPageClient() {
                     ))}
                   </ul>
                   <div className="pt-2 flex flex-wrap gap-3">
-                    <a
-                      href="https://demo.campuscore.website"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-red-600 transition-colors"
-                    >
-                      Try Live in Demo <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
                     <Link
                       href="/book-demo"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-red-600 transition-colors"
                     >
-                      Book Walkthrough
+                      Book Live Walkthrough <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </div>
                 </div>
@@ -366,72 +362,37 @@ export function FeaturesPageClient() {
         </div>
       </section>
 
-      {/* Complete 24-Screen Visual Gallery */}
+      {/* Complete 12-Module Grid */}
       <section className="py-16 bg-white border-t border-slate-200">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-10">
           <div className="text-center max-w-2xl mx-auto">
-            <span className="inline-block rounded-full bg-red-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-red-600">
-              Complete ERP Gallery
-            </span>
-            <h2 className="mt-3 text-2xl sm:text-3xl font-bold text-slate-900">
-              Explore Every Screen Before You Book a Demo
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">
+              Plus Everything Else Your Campus Runs On
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Click any module screenshot below to inspect it in full-screen high resolution.
+              Every module works together inside your school&apos;s private tenant portal.
             </p>
           </div>
 
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {visibleScreens.map((sc) => (
-              <div key={sc.src} className="space-y-2.5">
-                <BrowserFrame
-                  src={sc.src}
-                  alt={sc.title}
-                  urlLabel={sc.url}
-                  onZoom={() => setLightbox({ src: sc.src, title: `${sc.title} (${sc.url})` })}
-                />
-                <div className="flex items-center justify-between px-1">
-                  <p className="text-sm font-bold text-slate-900">{sc.title}</p>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                    {sc.cat}
-                  </span>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {EXTRA_MODULES.map((mod) => {
+              const Icon = mod.icon;
+              return (
+                <div
+                  key={mod.label}
+                  className="rounded-2xl border border-slate-200 p-5 hover:border-red-300 hover:shadow-sm transition-all"
+                >
+                  <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-red-600">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900">{mod.label}</h3>
+                  <p className="mt-1 text-xs text-slate-600 leading-relaxed">{mod.desc}</p>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>
-
-      {/* Fullscreen Lightbox Modal */}
-      {lightbox && (
-        <div
-          onClick={() => setLightbox(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-5xl rounded-2xl border border-slate-700 bg-slate-900 p-3 shadow-2xl"
-          >
-            <div className="flex items-center justify-between px-2 pb-2.5 text-xs text-slate-200">
-              <span className="font-semibold truncate">{lightbox.title}</span>
-              <button
-                type="button"
-                onClick={() => setLightbox(null)}
-                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-red-600 hover:text-white cursor-pointer"
-                aria-label="Close preview"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={lightbox.src}
-              alt={lightbox.title}
-              className="w-full max-h-[80vh] rounded-xl object-contain bg-white"
-            />
-          </div>
-        </div>
-      )}
     </MarketingShell>
   );
 }
