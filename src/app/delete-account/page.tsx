@@ -2,13 +2,37 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ShieldAlert, Trash2, Loader2, ArrowRight } from "lucide-react";
+import { CheckCircle2, ShieldAlert, Trash2, Loader2, ArrowRight, FileCheck } from "lucide-react";
 import { LegalDocumentLayout, LegalTocItem } from "@/components/marketing/LegalDocumentLayout";
 
 const TOC: LegalTocItem[] = [
-  { id: "how-it-works", label: "1. How School Account Deletion Works" },
-  { id: "retention-notes", label: "2. Statutory & Academic Record Exceptions" },
-  { id: "request-form", label: "3. Submit Verified Deletion Request" },
+  { id: "how-it-works", label: "1. Verification & Erasure Process" },
+  { id: "scope-table", label: "2. What Is Deleted vs. Statutorily Retained" },
+  { id: "timelines", label: "3. Turnaround Time & Confirmation" },
+  { id: "request-form", label: "4. Submit Verified Deletion Request" },
+];
+
+const DELETION_MATRIX = [
+  {
+    item: "Portal Login Credentials & Session Tokens",
+    action: "Permanently Deactivated & Revoked",
+    timeline: "Immediate upon school verification",
+  },
+  {
+    item: "Profile Photo, Optional Bio & Notification Tokens",
+    action: "Permanently Deleted from Storage & DB",
+    timeline: "Within 7 business days",
+  },
+  {
+    item: "Direct Messages, Homework Drafts & Support Notes",
+    action: "Anonymized or Deleted per School Policy",
+    timeline: "Within 7–15 business days",
+  },
+  {
+    item: "Fee Receipts, Tax Ledgers & Issued TCs / Certificates",
+    action: "Retained in Institutional Audit Archive",
+    timeline: "Per Indian Tax & Education Board Law (8+ yrs)",
+  },
 ];
 
 export default function DeleteAccountPage() {
@@ -62,8 +86,8 @@ export default function DeleteAccountPage() {
     <LegalDocumentLayout
       badge="DPDP Data Rights Center"
       title="Account & Data Deletion Request"
-      subtitle="Exercise your right to account erasure or profile correction across CampusCore web portals and Android/iOS companion access."
-      effectiveDate="December 2026"
+      subtitle="Exercise your right to account erasure or profile correction under India's DPDP Act, 2023 across CampusCore web portals and companion mobile access."
+      effectiveDate="December 2026 (Version 2.1)"
       toc={TOC}
       nextDoc={{
         href: "/privacy",
@@ -71,37 +95,70 @@ export default function DeleteAccountPage() {
         desc: "Review how multi-tenant school isolation, AES-256 encryption, and DPDP compliance protect your data.",
       }}
     >
+      {/* 1 */}
       <section id="how-it-works" className="scroll-mt-24 space-y-3 text-sm text-slate-700 leading-relaxed">
         <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
           <ShieldAlert className="h-5 w-5 text-red-600 shrink-0" />
-          1. How School Account Deletion Works
+          1. Verification &amp; School-Authorized Erasure Process
         </h2>
         <p>
-          Because student, academic, and fee records are controlled by your subscribing School or College as the <strong>Data Fiduciary</strong>, deletion requests undergo identity verification with your School Administrator / Principal before permanent removal.
+          Because student, academic, and fee records are managed by your subscribing School or College as the <strong>Data Fiduciary</strong> under India&apos;s DPDP Act, 2023, CampusCore cannot unilaterally erase an active student or staff record without confirming identity and authorization with your School Administrator / Principal.
         </p>
-        <p>
-          Once verified by the institution, personal portal login credentials and optional profile records are deactivated immediately and permanently erased within <strong>7 business days</strong>.
-        </p>
+        <ol className="list-decimal pl-5 space-y-1.5">
+          <li>Submit the verified request form below using your registered email and school name/subdomain.</li>
+          <li>Our Compliance Desk logs a trackable ticket and coordinates confirmation with your institution&apos;s registered School Admin.</li>
+          <li>Once approved by the institution, active login access is revoked immediately and personal profile files are purged within 7 business days.</li>
+        </ol>
       </section>
 
-      <section id="retention-notes" className="scroll-mt-24 space-y-3 text-sm text-slate-700 leading-relaxed">
+      {/* 2 */}
+      <section id="scope-table" className="scroll-mt-24 space-y-3 text-sm text-slate-700 leading-relaxed">
+        <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+          <FileCheck className="h-5 w-5 text-red-600 shrink-0" />
+          2. What Is Deleted vs. Statutorily Retained
+        </h2>
+        <div className="overflow-x-auto rounded-2xl border border-slate-200">
+          <table className="w-full min-w-[540px] text-left text-xs border-collapse">
+            <thead>
+              <tr className="bg-slate-900 text-white">
+                <th className="py-3 px-4 font-semibold">Data Category</th>
+                <th className="py-3 px-4 font-semibold">Action Taken</th>
+                <th className="py-3 px-4 font-semibold">Timeline</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 bg-white">
+              {DELETION_MATRIX.map((row) => (
+                <tr key={row.item}>
+                  <td className="py-3 px-4 font-semibold text-slate-900">{row.item}</td>
+                  <td className="py-3 px-4 text-slate-700">{row.action}</td>
+                  <td className="py-3 px-4 text-slate-600">{row.timeline}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* 3 */}
+      <section id="timelines" className="scroll-mt-24 space-y-3 text-sm text-slate-700 leading-relaxed">
         <h2 className="text-lg font-bold text-slate-900">
-          2. Statutory &amp; Academic Record Exceptions
+          3. Turnaround Time &amp; Direct Support Option
         </h2>
         <p>
-          In accordance with Indian education board guidelines (CBSE/ICSE/State Boards) and financial audit laws, issued Transfer Certificates (TC), statutory tax/fee receipt ledgers, and immutable security audit logs may be retained in anonymized or institutional archival form as legally mandated.
+          Standard verification and deletion completes within <strong>7 business days</strong> of institutional approval. You may also contact your school office directly or send a written request from your registered email to <strong>support@campuscore.website</strong>.
         </p>
       </section>
 
+      {/* 4 */}
       <section id="request-form" className="scroll-mt-24 space-y-4 border-t border-slate-100 pt-6">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-red-600">
             <Trash2 className="h-4.5 w-4.5" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900">3. Submit Verified Deletion Request</h2>
+            <h2 className="text-lg font-bold text-slate-900">4. Submit Verified Deletion Request</h2>
             <p className="text-xs text-slate-500">
-              Logged directly to our Compliance Desk with a trackable reference number.
+              Logged directly to our Compliance Desk with an instant reference number &amp; email confirmation.
             </p>
           </div>
         </div>
@@ -115,7 +172,7 @@ export default function DeleteAccountPage() {
             </p>
             <p className="text-sm text-slate-700 max-w-lg mx-auto">
               Thank you, <strong>{form.fullName}</strong>. Your deletion request for{" "}
-              <strong>{form.email}</strong> ({form.schoolName}) has been recorded and sent to our Grievance &amp; Compliance Desk for verification with your school administrator.
+              <strong>{form.email}</strong> ({form.schoolName}) has been recorded and sent to our Compliance Desk for verification with your school administrator.
             </p>
             <div className="pt-2">
               <Link
