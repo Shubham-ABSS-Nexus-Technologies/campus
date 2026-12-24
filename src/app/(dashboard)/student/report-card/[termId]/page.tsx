@@ -105,7 +105,7 @@ export default async function StudentReportCardPage({
           <div className="flex items-center gap-4">
             {school.logoUrl && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={school.logoUrl} alt={school.name} className="h-16 w-16 object-contain" />
+              <img src={school.logoUrl} alt={school.name} className="h-16 w-16 rounded-full border border-slate-200 bg-white p-1 object-contain" />
             )}
             <div>
               <h2 className="text-2xl font-extrabold text-slate-900">{school.name}</h2>

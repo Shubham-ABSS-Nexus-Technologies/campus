@@ -192,12 +192,12 @@ export function DashboardShell({
     <div className="flex h-full flex-col justify-between bg-slate-950 text-slate-100">
       <div className="flex-1 overflow-y-auto">
         <div className="flex items-center gap-3 border-b border-slate-800 px-5 py-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1 shadow-xs">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1 shadow-xs">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={schoolBranding?.logoUrl || "/images/campuscore-logo.svg"}
               alt={schoolBranding?.name ?? "CampusCore"}
-              className="h-full w-full object-contain"
+              className="h-full w-full rounded-full object-contain"
             />
           </div>
           <div className="min-w-0">
@@ -284,7 +284,7 @@ export function DashboardShell({
             <img
               src={schoolBranding?.logoUrl || "/images/campuscore-logo.svg"}
               alt={schoolBranding?.name ?? "CampusCore"}
-              className="h-7 w-7 rounded-md border border-slate-200 bg-white object-contain p-0.5 shrink-0"
+              className="h-8 w-8 rounded-full border border-slate-200 bg-white object-contain p-0.5 shrink-0"
             />
             <span className="text-sm font-semibold text-slate-800 truncate">
               {schoolBranding?.name ?? session.schoolName ?? "CampusCore SaaS Control Plane"}

@@ -37,9 +37,9 @@ export default async function StudentIdCardPage() {
           >
             <div className="flex items-center gap-2.5 min-w-0">
               {school.logoUrl && (
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-0.5">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={school.logoUrl} alt={school.name} className="h-full w-full object-contain" />
+                  <img src={school.logoUrl} alt={school.name} className="h-full w-full rounded-full object-contain" />
                 </div>
               )}
               <div className="min-w-0">

@@ -60,12 +60,12 @@ export function FindSchoolPortal({
     <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-red-950 p-4">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center text-white">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5 shadow-lg">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-white p-1.5 shadow-lg">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={logoUrl || "/images/campuscore-logo.svg"}
               alt="CampusCore Logo"
-              className="h-full w-full object-contain"
+              className="h-full w-full rounded-full object-contain"
             />
           </div>
           <h1 className="text-2xl font-bold tracking-tight">Find Your School Portal</h1>

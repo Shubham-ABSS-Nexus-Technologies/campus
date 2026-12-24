@@ -34,7 +34,7 @@ export default async function DemoPortalPage() {
             <img
               src={platformBrand.logoUrl || "/images/campuscore-logo.svg"}
               alt="CampusCore Logo"
-              className="h-9 w-9 rounded-lg object-contain bg-white p-0.5 border border-slate-200"
+              className="h-9 w-9 rounded-full object-contain bg-white p-0.5 border border-slate-200"
             />
             <div>
               <p className="text-base font-bold text-slate-900 leading-none">CampusCore</p>

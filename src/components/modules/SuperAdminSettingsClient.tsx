@@ -245,7 +245,7 @@ export function SuperAdminSettingsClient({
                 label="Platform Admin Logo (PNG/JPG/WEBP)"
                 value={branding.logoUrl}
                 onChange={(url) => setBranding({ ...branding, logoUrl: url })}
-                previewClassName="h-12 w-12 object-contain"
+                previewClassName="h-12 w-12 rounded-full object-contain"
               />
               <BrandingUploadField
                 label="Platform Admin Login Background Photo (PNG/JPG/WEBP)"
@@ -268,10 +268,10 @@ export function SuperAdminSettingsClient({
               }
             >
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1">
                   {branding.logoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={branding.logoUrl} alt="Platform Logo" className="h-full w-full object-contain" />
+                    <img src={branding.logoUrl} alt="Platform Logo" className="h-full w-full rounded-full object-contain" />
                   ) : (
                     <ShieldCheck className="h-6 w-6 text-rose-700" />
                   )}

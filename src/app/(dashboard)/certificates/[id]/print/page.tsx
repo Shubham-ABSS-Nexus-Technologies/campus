@@ -43,7 +43,7 @@ export default async function PrintCertificatePage({
           <div className="flex items-center gap-4">
             {cert.school.logoUrl && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={cert.school.logoUrl} alt={cert.school.name} className="h-16 w-16 object-contain" />
+              <img src={cert.school.logoUrl} alt={cert.school.name} className="h-16 w-16 rounded-full border border-slate-200 bg-white p-1 object-contain" />
             )}
             <div>
               <h2 className="text-2xl font-extrabold text-slate-900">{cert.school.name}</h2>

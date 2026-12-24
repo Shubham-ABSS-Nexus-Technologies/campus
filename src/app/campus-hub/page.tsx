@@ -63,7 +63,7 @@ export default async function PublicCampusHubPage() {
             <img
               src={platformBrand.logoUrl || "/images/campuscore-logo.svg"}
               alt="CampusCore Logo"
-              className="h-8 w-8 rounded-lg object-contain bg-white p-0.5 border border-slate-200"
+              className="h-8 w-8 rounded-full object-contain bg-white p-0.5 border border-slate-200"
             />
             <span>CampusCore <span className="text-red-600">Hub</span></span>
           </Link>

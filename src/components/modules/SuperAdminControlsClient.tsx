@@ -283,7 +283,7 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
                 label="School Logo"
                 value={s.logoUrl}
                 onChange={(url) => updateLocal(s.id, { logoUrl: url })}
-                previewClassName="h-10 w-10 object-contain"
+                previewClassName="h-10 w-10 rounded-full object-contain"
               />
               <BrandingUploadField
                 label="Login Background Photo"

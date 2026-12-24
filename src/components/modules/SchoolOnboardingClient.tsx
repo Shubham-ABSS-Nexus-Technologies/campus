@@ -331,7 +331,7 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
                 label="School Logo (PNG/JPG/WEBP)"
                 value={form.logoUrl}
                 onChange={(url) => setForm({ ...form, logoUrl: url })}
-                previewClassName="h-10 w-10 object-contain"
+                previewClassName="h-10 w-10 rounded-full object-contain"
               />
             </div>
             <div className="sm:col-span-2">
@@ -384,10 +384,10 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
                 <tr key={s.id} className="hover:bg-slate-50/70">
                   <td className="py-3 pr-4 font-medium text-slate-900">
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white p-0.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-white p-0.5">
                         {s.logoUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={s.logoUrl} alt={s.name} className="h-full w-full object-contain" />
+                          <img src={s.logoUrl} alt={s.name} className="h-full w-full rounded-full object-contain" />
                         ) : (
                           <span className="text-[10px] font-bold text-slate-400">
                             {s.name.slice(0, 2).toUpperCase()}

@@ -113,7 +113,7 @@ export function SchoolSettingsClient({
                 label="School Logo (PNG/JPG/WEBP)"
                 value={form.logoUrl}
                 onChange={(url) => setForm({ ...form, logoUrl: url })}
-                previewClassName="h-12 w-12 object-contain"
+                previewClassName="h-12 w-12 rounded-full object-contain"
               />
             </div>
             <div>
@@ -171,10 +171,10 @@ export function SchoolSettingsClient({
                 }
               >
                 <div className="flex items-center gap-3.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1 shadow">
                     {form.logoUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={form.logoUrl} alt={form.name} className="h-full w-full object-contain" />
+                      <img src={form.logoUrl} alt={form.name} className="h-full w-full rounded-full object-contain" />
                     ) : (
                       <span className="text-[10px] font-bold text-slate-400">LOGO</span>
                     )}

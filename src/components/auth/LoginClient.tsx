@@ -177,14 +177,14 @@ export function LoginClient({
       <div className="relative z-10 w-full max-w-5xl space-y-8">
         {/* Top Institutional Welcome Banner */}
         <div className="flex flex-col items-center text-center text-white">
-          <div className="mb-4 rounded-2xl bg-white/20 p-2 backdrop-blur-md shadow-xl ring-1 ring-white/30">
-            <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-xl bg-white shadow-inner">
+          <div className="mb-4 rounded-full bg-white/20 p-2 backdrop-blur-md shadow-xl ring-1 ring-white/30">
+            <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-white shadow-inner">
               {activeLogoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={activeLogoUrl}
                   alt={isPlatformAdmin ? platformBranding?.platformName ?? "CampusCore" : school?.name ?? "School Logo"}
-                  className="h-full w-full object-contain p-1.5"
+                  className="h-full w-full rounded-full object-contain p-1.5"
                 />
               ) : isPlatformAdmin ? (
                 <ShieldCheck className="h-10 w-10 text-rose-700" />
@@ -193,7 +193,7 @@ export function LoginClient({
                 <img
                   src="/images/campuscore-logo.svg"
                   alt="CampusCore"
-                  className="h-full w-full object-contain p-1.5"
+                  className="h-full w-full rounded-full object-contain p-1.5"
                 />
               )}
             </div>
