@@ -127,11 +127,7 @@ export function classifyHost(
   }
 
   if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "") {
-    if (hostname && !hostname.endsWith(".workers.dev")) {
-    return { zone: "SCHOOL_TENANT", tenantSlug: null, customDomain: hostname, hostname };
-  }
-
-  return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };
+    return { zone: "ROOT_MARKETING", tenantSlug: null, hostname };
   }
 
   if (hostname.endsWith(".localhost")) {
