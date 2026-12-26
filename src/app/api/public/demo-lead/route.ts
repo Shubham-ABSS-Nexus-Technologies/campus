@@ -14,8 +14,9 @@ const demoLeadSchema = z.object({
     .trim()
     .transform((v) => v.replace(/[\s\-+]/g, "").replace(/^91(?=\d{10}$)/, ""))
     .refine((v) => /^\d{6,15}$/.test(v), "Please enter a valid mobile number."),
-  email: z.string().email().optional().or(z.literal("")),
+  email: z.string().email("Please enter a valid official email.").optional().or(z.literal("")),
   city: z.string().trim().optional().default("India"),
+  board: z.nativeEnum(BoardType).optional().default(BoardType.CBSE),
   studentCount: z.coerce.number().int().min(10).default(500),
 });
 
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
         phone: d.phone,
         email: resolvedEmail,
         city: d.city || "India",
-        board: BoardType.CBSE,
+        board: d.board,
         studentCount: d.studentCount,
         status: LeadStatus.NEW,
       },

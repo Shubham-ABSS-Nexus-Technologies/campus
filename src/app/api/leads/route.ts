@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { BoardType, LeadStatus, Role } from "@prisma/client";
+import crypto from "crypto";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendDemoLeadEmails, sendTenantWelcomeEmail } from "@/lib/mail";
-import { isReservedSubdomain } from "@/lib/tenant";
+import { buildSubdomainUrl, isReservedSubdomain } from "@/lib/tenant";
+import { getRequestHost } from "@/lib/host";
+import { provisionSchoolDefaults } from "@/lib/school-defaults";
+import { recordAuditLog } from "@/lib/audit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 
 const leadSchema = z.object({
@@ -85,7 +89,7 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    await requireAuth([Role.SUPER_ADMIN]);
+    const session = await requireAuth([Role.SUPER_ADMIN]);
     const body = await req.json();
 
     if (body.action === "CONVERT") {
@@ -95,16 +99,53 @@ export async function PATCH(req: NextRequest) {
         return NextResponse.json({ error: "Lead already converted" }, { status: 400 });
       }
 
-      const baseSlug = lead.schoolName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "")
-        .slice(0, 20) || "school";
-      let slug = `${baseSlug}-${Math.random().toString(36).substring(2, 5)}`;
+      const rawEmail =
+        typeof body.adminEmail === "string" && body.adminEmail.trim()
+          ? body.adminEmail.trim().toLowerCase()
+          : lead.email.trim().toLowerCase();
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+        return NextResponse.json({ error: "Please provide a valid Admin Email address." }, { status: 400 });
+      }
+
+      const rawSlugInput =
+        typeof body.customSlug === "string" && body.customSlug.trim()
+          ? body.customSlug.trim().toLowerCase()
+          : `${lead.schoolName
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-|-$/g, "")
+              .slice(0, 22) || "school"}-${Math.random().toString(36).substring(2, 5)}`;
+
+      let slug = rawSlugInput.replace(/[^a-z0-9-]/g, "").replace(/^-|-$/g, "");
+      if (slug.length < 2) {
+        return NextResponse.json({ error: "Subdomain slug must be at least 2 characters." }, { status: 400 });
+      }
       if (isReservedSubdomain(slug)) {
         slug = `school-${slug}`;
       }
-      const passwordHash = await hashPassword("Password@123");
+
+      const [existingSlug, existingUser] = await Promise.all([
+        prisma.school.findUnique({ where: { slug }, select: { id: true } }),
+        prisma.user.findUnique({ where: { email: rawEmail }, select: { id: true } }),
+      ]);
+      if (existingSlug) {
+        return NextResponse.json(
+          { error: `Subdomain "${slug}" is already taken. Please pick another slug.` },
+          { status: 409 }
+        );
+      }
+      if (existingUser) {
+        return NextResponse.json(
+          { error: `User email "${rawEmail}" already exists. Provide a unique School Admin email.` },
+          { status: 409 }
+        );
+      }
+
+      const tempPassword = `Campus@${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+      const passwordHash = await hashPassword(tempPassword);
+      const isCollege = body.institutionType === "COLLEGE";
+      const portalUrl = buildSubdomainUrl(slug, "/login", getRequestHost(req.headers));
 
       const school = await prisma.$transaction(async (tx) => {
         const createdSchool = await tx.school.create({
@@ -112,11 +153,19 @@ export async function PATCH(req: NextRequest) {
             name: lead.schoolName,
             slug,
             board: lead.board,
-            email: lead.email,
+            email: rawEmail,
             phone: lead.phone,
             city: lead.city,
+            institutionType: isCollege ? "COLLEGE" : "SCHOOL",
             subscriptionPlan: "STARTER",
             studentCap: Math.max(lead.studentCount, 500),
+            hasHostel: isCollege,
+            hasTransport: !isCollege,
+            hasCourseRegistration: isCollege,
+            hasPlacements: isCollege,
+            hasOnlineExam: isCollege,
+            hasClubs: true,
+            hasLibrary: true,
           },
         });
 
@@ -124,58 +173,75 @@ export async function PATCH(req: NextRequest) {
           data: {
             schoolId: createdSchool.id,
             name: lead.contactName,
-            email: lead.email.toLowerCase(),
+            email: rawEmail,
             phone: lead.phone,
             passwordHash,
             role: Role.SCHOOL_ADMIN,
           },
         });
 
-        await tx.academicYear.create({
-          data: {
-            schoolId: createdSchool.id,
-            name: "2026-2027",
-            startDate: new Date("2026-04-01"),
-            endDate: new Date("2027-03-31"),
-            isCurrent: true,
-          },
+        await tx.feeHead.createMany({
+          data: [
+            { schoolId: createdSchool.id, name: "Tuition Fee" },
+            { schoolId: createdSchool.id, name: "Exam Fee" },
+            { schoolId: createdSchool.id, name: "Transport Fee" },
+          ],
         });
 
-        const classNames = [
-          { name: "Nursery", order: -2 },
-          { name: "LKG", order: -1 },
-          { name: "UKG", order: 0 },
-          ...Array.from({ length: 12 }, (_, i) => ({ name: `Class ${i + 1}`, order: i + 1 })),
-        ];
-        await tx.classLevel.createMany({
-          data: classNames.map((c) => ({
-            schoolId: createdSchool.id,
-            name: c.name,
-            displayOrder: c.order,
-          })),
-        });
+        await provisionSchoolDefaults(tx, createdSchool.id);
 
+        const prevNotes = lead.notes ? `${lead.notes} | ` : "";
         await tx.demoLead.update({
           where: { id: lead.id },
-          data: { status: LeadStatus.CONVERTED },
+          data: {
+            status: LeadStatus.CONVERTED,
+            email: rawEmail,
+            notes: `${prevNotes}Portal: ${portalUrl} (Admin: ${rawEmail})`,
+          },
         });
 
         return createdSchool;
       });
 
-      try {
-        const domain = process.env.NEXT_PUBLIC_APP_DOMAIN ?? "campuscore.app";
-        void sendTenantWelcomeEmail({
-          adminEmail: lead.email,
-          adminName: lead.contactName,
-          schoolName: lead.schoolName,
-          subdomainUrl: `https://${school.slug}.${domain}`,
-        });
-      } catch (mailErr) {
-        console.error("Non-blocking welcome mail error:", mailErr);
+      await recordAuditLog({
+        schoolId: school.id,
+        userId: session.userId,
+        action: "CREATE",
+        entityType: "SCHOOL_CONVERTED_FROM_LEAD",
+        entityId: school.id,
+        newData: { slug: school.slug, adminEmail: rawEmail, leadId: lead.id },
+      });
+
+      let emailSent = false;
+      if (!rawEmail.endsWith("@lead.campuscore.website")) {
+        try {
+          await sendTenantWelcomeEmail({
+            adminEmail: rawEmail,
+            adminName: lead.contactName,
+            schoolName: lead.schoolName,
+            subdomainUrl: portalUrl,
+            tempPassword,
+          });
+          emailSent = Boolean(process.env.RESEND_API_KEY);
+        } catch (mailErr) {
+          console.error("Non-blocking welcome mail error:", mailErr);
+        }
       }
 
-      return NextResponse.json({ school, converted: true });
+      return NextResponse.json({
+        school,
+        converted: true,
+        emailSent,
+        credentials: {
+          schoolName: school.name,
+          slug: school.slug,
+          portalUrl,
+          email: rawEmail,
+          tempPassword,
+          phone: lead.phone,
+          contactName: lead.contactName,
+        },
+      });
     }
 
     const updated = await prisma.demoLead.update({
@@ -188,6 +254,6 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ lead: updated });
   } catch (err) {
     console.error("Lead PATCH error:", err);
-    return NextResponse.json({ error: "Failed to update lead (check duplicate email)" }, { status: 400 });
+    return NextResponse.json({ error: "Failed to update lead." }, { status: 400 });
   }
 }

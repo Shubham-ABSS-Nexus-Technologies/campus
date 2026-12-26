@@ -158,18 +158,20 @@ export async function sendDemoLeadEmails(params: {
   board: string;
   studentCount: number;
 }) {
-  await sendEmail({
-    to: params.email,
-    subject: `Demo Request Confirmed — ${params.schoolName}`,
-    html: wrapEmailLayout(
-      "Demo Request Received",
-      `<p>Hi <strong>${params.contactName}</strong>,</p>
-       <p>Thank you for requesting a CampusCore demo for <strong>${params.schoolName}</strong> (${params.city}).</p>
-       <p>Our K-12 Solutions Specialist will contact you on <strong>${params.phone}</strong> within 2 business hours.</p>`
-    ),
-  });
+  if (!params.email.endsWith("@lead.campuscore.website")) {
+    await sendEmail({
+      to: params.email,
+      subject: `Demo Request Confirmed — ${params.schoolName}`,
+      html: wrapEmailLayout(
+        "Demo Request Received",
+        `<p>Hi <strong>${params.contactName}</strong>,</p>
+         <p>Thank you for requesting a CampusCore demo for <strong>${params.schoolName}</strong> (${params.city}).</p>
+         <p>Our Solutions Specialist will contact you on <strong>${params.phone}</strong> within 2 business hours.</p>`
+      ),
+    });
+  }
 
-  const superAdminEmail = process.env.SUPER_ADMIN_EMAIL ?? "superadmin@campus.com";
+  const superAdminEmail = process.env.SUPER_ADMIN_EMAIL ?? "superadmin@campuscore.website";
   await sendEmail({
     to: superAdminEmail,
     subject: `New Demo Lead: ${params.schoolName} (${params.studentCount} students)`,

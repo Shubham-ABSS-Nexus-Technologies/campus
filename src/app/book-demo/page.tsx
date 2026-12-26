@@ -1,17 +1,21 @@
 "use client";
 
 import React, { useState } from "react";
-import { ArrowRight, CheckCircle2, Sparkles } from "lucide-react";
+import { ArrowRight, CheckCircle2, ExternalLink, Sparkles } from "lucide-react";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 
 export default function BookDemoPage() {
   const [demoForm, setDemoForm] = useState({
     contactName: "",
+    designation: "Principal / Director",
     schoolName: "",
+    email: "",
     city: "",
+    board: "CBSE",
     studentCount: "500",
     phone: "",
   });
+  const [submittedEmail, setSubmittedEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,8 +40,11 @@ export default function BookDemoPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contactName: demoForm.contactName.trim(),
+          designation: demoForm.designation.trim(),
           schoolName: demoForm.schoolName.trim(),
+          email: demoForm.email.trim(),
           city: demoForm.city.trim() || "India",
+          board: demoForm.board,
           studentCount: Number(demoForm.studentCount) || 500,
           phone: normalizedPhone,
         }),
@@ -46,13 +53,17 @@ export default function BookDemoPage() {
       if (!res.ok) {
         setError(json.error || "Unable to submit request. Please try again.");
       } else {
+        setSubmittedEmail(demoForm.email.trim());
         setSuccess(
-          "Thank you! Your demo request is confirmed. Our onboarding specialist will call you shortly."
+          "Thank you! Your demo & trial portal request is confirmed. When our team provisions your school portal, your login link and temporary password will be sent to your email and WhatsApp."
         );
         setDemoForm({
           contactName: "",
+          designation: "Principal / Director",
           schoolName: "",
+          email: "",
           city: "",
+          board: "CBSE",
           studentCount: "500",
           phone: "",
         });
@@ -76,7 +87,7 @@ export default function BookDemoPage() {
               See Your Own School Portal Live in 15 Minutes
             </h1>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Our onboarding specialist will give your Principal and Office Team a private, guided demo—with free Excel migration setup included.
+              Our onboarding specialist will give your Principal and Office Team a private, guided walkthrough—and can provision your dedicated school trial portal right after the call.
             </p>
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -99,9 +110,24 @@ export default function BookDemoPage() {
             </div>
 
             {success ? (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-center space-y-2">
-                <CheckCircle2 className="h-8 w-8 text-emerald-600 mx-auto" />
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-center space-y-3">
+                <CheckCircle2 className="h-9 w-9 text-emerald-600 mx-auto" />
                 <p className="text-sm font-semibold text-emerald-900">{success}</p>
+                {submittedEmail && (
+                  <p className="text-xs text-emerald-800">
+                    Registered Email: <strong>{submittedEmail}</strong>
+                  </p>
+                )}
+                <div className="pt-2">
+                  <a
+                    href="https://demo.campuscore.website"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  >
+                    Try Instant Live Sandbox Now <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
@@ -116,12 +142,49 @@ export default function BookDemoPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">School Name *</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Your Role *</label>
+                  <select
+                    value={demoForm.designation}
+                    onChange={(e) => setDemoForm({ ...demoForm, designation: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
+                  >
+                    <option value="Principal / Director">Principal / Director</option>
+                    <option value="Chairman / Trustee">Chairman / Trustee</option>
+                    <option value="School Administrator">School Administrator</option>
+                    <option value="IT Coordinator">IT Coordinator</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">School / College Name *</label>
                   <input
                     required
                     value={demoForm.schoolName}
                     onChange={(e) => setDemoForm({ ...demoForm, schoolName: e.target.value })}
                     placeholder="e.g. Sunrise Public School"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Official Email (For Portal Login) *</label>
+                  <input
+                    type="email"
+                    required
+                    value={demoForm.email}
+                    onChange={(e) => setDemoForm({ ...demoForm, email: e.target.value })}
+                    placeholder="e.g. principal@sunrise.edu"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">10-Digit Mobile / WhatsApp *</label>
+                  <input
+                    type="tel"
+                    required
+                    inputMode="numeric"
+                    maxLength={14}
+                    value={demoForm.phone}
+                    onChange={(e) => setDemoForm({ ...demoForm, phone: e.target.value })}
+                    placeholder="e.g. 9876543210"
                     className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
                   />
                 </div>
@@ -135,32 +198,33 @@ export default function BookDemoPage() {
                     className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Approx. Students *</label>
-                  <input
-                    type="number"
-                    min={10}
-                    required
-                    value={demoForm.studentCount}
-                    onChange={(e) => setDemoForm({ ...demoForm, studentCount: e.target.value })}
-                    placeholder="e.g. 850"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    10-Digit Mobile Number *
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    inputMode="numeric"
-                    maxLength={14}
-                    value={demoForm.phone}
-                    onChange={(e) => setDemoForm({ ...demoForm, phone: e.target.value })}
-                    placeholder="e.g. 9876543210"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
-                  />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Board / Type *</label>
+                    <select
+                      value={demoForm.board}
+                      onChange={(e) => setDemoForm({ ...demoForm, board: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
+                    >
+                      <option value="CBSE">CBSE</option>
+                      <option value="ICSE">ICSE</option>
+                      <option value="STATE_BOARD">State Board</option>
+                      <option value="IB">IB</option>
+                      <option value="CAMBRIDGE">Cambridge</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Students *</label>
+                    <input
+                      type="number"
+                      min={10}
+                      required
+                      value={demoForm.studentCount}
+                      onChange={(e) => setDemoForm({ ...demoForm, studentCount: e.target.value })}
+                      placeholder="500"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
+                    />
+                  </div>
                 </div>
 
                 {error && (
