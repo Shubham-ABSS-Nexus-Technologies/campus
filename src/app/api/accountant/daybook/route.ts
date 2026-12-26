@@ -127,7 +127,13 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ payment }, { status: 201 });
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("DUPLICATE_UTR:")) {
+      return NextResponse.json(
+        { error: `Security Alert: Duplicate UTR already used on ${err.message.split(":")[1]}.` },
+        { status: 409 }
+      );
+    }
     return NextResponse.json({ error: "Counter payment failed" }, { status: 400 });
   }
 }

@@ -50,7 +50,7 @@ export async function GET() {
       include: {
         student: { include: { section: { include: { classLevel: true } } } },
         items: { include: { feeHead: true } },
-        payments: { orderBy: { paidAt: "desc" } },
+        payments: { where: { status: "SUCCESS" }, orderBy: { paidAt: "desc" } },
       },
       orderBy: { createdAt: "desc" },
     });

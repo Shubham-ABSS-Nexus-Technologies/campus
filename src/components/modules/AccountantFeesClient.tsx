@@ -507,19 +507,22 @@ export function AccountantFeesClient({
       setPayments((prev) => [...newPayRows, ...prev]);
 
       const totalPaidVal = Number(data.totalPaid ?? data.payment.amount);
-      setMsg(`Receipt #${data.payment.receiptNumber} generated for ${formatCurrencyINR(totalPaidVal)} (${payMethod}).`);
+      const settledInvoiceIds = new Set(settledList.map((s) => s.invoiceId));
+      const settledInvoices = collectingTarget.invoices.filter((inv) => settledInvoiceIds.has(inv.id));
+      const allReceiptNumbers = settledList.map((s) => s.receiptNumber).join(", ");
+      setMsg(`Receipt #${allReceiptNumbers} generated for ${formatCurrencyINR(totalPaidVal)} (${payMethod}).`);
 
-      const combinedItems = collectingTarget.invoices.flatMap((inv) => inv.items);
-      const totalDisc = collectingTarget.invoices.reduce((s, inv) => s + inv.discountAmount, 0);
-      const totalFine = collectingTarget.invoices.reduce((s, inv) => s + inv.lateFeeAmount, 0);
+      const combinedItems = settledInvoices.flatMap((inv) => inv.items);
+      const totalDisc = settledInvoices.reduce((s, inv) => s + inv.discountAmount, 0);
+      const totalFine = settledInvoices.reduce((s, inv) => s + inv.lateFeeAmount, 0);
 
       setActiveReceipt({
         schoolName,
-        receiptNumber: data.payment.receiptNumber,
+        receiptNumber: allReceiptNumbers,
         invoiceNumber:
-          collectingTarget.invoices.length === 1
-            ? collectingTarget.invoices[0].invoiceNumber
-            : `${collectingTarget.invoices.length} Bills`,
+          settledInvoices.length === 1
+            ? settledInvoices[0].invoiceNumber
+            : `${settledInvoices.length} Bills`,
         title: collectingTarget.title,
         studentName: collectingTarget.studentName,
         admissionNumber: collectingTarget.admissionNumber,
