@@ -11,7 +11,17 @@ export default async function ParentAcademicsPage({
   const params = await searchParams;
   const { schoolId, children, activeChild, flags } = await getParentContext();
 
-  const [slots, attendance, courses, homeworks, subjects] = await Promise.all([
+  const [schoolBell, slots, attendance, courses, homeworks, subjects, syllabusTopics] = await Promise.all([
+    prisma.school.findUnique({
+      where: { id: schoolId },
+      select: {
+        timetablePeriodsPerDay: true,
+        timetableStartTime: true,
+        timetablePeriodMinutes: true,
+        lunchAfterPeriod: true,
+        lunchDurationMinutes: true,
+      },
+    }),
     activeChild
       ? prisma.timetableSlot.findMany({
           where: { schoolId, sectionId: activeChild.sectionId },
@@ -22,8 +32,9 @@ export default async function ParentAcademicsPage({
     activeChild
       ? prisma.attendanceRecord.findMany({
           where: { schoolId, studentId: activeChild.id },
+          include: { subject: { select: { name: true } } },
           orderBy: { date: "desc" },
-          take: 30,
+          take: 60,
         })
       : [],
     activeChild
@@ -42,7 +53,13 @@ export default async function ParentAcademicsPage({
           orderBy: { dueDate: "desc" },
         })
       : [],
-    prisma.subject.findMany({ where: { schoolId }, select: { id: true, name: true } }),
+    prisma.subject.findMany({ where: { schoolId }, select: { id: true, name: true, code: true }, orderBy: { name: "asc" } }),
+    activeChild
+      ? prisma.syllabusTopic.findMany({
+          where: { schoolId, sectionId: activeChild.sectionId },
+          orderBy: { updatedAt: "asc" },
+        })
+      : [],
   ]);
 
   const subjectMap = new Map(subjects.map((s) => [s.id, s.name]));
@@ -64,6 +81,21 @@ export default async function ParentAcademicsPage({
         key={`${activeChild?.id ?? "none"}-${initialTab}`}
         isCollege={flags.institutionType === "COLLEGE"}
         initialTab={initialTab}
+        classLabel={activeChild ? `${activeChild.section.classLevel.name} - ${activeChild.section.name}` : "Ward Class"}
+        bellConfig={{
+          periodsPerDay: schoolBell?.timetablePeriodsPerDay ?? 7,
+          startTime: schoolBell?.timetableStartTime ?? "08:00",
+          periodMinutes: schoolBell?.timetablePeriodMinutes ?? 45,
+          lunchAfterPeriod: schoolBell?.lunchAfterPeriod ?? 4,
+          lunchDurationMinutes: schoolBell?.lunchDurationMinutes ?? 45,
+        }}
+        syllabusTopics={syllabusTopics.map((t) => ({
+          id: t.id,
+          subjectName: t.subjectName,
+          title: t.title,
+          isCompleted: t.isCompleted,
+        }))}
+        subjects={subjects.map((s) => ({ id: s.id, name: s.name, code: s.code }))}
         slots={slots.map((s) => ({
           id: s.id,
           dayOfWeek: s.dayOfWeek,
@@ -77,6 +109,8 @@ export default async function ParentAcademicsPage({
           id: a.id,
           date: a.date.toISOString(),
           status: a.status,
+          lateMinutes: a.lateMinutes ?? null,
+          subjectName: a.subject?.name ?? null,
           remarks: a.remarks,
         }))}
         courses={courses.map((c) => ({
