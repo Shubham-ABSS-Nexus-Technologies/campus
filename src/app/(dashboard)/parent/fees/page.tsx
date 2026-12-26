@@ -15,26 +15,52 @@ export default async function ParentFeesPage() {
   });
   const childIds = parent?.children.map((c) => c.studentId) ?? [];
 
-  const invoices = await prisma.feeInvoice.findMany({
-    where: { schoolId, studentId: { in: childIds } },
-    include: {
-      student: { include: { section: { include: { classLevel: true } } } },
-      items: { include: { feeHead: true } },
-      payments: { orderBy: { paidAt: "desc" } },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  const [school, invoices] = await Promise.all([
+    prisma.school.findUnique({
+      where: { id: schoolId },
+      select: {
+        name: true,
+        logoUrl: true,
+        address: true,
+        phone: true,
+        affiliationNo: true,
+        receiptTemplateUrl: true,
+        receiptHeaderText: true,
+        receiptFooterText: true,
+        receiptLayoutMode: true,
+      },
+    }),
+    prisma.feeInvoice.findMany({
+      where: { schoolId, studentId: { in: childIds } },
+      include: {
+        student: { include: { section: { include: { classLevel: true } } } },
+        items: { include: { feeHead: true } },
+        payments: { where: { status: "SUCCESS" }, orderBy: { paidAt: "desc" } },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Fee Payment &amp; Official Receipts</h1>
         <p className="text-sm text-slate-500">
-          Pay pending school fees via UPI/Card and download printable PDF receipts.
+          Pay pending school fees via UPI/Card and download printable PDF receipts (only paid receipts can be printed).
         </p>
       </div>
       <ParentFeesClient
-        schoolName={session.schoolName ?? "Sunrise Public School"}
+        schoolName={school?.name ?? session.schoolName ?? "CampusCore School"}
+        billFormat={{
+          templateUrl: school?.receiptTemplateUrl ?? null,
+          headerText: school?.receiptHeaderText ?? null,
+          footerText: school?.receiptFooterText ?? null,
+          layoutMode: school?.receiptLayoutMode ?? "CAMPUSCORE_DEFAULT",
+          logoUrl: school?.logoUrl ?? null,
+          address: school?.address ?? null,
+          phone: school?.phone ?? null,
+          affiliationNo: school?.affiliationNo ?? null,
+        }}
         initialInvoices={invoices.map((inv) => ({
           id: inv.id,
           invoiceNumber: inv.invoiceNumber,

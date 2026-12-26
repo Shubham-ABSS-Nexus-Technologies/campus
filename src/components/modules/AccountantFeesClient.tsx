@@ -1844,11 +1844,12 @@ export function AccountantFeesClient({
                 <div>
                   <label className="text-xs font-semibold text-slate-600">Print Layout Mode</label>
                   <Select
-                    value={billFormat.layoutMode || "HEADER_BANNER"}
+                    value={billFormat.layoutMode || "CAMPUSCORE_DEFAULT"}
                     onChange={(e) => setBillFormat((prev) => ({ ...prev, layoutMode: e.target.value }))}
                   >
-                    <option value="HEADER_BANNER">Uploaded Image as Top Letterhead Banner</option>
-                    <option value="FULL_WATERMARK">Uploaded Image as Full-Page Background Watermark</option>
+                    <option value="CAMPUSCORE_DEFAULT">CampusCore Official Signature Format (Recommended — Includes Powered by CampusCore)</option>
+                    <option value="HEADER_BANNER">Custom Uploaded Image as Top Letterhead Banner</option>
+                    <option value="FULL_WATERMARK">Custom Uploaded Image as Full-Page Watermark</option>
                     <option value="CLASSIC">Classic Logo + School Text Header</option>
                   </Select>
                 </div>
@@ -1899,6 +1900,7 @@ export function AccountantFeesClient({
                           { name: "Exam Fee", amount: 100 },
                         ],
                         billFormat,
+                        isPreview: true,
                       })
                     }
                   >

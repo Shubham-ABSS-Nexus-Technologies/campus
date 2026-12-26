@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { CreditCard, Wallet, Receipt, Download, CheckCircle2, AlertCircle } from "lucide-react";
 import { StudentTabs } from "./StudentTabs";
+import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 
 interface InvoiceRow {
@@ -18,10 +19,15 @@ interface InvoiceRow {
 interface PaymentRow {
   id: string;
   receiptNo: string;
+  invoiceNumber: string;
   amount: number;
   method: string;
+  transactionRef: string | null;
   paidAt: string;
   invoiceTitle: string;
+  discountAmount?: number;
+  lateFeeAmount?: number;
+  items: Array<{ name: string; amount: number }>;
 }
 
 function loadRazorpayScript(): Promise<boolean> {
@@ -38,27 +44,38 @@ function loadRazorpayScript(): Promise<boolean> {
 
 export function StudentFeesClient({
   isCollege,
+  schoolName = "CampusCore School",
+  studentName = "Student",
+  admissionNumber = "N/A",
+  className = "N/A",
+  billFormat,
   invoices: initialInvoices,
   payments: initialPayments,
 }: {
   isCollege: boolean;
+  schoolName?: string;
+  studentName?: string;
+  admissionNumber?: string;
+  className?: string;
+  billFormat?: SchoolBillFormatProps;
   invoices: InvoiceRow[];
   payments: PaymentRow[];
 }) {
   const [activeTab, setActiveTab] = useState("pay");
   const [invoices, setInvoices] = useState(initialInvoices);
-  const [payments, setPayments] = useState(initialPayments);
+  const [payments] = useState(initialPayments);
   const [payingId, setPayingId] = useState<string | null>(null);
   const [paidMessage, setPaidMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [activeReceipt, setActiveReceipt] = useState<ReceiptData | null>(null);
 
   const pendingInvoices = invoices.filter((i) => i.status !== "PAID" && i.status !== "WAIVED");
   const totalDue = pendingInvoices.reduce((s, i) => s + Math.max(0, i.totalAmount - i.paidAmount), 0);
 
   const tabs = [
-    { id: "pay", label: "Pay Fees", badge: pendingInvoices.length || undefined },
-    { id: "wallet", label: "Campus Wallet / Dues" },
-    { id: "receipts", label: "Invoices & Receipts", badge: payments.length || undefined },
+    { id: "pay", label: "Pending Dues", badge: pendingInvoices.length || undefined },
+    { id: "wallet", label: "Fee Summary" },
+    { id: "receipts", label: "Paid Receipts", badge: payments.length || undefined },
   ];
 
   async function handlePayNow(inv: InvoiceRow) {
@@ -231,7 +248,7 @@ export function StudentFeesClient({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Receipt className="h-5 w-5 text-red-600" />
-              Payment Receipts &amp; Credit Notes
+              Paid Fee Receipts (Download / Print)
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -242,24 +259,49 @@ export function StudentFeesClient({
                     <div>
                       <p className="font-semibold text-slate-900">{p.invoiceTitle}</p>
                       <p className="text-xs text-slate-500">
-                        Receipt #{p.receiptNo} · {p.method} · {new Date(p.paidAt).toLocaleDateString("en-IN")}
+                        Receipt #{p.receiptNo} · {p.method}
+                        {p.transactionRef ? ` · Ref: ${p.transactionRef}` : ""} · {new Date(p.paidAt).toLocaleDateString("en-IN")}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="font-bold text-emerald-700">₹{p.amount.toLocaleString("en-IN")}</span>
-                      <Button size="sm" variant="outline" onClick={() => window.print()}>
-                        <Download className="h-3.5 w-3.5" /> Receipt
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setActiveReceipt({
+                            schoolName,
+                            receiptNumber: p.receiptNo,
+                            invoiceNumber: p.invoiceNumber,
+                            title: p.invoiceTitle,
+                            studentName,
+                            admissionNumber,
+                            className,
+                            paidAt: p.paidAt,
+                            paymentMethod: p.method,
+                            transactionRef: p.transactionRef,
+                            amount: p.amount,
+                            discountAmount: p.discountAmount,
+                            lateFeeAmount: p.lateFeeAmount,
+                            items: p.items.length > 0 ? p.items : [{ name: p.invoiceTitle, amount: p.amount }],
+                            billFormat,
+                          })
+                        }
+                      >
+                        <Download className="h-3.5 w-3.5" /> Print / Download Bill
                       </Button>
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-slate-500">No payment receipts recorded yet.</p>
+              <p className="text-sm text-slate-500">No paid fee receipts recorded yet. Only paid fees can be printed or downloaded.</p>
             )}
           </CardContent>
         </Card>
       )}
+
+      {activeReceipt && <FeeReceiptModal receipt={activeReceipt} onClose={() => setActiveReceipt(null)} />}
     </div>
   );
 }

@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { CreditCard, Download, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui/primitives";
-import { FeeReceiptModal, ReceiptData } from "@/components/pdf/FeeReceiptModal";
+import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
 import { formatCurrencyINR, formatDateShort } from "@/lib/utils";
 
 interface ParentInvoice {
@@ -47,9 +47,11 @@ function loadRazorpayScript(): Promise<boolean> {
 
 export function ParentFeesClient({
   schoolName,
+  billFormat,
   initialInvoices,
 }: {
   schoolName: string;
+  billFormat?: SchoolBillFormatProps;
   initialInvoices: ParentInvoice[];
 }) {
   const [invoices] = useState(initialInvoices);
@@ -151,7 +153,7 @@ export function ParentFeesClient({
                       <CreditCard className="h-4 w-4" /> Pay {formatCurrencyINR(balance)} Online
                     </Button>
                   )}
-                  {inv.payments[0] && (
+                  {inv.payments.length > 0 && inv.paidAmount > 0 && (
                     <Button
                       size="sm"
                       variant="outline"
@@ -169,10 +171,11 @@ export function ParentFeesClient({
                           transactionRef: inv.payments[0].transactionRef,
                           amount: inv.payments[0].amount,
                           items: inv.items,
+                          billFormat,
                         })
                       }
                     >
-                      <Download className="h-4 w-4" /> Download PDF Receipt
+                      <Download className="h-4 w-4" /> Download Paid Receipt
                     </Button>
                   )}
                 </div>

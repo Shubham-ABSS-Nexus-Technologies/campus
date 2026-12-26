@@ -9,7 +9,7 @@ const schema = z.object({
   receiptTemplateUrl: z.string().nullable().optional(),
   receiptHeaderText: z.string().max(300).nullable().optional(),
   receiptFooterText: z.string().max(400).nullable().optional(),
-  receiptLayoutMode: z.enum(["HEADER_BANNER", "FULL_WATERMARK", "CLASSIC"]).optional(),
+  receiptLayoutMode: z.enum(["CAMPUSCORE_DEFAULT", "HEADER_BANNER", "FULL_WATERMARK", "CLASSIC"]).optional(),
 });
 
 export async function POST(req: NextRequest) {
