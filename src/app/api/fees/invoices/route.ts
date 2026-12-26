@@ -9,9 +9,18 @@ const createInvoiceSchema = z.object({
   studentId: z.string().min(1),
   title: z.string().min(3),
   dueDate: z.string(),
-  feeHeadId: z.string().min(1),
-  baseAmount: z.coerce.number().positive(),
+  feeHeadId: z.string().optional(),
+  baseAmount: z.coerce.number().min(0).optional(),
   discountAmount: z.coerce.number().min(0).default(0),
+  autoApplyScholarship: z.boolean().optional().default(false),
+  items: z
+    .array(
+      z.object({
+        feeHeadId: z.string().min(1),
+        amount: z.coerce.number().positive(),
+      })
+    )
+    .optional(),
 });
 
 export async function GET() {
@@ -69,9 +78,38 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Student not found" }, { status: 404 });
     }
 
+    const lineItems =
+      d.items && d.items.length > 0
+        ? d.items
+        : d.feeHeadId && d.baseAmount && d.baseAmount > 0
+        ? [{ feeHeadId: d.feeHeadId, amount: d.baseAmount }]
+        : [];
+
+    if (lineItems.length === 0) {
+      return NextResponse.json({ error: "Select at least one fee head and valid amount." }, { status: 400 });
+    }
+
+    const baseAmount = lineItems.reduce((sum, item) => sum + item.amount, 0);
+    let finalDiscount = d.discountAmount;
+
+    if (d.autoApplyScholarship && finalDiscount === 0) {
+      const concessions = await prisma.feeConcession.findMany({
+        where: { schoolId, studentId: student.id },
+      });
+      let calc = 0;
+      for (const c of concessions) {
+        if (c.discountType === "PERCENTAGE") {
+          calc += (baseAmount * Math.min(100, Math.max(0, c.discountValue))) / 100;
+        } else {
+          calc += Math.max(0, c.discountValue);
+        }
+      }
+      finalDiscount = Math.min(baseAmount, Math.round(calc * 100) / 100);
+    }
+
     const count = await prisma.feeInvoice.count({ where: { schoolId } });
     const invoiceNumber = `INV-${new Date().getFullYear()}-${String(count + 1).padStart(5, "0")}`;
-    const totalAmount = Math.max(d.baseAmount - d.discountAmount, 0);
+    const totalAmount = Math.max(baseAmount - finalDiscount, 0);
 
     const invoice = await prisma.feeInvoice.create({
       data: {
@@ -81,15 +119,16 @@ export async function POST(req: NextRequest) {
         invoiceNumber,
         title: d.title,
         dueDate: new Date(d.dueDate),
-        baseAmount: d.baseAmount,
-        discountAmount: d.discountAmount,
+        baseAmount,
+        discountAmount: finalDiscount,
         totalAmount,
+        status: totalAmount === 0 ? InvoiceStatus.PAID : InvoiceStatus.PENDING,
         items: {
-          create: {
+          create: lineItems.map((item) => ({
             schoolId,
-            feeHeadId: d.feeHeadId,
-            amount: d.baseAmount,
-          },
+            feeHeadId: item.feeHeadId,
+            amount: item.amount,
+          })),
         },
       },
     });

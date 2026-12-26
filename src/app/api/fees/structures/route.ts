@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { FeeFrequency, Role } from "@prisma/client";
 import { z } from "zod";
-import { requireAuth } from "@/lib/auth";
+import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 
@@ -18,7 +18,15 @@ const structureSchema = z.object({
 
 export async function GET() {
   try {
-    const session = await requireAuth([Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
+    const session = await getSession();
+    if (
+      !session ||
+      (session.role !== Role.ACCOUNTANT &&
+        session.role !== Role.SCHOOL_ADMIN &&
+        !hasActivePermission(session, "fees.collect"))
+    ) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const schoolId = assertTenantId(session.schoolId);
 
     const [structures, feeHeads, classLevels, years] = await Promise.all([
@@ -40,7 +48,15 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
+    const session = await getSession();
+    if (
+      !session ||
+      (session.role !== Role.ACCOUNTANT &&
+        session.role !== Role.SCHOOL_ADMIN &&
+        !hasActivePermission(session, "fees.collect"))
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const schoolId = assertTenantId(session.schoolId);
     const parsed = structureSchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -78,5 +94,27 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ structure }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Failed to save fee structure" }, { status: 400 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await getSession();
+    if (
+      !session ||
+      (session.role !== Role.ACCOUNTANT &&
+        session.role !== Role.SCHOOL_ADMIN &&
+        !hasActivePermission(session, "fees.collect"))
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const schoolId = assertTenantId(session.schoolId);
+    const id = req.nextUrl.searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "Missing structure id" }, { status: 400 });
+
+    await prisma.feeStructure.deleteMany({ where: { id, schoolId } });
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Failed to delete fee structure" }, { status: 400 });
   }
 }

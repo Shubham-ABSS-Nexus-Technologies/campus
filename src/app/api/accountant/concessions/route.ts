@@ -1,11 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
-import { requireAuth } from "@/lib/auth";
+import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
+    const session = await getSession();
+    if (
+      !session ||
+      (session.role !== Role.ACCOUNTANT &&
+        session.role !== Role.SCHOOL_ADMIN &&
+        !hasActivePermission(session, "fees.collect"))
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const schoolId = assertTenantId(session.schoolId);
     const { studentId, title, discountType, discountValue, academicYear } = await req.json();
 
@@ -28,5 +36,27 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ concession }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Failed to assign concession" }, { status: 400 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await getSession();
+    if (
+      !session ||
+      (session.role !== Role.ACCOUNTANT &&
+        session.role !== Role.SCHOOL_ADMIN &&
+        !hasActivePermission(session, "fees.collect"))
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const schoolId = assertTenantId(session.schoolId);
+    const id = req.nextUrl.searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "Missing concession id" }, { status: 400 });
+
+    await prisma.feeConcession.deleteMany({ where: { id, schoolId } });
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Failed to delete concession" }, { status: 400 });
   }
 }

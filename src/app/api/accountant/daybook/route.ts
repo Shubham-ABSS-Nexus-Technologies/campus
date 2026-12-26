@@ -38,11 +38,48 @@ export async function POST(req: NextRequest) {
       UPI_COUNTER: PaymentMethod.UPI,
     };
     const method = methodMap[String(paymentMode)] ?? PaymentMethod.CASH;
+    const normalizedRef = referenceNumber ? String(referenceNumber).trim().toUpperCase() : "";
+
+    if (method === PaymentMethod.UPI) {
+      if (!normalizedRef || normalizedRef.length < 6) {
+        return NextResponse.json(
+          { error: "UPI payment ke liye valid UTR / Transaction Number (min 6 characters) zaroori hai." },
+          { status: 400 }
+        );
+      }
+      const dup = await prisma.feePayment.findFirst({
+        where: {
+          schoolId,
+          status: PaymentStatus.SUCCESS,
+          transactionRef: { equals: normalizedRef, mode: "insensitive" },
+        },
+        include: { student: { select: { firstName: true, lastName: true } } },
+      });
+      if (dup) {
+        return NextResponse.json(
+          {
+            error: `Security Alert: Duplicate UTR "${normalizedRef}" pehle se Receipt #${dup.receiptNumber} (${dup.student.firstName} ${dup.student.lastName}) mein use ho chuka hai.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const receiptNumber = `CTR-${Date.now().toString().slice(-6)}`;
     const newPaid = Number(invoice.paidAmount) + payAmt;
     const total = Number(invoice.totalAmount);
 
     const payment = await prisma.$transaction(async (tx) => {
+      if (method === PaymentMethod.UPI && normalizedRef) {
+        const dupTx = await tx.feePayment.findFirst({
+          where: {
+            schoolId,
+            status: PaymentStatus.SUCCESS,
+            transactionRef: { equals: normalizedRef, mode: "insensitive" },
+          },
+        });
+        if (dupTx) throw new Error(`DUPLICATE_UTR:${dupTx.receiptNumber}`);
+      }
       const p = await tx.feePayment.create({
         data: {
           schoolId,
@@ -52,7 +89,7 @@ export async function POST(req: NextRequest) {
           amount: payAmt,
           paymentMethod: method,
           status: PaymentStatus.SUCCESS,
-          transactionRef: referenceNumber ? String(referenceNumber).trim() : null,
+          transactionRef: normalizedRef || null,
           collectedById: session.userId,
           remarks: `Counter Payment (${paymentMode})`,
         },

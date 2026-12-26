@@ -7,6 +7,7 @@ import { hashPassword } from "@/lib/password";
 import { encryptField } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
 import { checkStudentSeatLimit } from "@/lib/plan-limits";
+import { createFullYearInvoiceForStudent } from "@/lib/fee-billing";
 
 const enrollSchema = z.object({
   enquiryId: z.string().optional(),
@@ -93,6 +94,12 @@ export async function POST(req: NextRequest) {
 
       return created;
     });
+
+    try {
+      await createFullYearInvoiceForStudent(schoolId, student.id);
+    } catch (billErr) {
+      console.error("Non-blocking annual fee invoice generation error:", billErr);
+    }
 
     await recordAuditLog({
       schoolId,

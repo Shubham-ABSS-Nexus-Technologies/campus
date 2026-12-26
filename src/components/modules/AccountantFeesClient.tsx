@@ -1,15 +1,79 @@
 "use client";
 
-import React, { useState } from "react";
-import { Plus, IndianRupee, Receipt, ShieldAlert } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  Award,
+  CheckCircle2,
+  CreditCard,
+  FileText,
+  Gavel,
+  IndianRupee,
+  Layers,
+  Plus,
+  Printer,
+  Receipt,
+  Search,
+  ShieldAlert,
+  Trash2,
+  Upload,
+  UserCheck,
+  X,
+} from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
+import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
 import { formatCurrencyINR, formatDateShort } from "@/lib/utils";
+
+interface StructureRow {
+  id: string;
+  classLevelId: string;
+  className: string;
+  feeHeadId: string;
+  feeHeadName: string;
+  amount: number;
+  frequency: string;
+  lateFeePerDay: number;
+}
+
+interface FeeHeadRow {
+  id: string;
+  name: string;
+  description: string;
+  isOptional: boolean;
+}
+
+interface StudentRow {
+  id: string;
+  label: string;
+  fullName: string;
+  admissionNumber: string;
+  rollNumber: number;
+  classLevelId: string;
+  className: string;
+  phone: string;
+  transportRouteName: string | null;
+  transportStopName: string | null;
+}
+
+interface ConcessionRow {
+  id: string;
+  studentId: string;
+  studentName: string;
+  title: string;
+  discountType: string;
+  discountValue: number;
+  academicYear: string;
+}
 
 interface InvoiceRow {
   id: string;
+  studentId: string;
   invoiceNumber: string;
   title: string;
   dueDate: string;
+  baseAmount: number;
+  discountAmount: number;
+  lateFeeAmount: number;
   totalAmount: number;
   paidAmount: number;
   status: string;
@@ -21,337 +85,2065 @@ interface InvoiceRow {
 
 interface PaymentRow {
   id: string;
+  studentId: string;
+  invoiceId: string;
   receiptNumber: string;
   studentName: string;
   amount: number;
   paymentMethod: string;
+  transactionRef: string | null;
+  chequeNumber: string | null;
+  chequeBank: string | null;
+  remarks: string | null;
   paidAt: string;
+  invoiceNumber: string;
   invoiceTitle: string;
+  collectorName: string;
+  feeItems: string[];
 }
 
+const FREQ_MULTIPLIER: Record<string, number> = {
+  MONTHLY: 12,
+  QUARTERLY: 4,
+  HALF_YEARLY: 2,
+  ANNUAL: 1,
+  ONE_TIME: 1,
+};
+
 export function AccountantFeesClient({
-  structures,
-  feeHeads,
+  schoolName,
+  billFormat: initialBillFormat,
+  structures: initialStructures,
+  feeHeads: initialFeeHeads,
   classLevels,
   years,
   students,
+  initialConcessions,
   initialInvoices,
   initialPayments,
 }: {
   schoolName: string;
-  structures: Array<{ id: string; className: string; feeHeadName: string; amount: number; frequency: string; lateFeePerDay: number }>;
-  feeHeads: Array<{ id: string; name: string }>;
+  billFormat: SchoolBillFormatProps;
+  structures: StructureRow[];
+  feeHeads: FeeHeadRow[];
   classLevels: Array<{ id: string; name: string }>;
   years: Array<{ id: string; name: string; isCurrent: boolean }>;
-  students: Array<{ id: string; label: string }>;
+  students: StudentRow[];
+  initialConcessions: ConcessionRow[];
   initialInvoices: InvoiceRow[];
   initialPayments: PaymentRow[];
 }) {
-  const [tab, setTab] = useState<"invoices" | "structures" | "collections">("invoices");
+  const [tab, setTab] = useState<"lookup" | "structures" | "scholarships" | "invoices" | "collections" | "bill-format">("lookup");
+  const [structures, setStructures] = useState(initialStructures);
+  const [feeHeads, setFeeHeads] = useState(initialFeeHeads);
+  const [concessions, setConcessions] = useState(initialConcessions);
   const [invoices, setInvoices] = useState(initialInvoices);
-  const [payments] = useState(initialPayments);
+  const [payments, setPayments] = useState(initialPayments);
+  const [billFormat, setBillFormat] = useState<SchoolBillFormatProps>(initialBillFormat);
+
   const [msg, setMsg] = useState("");
+  const [errMsg, setErrMsg] = useState("");
 
+  // Student Lookup & Counter Desk State
+  const [studentSearch, setStudentSearch] = useState("");
+  const [classFilter, setClassFilter] = useState("ALL");
+  const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id ?? "");
+
+  // Payment Collection Modal State (single invoice OR batch "all pending invoices")
+  const [collectingTarget, setCollectingTarget] = useState<{
+    mode: "SINGLE" | "ALL_PENDING";
+    invoices: InvoiceRow[];
+    studentName: string;
+    admissionNumber: string;
+    className: string;
+    title: string;
+    totalBalance: number;
+  } | null>(null);
+  const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState<"CASH" | "UPI" | "CARD" | "NET_BANKING" | "CHEQUE">("CASH");
+  const [txnRef, setTxnRef] = useState("");
+  const [chequeNo, setChequeNo] = useState("");
+  const [chequeBank, setChequeBank] = useState("");
+  const [payRemarks, setPayRemarks] = useState("");
+  const [collectingBusy, setCollectingBusy] = useState(false);
+
+  // Fine Impose / Late Fee Modal State
+  const [fineModalOpen, setFineModalOpen] = useState(false);
+  const [fineCategory, setFineCategory] = useState("Rule Break / Discipline Fine");
+  const [fineAmount, setFineAmount] = useState("100");
+  const [fineReason, setFineReason] = useState("");
+  const [fineBusy, setFineBusy] = useState(false);
+
+  const [adjustLateInv, setAdjustLateInv] = useState<InvoiceRow | null>(null);
+  const [adjustLateAmt, setAdjustLateAmt] = useState("0");
+  const [adjustLateReason, setAdjustLateReason] = useState("");
+
+  // Printable Receipt Modal
+  const [activeReceipt, setActiveReceipt] = useState<ReceiptData | null>(null);
+
+  // Fee Head Form
+  const [newHeadName, setNewHeadName] = useState("");
+  const [newHeadDesc, setNewHeadDesc] = useState("");
+
+  // Class Structure Form
   const currentYearId = years.find((y) => y.isCurrent)?.id ?? years[0]?.id ?? "";
-
-  const [invForm, setInvForm] = useState({
-    studentId: students[0]?.id ?? "",
-    title: "Q1 Tuition Fee (Apr–Jun 2026)",
-    dueDate: "2026-04-10",
-    feeHeadId: feeHeads[0]?.id ?? "",
-    baseAmount: "15000",
-    discountAmount: "0",
-  });
-
   const [structForm, setStructForm] = useState({
     academicYearId: currentYearId,
     classLevelId: classLevels[0]?.id ?? "",
-    feeHeadId: feeHeads[0]?.id ?? "",
-    amount: "15000",
-    frequency: "QUARTERLY",
-    lateFeePerDay: "50",
+    feeHeadId: initialFeeHeads[0]?.id ?? "",
+    amount: "200",
+    frequency: "MONTHLY",
+    lateFeePerDay: "20",
   });
 
-  const dailyTotal = payments.reduce((sum, p) => sum + p.amount, 0);
+  // Bulk Class Invoice Generation Form
+  const [bulkForm, setBulkForm] = useState({
+    academicYearId: currentYearId,
+    classLevelId: classLevels[0]?.id ?? "ALL",
+    title: `Monthly Fee — ${new Date().toLocaleString("en-IN", { month: "short", year: "numeric" })}`,
+    dueDate: new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10),
+    includeTransport: true,
+    transportFeeAmount: "300",
+    applyScholarships: true,
+  });
+  const [selectedBulkHeads, setSelectedBulkHeads] = useState<string[]>(initialFeeHeads.map((f) => f.id));
+  const [bulkBusy, setBulkBusy] = useState(false);
 
-  async function handleCreateInvoice(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await fetch("/api/fees/invoices", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(invForm),
+  // Single Invoice Form
+  const [invForm, setInvForm] = useState({
+    studentId: students[0]?.id ?? "",
+    title: "Tuition & Term Fee",
+    dueDate: new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10),
+    feeHeadId: initialFeeHeads[0]?.id ?? "",
+    baseAmount: "500",
+    discountAmount: "0",
+    autoApplyScholarship: true,
+  });
+
+  // Full Year Generation Busy
+  const [fullYearBusy, setFullYearBusy] = useState(false);
+
+  // Scholarship Form
+  const [schForm, setSchForm] = useState({
+    studentId: students[0]?.id ?? "",
+    title: "Merit Scholarship",
+    discountType: "PERCENTAGE",
+    discountValue: "25",
+    academicYear: years.find((y) => y.isCurrent)?.name ?? "2026-27",
+  });
+
+  // Bill Format Settings State
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const [templateUploading, setTemplateUploading] = useState(false);
+
+  // School-wide invoice filter
+  const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [invoiceStatusFilter, setInvoiceStatusFilter] = useState("ALL");
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  // Computed Student Dues Map
+  const studentDueMap = useMemo(() => {
+    const map = new Map<string, { billed: number; paid: number; due: number; discount: number; fines: number }>();
+    for (const inv of invoices) {
+      if (inv.status === "WAIVED") continue;
+      const prev = map.get(inv.studentId) ?? { billed: 0, paid: 0, due: 0, discount: 0, fines: 0 };
+      prev.billed += inv.totalAmount;
+      prev.paid += inv.paidAmount;
+      prev.discount += inv.discountAmount;
+      prev.fines += inv.lateFeeAmount;
+      prev.due += Math.max(0, inv.totalAmount - inv.paidAmount);
+      map.set(inv.studentId, prev);
+    }
+    return map;
+  }, [invoices]);
+
+  const filteredStudents = useMemo(() => {
+    const q = studentSearch.trim().toLowerCase();
+    return students.filter((s) => {
+      if (classFilter !== "ALL" && s.classLevelId !== classFilter) return false;
+      if (!q) return true;
+      return (
+        s.fullName.toLowerCase().includes(q) ||
+        s.admissionNumber.toLowerCase().includes(q) ||
+        s.className.toLowerCase().includes(q) ||
+        s.phone.toLowerCase().includes(q) ||
+        String(s.rollNumber).includes(q)
+      );
     });
-    if (res.ok) {
-      setMsg("Invoice generated & audit-logged.");
-      window.location.reload();
+  }, [students, studentSearch, classFilter]);
+
+  const selectedStudent = students.find((s) => s.id === selectedStudentId) ?? filteredStudents[0] ?? null;
+  const selectedStudentInvoices = useMemo(
+    () => (selectedStudent ? invoices.filter((i) => i.studentId === selectedStudent.id) : []),
+    [invoices, selectedStudent]
+  );
+  const selectedStudentPendingInvoices = useMemo(
+    () => selectedStudentInvoices.filter((i) => i.status !== "PAID" && i.status !== "WAIVED" && i.totalAmount - i.paidAmount > 0),
+    [selectedStudentInvoices]
+  );
+  const selectedStudentPayments = useMemo(
+    () => (selectedStudent ? payments.filter((p) => p.studentId === selectedStudent.id) : []),
+    [payments, selectedStudent]
+  );
+  const selectedStudentConcessions = useMemo(
+    () => (selectedStudent ? concessions.filter((c) => c.studentId === selectedStudent.id) : []),
+    [concessions, selectedStudent]
+  );
+  const selectedStudentTotals = selectedStudent
+    ? studentDueMap.get(selectedStudent.id) ?? { billed: 0, paid: 0, due: 0, discount: 0, fines: 0 }
+    : { billed: 0, paid: 0, due: 0, discount: 0, fines: 0 };
+
+  // Compute Selected Student's Class Full Academic Year Fee Plan
+  const selectedStudentAnnualPlan = useMemo(() => {
+    if (!selectedStudent) return { gross: 0, net: 0, discount: 0, items: [] as Array<{ name: string; annual: number; detail: string }> };
+    const classRules = structures.filter((s) => s.classLevelId === selectedStudent.classLevelId);
+    const items = classRules.map((r) => {
+      const mult = FREQ_MULTIPLIER[r.frequency] ?? 1;
+      const annual = Math.round(r.amount * mult * 100) / 100;
+      return {
+        name: r.feeHeadName,
+        annual,
+        detail: `${formatCurrencyINR(r.amount)} × ${mult} (${r.frequency})`,
+      };
+    });
+    const gross = items.reduce((s, i) => s + i.annual, 0);
+    let discount = 0;
+    for (const c of selectedStudentConcessions) {
+      if (c.discountType === "PERCENTAGE") {
+        discount += (gross * Math.min(100, Math.max(0, c.discountValue))) / 100;
+      } else {
+        discount += Math.max(0, c.discountValue);
+      }
+    }
+    discount = Math.min(gross, Math.round(discount * 100) / 100);
+    const net = Math.max(0, gross - discount);
+    return { gross, net, discount, items };
+  }, [selectedStudent, structures, selectedStudentConcessions]);
+
+  const structuresByClass = useMemo(() => {
+    const grouped = new Map<string, { className: string; rows: StructureRow[]; total: number }>();
+    for (const s of structures) {
+      const existing = grouped.get(s.classLevelId) ?? { className: s.className, rows: [], total: 0 };
+      existing.rows.push(s);
+      existing.total += s.amount;
+      grouped.set(s.classLevelId, existing);
+    }
+    return Array.from(grouped.entries());
+  }, [structures]);
+
+  const filteredAllInvoices = useMemo(() => {
+    const q = invoiceSearch.trim().toLowerCase();
+    return invoices.filter((inv) => {
+      if (invoiceStatusFilter !== "ALL" && inv.status !== invoiceStatusFilter) return false;
+      if (!q) return true;
+      return (
+        inv.studentName.toLowerCase().includes(q) ||
+        inv.invoiceNumber.toLowerCase().includes(q) ||
+        inv.admissionNumber.toLowerCase().includes(q) ||
+        inv.title.toLowerCase().includes(q)
+      );
+    });
+  }, [invoices, invoiceSearch, invoiceStatusFilter]);
+
+  const dailyTotal = payments.reduce((sum, p) => sum + p.amount, 0);
+  const modeBreakdown = useMemo(() => {
+    const acc: Record<string, number> = {};
+    for (const p of payments) {
+      acc[p.paymentMethod] = (acc[p.paymentMethod] ?? 0) + p.amount;
+    }
+    return acc;
+  }, [payments]);
+
+  function getSuggestedLateFee(inv: InvoiceRow): { daysLate: number; suggested: number } {
+    if (inv.status === "PAID" || inv.status === "WAIVED") return { daysLate: 0, suggested: 0 };
+    if (inv.dueDate >= todayIso) return { daysLate: 0, suggested: 0 };
+    const diffMs = new Date(todayIso).getTime() - new Date(inv.dueDate).getTime();
+    const daysLate = Math.max(0, Math.floor(diffMs / 86400000));
+    if (daysLate <= 0) return { daysLate: 0, suggested: 0 };
+    const stu = students.find((s) => s.id === inv.studentId);
+    const rate = stu
+      ? structures.find((r) => r.classLevelId === stu.classLevelId)?.lateFeePerDay ?? 20
+      : 20;
+    return { daysLate, suggested: Math.min(1000, daysLate * rate) };
+  }
+
+  function openSingleCollectModal(inv: InvoiceRow) {
+    const balance = Math.max(inv.totalAmount - inv.paidAmount, 0);
+    setErrMsg("");
+    setCollectingTarget({
+      mode: "SINGLE",
+      invoices: [inv],
+      studentName: inv.studentName,
+      admissionNumber: inv.admissionNumber,
+      className: inv.className,
+      title: inv.title,
+      totalBalance: balance,
+    });
+    setPayAmount(String(balance));
+    setPayMethod("CASH");
+    setTxnRef("");
+    setChequeNo("");
+    setChequeBank("");
+    setPayRemarks("");
+  }
+
+  function openCollectAllModal() {
+    if (!selectedStudent || selectedStudentPendingInvoices.length === 0) return;
+    const totalBal = selectedStudentPendingInvoices.reduce(
+      (s, i) => s + Math.max(0, i.totalAmount - i.paidAmount),
+      0
+    );
+    setErrMsg("");
+    setCollectingTarget({
+      mode: "ALL_PENDING",
+      invoices: selectedStudentPendingInvoices,
+      studentName: selectedStudent.fullName,
+      admissionNumber: selectedStudent.admissionNumber,
+      className: selectedStudent.className,
+      title: `Full Balance Settlement (${selectedStudentPendingInvoices.length} Bills)`,
+      totalBalance: totalBal,
+    });
+    setPayAmount(String(totalBal));
+    setPayMethod("CASH");
+    setTxnRef("");
+    setChequeNo("");
+    setChequeBank("");
+    setPayRemarks("");
+  }
+
+  async function submitCollectPayment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!collectingTarget) return;
+    const numericAmt = Number(payAmount);
+    if (!numericAmt || numericAmt <= 0) return;
+
+    if (payMethod === "UPI" && txnRef.trim().length < 6) {
+      setErrMsg("UPI payment ke liye valid UTR / Transaction Number (kam se kam 6 characters) darj karein.");
+      return;
+    }
+
+    setCollectingBusy(true);
+    setErrMsg("");
+    setMsg("");
+
+    try {
+      const res = await fetch("/api/fees/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          invoiceIds: collectingTarget.invoices.map((i) => i.id),
+          amount: numericAmt,
+          paymentMethod: payMethod,
+          transactionRef: txnRef.trim() || undefined,
+          chequeNumber: payMethod === "CHEQUE" ? chequeNo.trim() || undefined : undefined,
+          chequeBank: payMethod === "CHEQUE" ? chequeBank.trim() || undefined : undefined,
+          remarks: payRemarks.trim() || `${payMethod} collected at Fee Desk`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.payment) {
+        setErrMsg(typeof data.error === "string" ? data.error : "Failed to record fee payment.");
+        return;
+      }
+
+      const settledList: Array<{ id: string; invoiceId: string; receiptNumber: string; amount: string | number; paidAt: string; transactionRef?: string | null; chequeNumber?: string | null; chequeBank?: string | null; remarks?: string | null }> =
+        Array.isArray(data.payments) ? data.payments : [data.payment];
+
+      const paidByInv = new Map<string, number>();
+      for (const sp of settledList) {
+        paidByInv.set(sp.invoiceId, (paidByInv.get(sp.invoiceId) ?? 0) + Number(sp.amount));
+      }
+
+      setInvoices((prev) =>
+        prev.map((x) => {
+          const addAmt = paidByInv.get(x.id);
+          if (!addAmt) return x;
+          const newPaid = x.paidAmount + addAmt;
+          const newStatus = newPaid >= x.totalAmount ? "PAID" : "PARTIAL";
+          return { ...x, paidAmount: newPaid, status: newStatus };
+        })
+      );
+
+      const newPayRows: PaymentRow[] = settledList.map((sp) => {
+        const matchedInv = collectingTarget.invoices.find((i) => i.id === sp.invoiceId) ?? collectingTarget.invoices[0];
+        return {
+          id: sp.id,
+          studentId: matchedInv.studentId,
+          invoiceId: sp.invoiceId,
+          receiptNumber: sp.receiptNumber,
+          studentName: collectingTarget.studentName,
+          amount: Number(sp.amount),
+          paymentMethod: payMethod,
+          transactionRef: sp.transactionRef ?? null,
+          chequeNumber: sp.chequeNumber ?? null,
+          chequeBank: sp.chequeBank ?? null,
+          remarks: sp.remarks ?? null,
+          paidAt: sp.paidAt ?? new Date().toISOString(),
+          invoiceNumber: matchedInv.invoiceNumber,
+          invoiceTitle: matchedInv.title,
+          collectorName: "Fee Desk (You)",
+          feeItems: matchedInv.items.map((it) => it.name),
+        };
+      });
+
+      setPayments((prev) => [...newPayRows, ...prev]);
+
+      const totalPaidVal = Number(data.totalPaid ?? data.payment.amount);
+      setMsg(`Receipt #${data.payment.receiptNumber} generated for ${formatCurrencyINR(totalPaidVal)} (${payMethod}).`);
+
+      const combinedItems = collectingTarget.invoices.flatMap((inv) => inv.items);
+      const totalDisc = collectingTarget.invoices.reduce((s, inv) => s + inv.discountAmount, 0);
+      const totalFine = collectingTarget.invoices.reduce((s, inv) => s + inv.lateFeeAmount, 0);
+
+      setActiveReceipt({
+        schoolName,
+        receiptNumber: data.payment.receiptNumber,
+        invoiceNumber:
+          collectingTarget.invoices.length === 1
+            ? collectingTarget.invoices[0].invoiceNumber
+            : `${collectingTarget.invoices.length} Bills`,
+        title: collectingTarget.title,
+        studentName: collectingTarget.studentName,
+        admissionNumber: collectingTarget.admissionNumber,
+        className: collectingTarget.className,
+        paidAt: newPayRows[0].paidAt,
+        paymentMethod: payMethod,
+        transactionRef: newPayRows[0].transactionRef ?? newPayRows[0].chequeNumber ?? null,
+        amount: totalPaidVal,
+        discountAmount: totalDisc,
+        lateFeeAmount: totalFine,
+        items: combinedItems.length > 0 ? combinedItems : [{ name: collectingTarget.title, amount: totalPaidVal }],
+        billFormat,
+      });
+      setCollectingTarget(null);
+    } finally {
+      setCollectingBusy(false);
     }
   }
 
-  async function recordOfflinePayment(inv: InvoiceRow, method: "CASH" | "CHEQUE") {
-    const balance = Math.max(inv.totalAmount - inv.paidAmount, 0);
-    if (balance <= 0) return;
-    const res = await fetch("/api/fees/pay", {
-      method: "POST",
+  async function handleGenerateFullYearForStudent() {
+    if (!selectedStudent) return;
+    setFullYearBusy(true);
+    setErrMsg("");
+    setMsg("");
+    try {
+      const res = await fetch("/api/fees/invoices/full-year", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId: selectedStudent.id, applyScholarships: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrMsg(data.error ?? "Failed to generate full-year fee bill.");
+        return;
+      }
+      setMsg(`Full Academic Year fee bill (${data.invoice.invoiceNumber}) generated for ${selectedStudent.fullName}. Reloading...`);
+      window.location.reload();
+    } finally {
+      setFullYearBusy(false);
+    }
+  }
+
+  async function handleImposeFine(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedStudent) return;
+    setFineBusy(true);
+    setErrMsg("");
+    setMsg("");
+    try {
+      const res = await fetch("/api/fees/fines", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentId: selectedStudent.id,
+          fineCategory,
+          amount: Number(fineAmount),
+          reason: fineReason,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.invoice) {
+        setErrMsg(data.error ?? "Failed to impose fine.");
+        return;
+      }
+      const inv = data.invoice;
+      setInvoices((prev) => [
+        {
+          id: inv.id,
+          studentId: inv.studentId,
+          invoiceNumber: inv.invoiceNumber,
+          title: inv.title,
+          dueDate: new Date(inv.dueDate).toISOString().slice(0, 10),
+          baseAmount: Number(inv.baseAmount),
+          discountAmount: 0,
+          lateFeeAmount: Number(inv.lateFeeAmount),
+          totalAmount: Number(inv.totalAmount),
+          paidAmount: 0,
+          status: inv.status,
+          studentName: selectedStudent.fullName,
+          admissionNumber: selectedStudent.admissionNumber,
+          className: selectedStudent.className,
+          items: (inv.items ?? []).map((it: { feeHead: { name: string }; amount: number }) => ({
+            name: it.feeHead.name,
+            amount: Number(it.amount),
+          })),
+        },
+        ...prev,
+      ]);
+      setFineReason("");
+      setFineModalOpen(false);
+      setMsg(`Fine ${inv.invoiceNumber} (${formatCurrencyINR(Number(inv.totalAmount))}) imposed on ${selectedStudent.fullName}.`);
+    } finally {
+      setFineBusy(false);
+    }
+  }
+
+  async function handleSaveLateFeeAdjustment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adjustLateInv) return;
+    setErrMsg("");
+    const amt = Math.max(0, Number(adjustLateAmt) || 0);
+    const res = await fetch("/api/fees/fines", {
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        invoiceId: inv.id,
-        amount: balance,
-        paymentMethod: method,
-        remarks: `Offline ${method} collected at desk`,
+        invoiceId: adjustLateInv.id,
+        lateFeeAmount: amt,
+        reason: adjustLateReason || "Fee Desk / Admin late fine update",
       }),
     });
-    if (res.ok) {
-      setMsg(`Recorded ${method} payment of ${formatCurrencyINR(balance)} for ${inv.studentName}.`);
-      setInvoices((prev) =>
-        prev.map((x) => (x.id === inv.id ? { ...x, paidAmount: x.totalAmount, status: "PAID" } : x))
-      );
+    const data = await res.json();
+    if (!res.ok || !data.invoice) {
+      setErrMsg(data.error ?? "Failed to update late fee.");
+      return;
     }
+    setInvoices((prev) =>
+      prev.map((x) =>
+        x.id === adjustLateInv.id
+          ? {
+              ...x,
+              lateFeeAmount: Number(data.invoice.lateFeeAmount),
+              totalAmount: Number(data.invoice.totalAmount),
+              status: data.invoice.status,
+            }
+          : x
+      )
+    );
+    setMsg(`Late fine on ${adjustLateInv.invoiceNumber} updated to ${formatCurrencyINR(amt)}.`);
+    setAdjustLateInv(null);
   }
 
   async function waiveInvoice(inv: InvoiceRow) {
+    setErrMsg("");
     const res = await fetch("/api/fees/invoices", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId: inv.id, action: "WAIVE", reason: "Principal approved waiver" }),
+      body: JSON.stringify({ invoiceId: inv.id, action: "WAIVE", reason: "Fee Desk / Principal approved waiver" }),
     });
     if (res.ok) {
-      setMsg(`Invoice ${inv.invoiceNumber} waived (recorded in AuditLog).`);
+      setMsg(`Invoice ${inv.invoiceNumber} waived & audit-logged.`);
       setInvoices((prev) => prev.map((x) => (x.id === inv.id ? { ...x, status: "WAIVED" } : x)));
     }
   }
 
+  async function handleCreateFeeHead(e: React.FormEvent) {
+    e.preventDefault();
+    setErrMsg("");
+    setMsg("");
+    const res = await fetch("/api/fees/heads", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: newHeadName, description: newHeadDesc }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.feeHead) {
+      setErrMsg(data.error ?? "Could not add fee head.");
+      return;
+    }
+    setFeeHeads((prev) => {
+      const exists = prev.some((f) => f.id === data.feeHead.id);
+      return exists
+        ? prev
+        : [...prev, { id: data.feeHead.id, name: data.feeHead.name, description: data.feeHead.description ?? "", isOptional: Boolean(data.feeHead.isOptional) }];
+    });
+    setSelectedBulkHeads((prev) => (prev.includes(data.feeHead.id) ? prev : [...prev, data.feeHead.id]));
+    setStructForm((prev) => ({ ...prev, feeHeadId: prev.feeHeadId || data.feeHead.id }));
+    setNewHeadName("");
+    setNewHeadDesc("");
+    setMsg(`Fee Head "${data.feeHead.name}" saved!`);
+  }
+
+  async function handleDeleteFeeHead(id: string) {
+    setErrMsg("");
+    const res = await fetch(`/api/fees/heads?id=${id}`, { method: "DELETE" });
+    const data = await res.json();
+    if (!res.ok) {
+      setErrMsg(data.error ?? "Cannot delete fee head.");
+      return;
+    }
+    setFeeHeads((prev) => prev.filter((f) => f.id !== id));
+    setStructures((prev) => prev.filter((s) => s.feeHeadId !== id));
+    setMsg("Fee Head deleted.");
+  }
+
   async function handleSaveStructure(e: React.FormEvent) {
     e.preventDefault();
+    setErrMsg("");
+    setMsg("");
     const res = await fetch("/api/fees/structures", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(structForm),
     });
     if (res.ok) {
-      setMsg("Fee structure saved & audit-logged.");
+      setMsg("Class fee structure saved & audit-logged.");
       window.location.reload();
+    } else {
+      const d = await res.json();
+      setErrMsg(d.error ?? "Failed to save fee structure.");
+    }
+  }
+
+  async function handleDeleteStructure(id: string) {
+    const res = await fetch(`/api/fees/structures?id=${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setStructures((prev) => prev.filter((s) => s.id !== id));
+      setMsg("Fee structure rule removed.");
+    }
+  }
+
+  async function handleBulkGenerateClassInvoices(e: React.FormEvent) {
+    e.preventDefault();
+    setBulkBusy(true);
+    setErrMsg("");
+    setMsg("");
+    try {
+      const res = await fetch("/api/fees/invoices/generate-class", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...bulkForm,
+          feeHeadIds: selectedBulkHeads,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrMsg(data.error ?? "Class billing failed.");
+        return;
+      }
+      setMsg(
+        `Generated ${data.createdCount} invoice(s) totaling ${formatCurrencyINR(data.totalBilled)} (${data.skippedCount} skipped/already billed).`
+      );
+      window.location.reload();
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function handleCreateSingleInvoice(e: React.FormEvent) {
+    e.preventDefault();
+    setErrMsg("");
+    const targetStudentId = selectedStudent?.id ?? invForm.studentId;
+    const res = await fetch("/api/fees/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...invForm, studentId: targetStudentId }),
+    });
+    if (res.ok) {
+      setMsg("Custom fee invoice generated.");
+      window.location.reload();
+    } else {
+      const d = await res.json();
+      setErrMsg(typeof d.error === "string" ? d.error : "Failed to create invoice.");
+    }
+  }
+
+  async function handleAddScholarship(e: React.FormEvent) {
+    e.preventDefault();
+    setErrMsg("");
+    const res = await fetch("/api/accountant/concessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(schForm),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.concession) {
+      setErrMsg(data.error ?? "Failed to save scholarship.");
+      return;
+    }
+    const stuLabel = students.find((s) => s.id === schForm.studentId)?.label ?? "Student";
+    setConcessions((prev) => [
+      {
+        id: data.concession.id,
+        studentId: schForm.studentId,
+        studentName: stuLabel,
+        title: data.concession.title,
+        discountType: data.concession.discountType,
+        discountValue: data.concession.discountValue,
+        academicYear: data.concession.academicYear,
+      },
+      ...prev,
+    ]);
+    setMsg(`Scholarship (${data.concession.discountValue}${data.concession.discountType === "PERCENTAGE" ? "%" : " INR"}) assigned to ${stuLabel}.`);
+  }
+
+  async function handleDeleteScholarship(id: string) {
+    const res = await fetch(`/api/accountant/concessions?id=${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setConcessions((prev) => prev.filter((c) => c.id !== id));
+      setMsg("Scholarship / concession removed.");
+    }
+  }
+
+  async function handleUploadBillTemplate(file: File) {
+    setTemplateUploading(true);
+    setErrMsg("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload/branding", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok || !data.url) {
+        setErrMsg(data.error ?? "Failed to upload bill format image.");
+        return;
+      }
+      setBillFormat((prev) => ({ ...prev, templateUrl: data.url }));
+      setMsg("Custom bill format image uploaded! Click Save Bill Format below to apply.");
+    } finally {
+      setTemplateUploading(false);
+    }
+  }
+
+  async function handleSaveBillFormat(e: React.FormEvent) {
+    e.preventDefault();
+    setTemplateSaving(true);
+    setErrMsg("");
+    setMsg("");
+    try {
+      const res = await fetch("/api/fees/receipt-template", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          receiptTemplateUrl: billFormat.templateUrl || null,
+          receiptHeaderText: billFormat.headerText || null,
+          receiptFooterText: billFormat.footerText || null,
+          receiptLayoutMode: billFormat.layoutMode || "HEADER_BANNER",
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json();
+        setErrMsg(d.error ?? "Failed to save bill format.");
+        return;
+      }
+      setMsg("School Bill / Receipt format saved! All printed fee bills will now use this format.");
+    } finally {
+      setTemplateSaving(false);
     }
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        <Button variant={tab === "invoices" ? "default" : "outline"} size="sm" onClick={() => setTab("invoices")}>
-          Invoices &amp; Offline Desk ({invoices.length})
+    <div className="space-y-5">
+      {/* Top Action Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+        <Button variant={tab === "lookup" ? "default" : "outline"} size="sm" onClick={() => setTab("lookup")}>
+          <Search className="h-3.5 w-3.5" /> Student Fee Desk
         </Button>
         <Button variant={tab === "structures" ? "default" : "outline"} size="sm" onClick={() => setTab("structures")}>
-          Fee Structures ({structures.length})
+          <Layers className="h-3.5 w-3.5" /> Class Fee Setup &amp; Bulk Billing
+        </Button>
+        <Button variant={tab === "scholarships" ? "default" : "outline"} size="sm" onClick={() => setTab("scholarships")}>
+          <Award className="h-3.5 w-3.5" /> Scholarships ({concessions.length})
+        </Button>
+        <Button variant={tab === "invoices" ? "default" : "outline"} size="sm" onClick={() => setTab("invoices")}>
+          All Invoices ({invoices.length})
         </Button>
         <Button variant={tab === "collections" ? "default" : "outline"} size="sm" onClick={() => setTab("collections")}>
-          Daily Collection Report ({formatCurrencyINR(dailyTotal)})
+          <Receipt className="h-3.5 w-3.5" /> Collections ({formatCurrencyINR(dailyTotal)})
         </Button>
-        <a href="/api/fees/tally-export?format=xml" className="ml-auto">
-          <Button variant="outline" size="sm">Tally Prime XML</Button>
-        </a>
-        <a href="/api/fees/tally-export?format=csv">
-          <Button variant="outline" size="sm">CSV Ledger</Button>
-        </a>
+        <Button variant={tab === "bill-format" ? "default" : "outline"} size="sm" onClick={() => setTab("bill-format")}>
+          <FileText className="h-3.5 w-3.5" /> Bill Format
+        </Button>
+        <div className="ml-auto flex gap-2">
+          <a href="/api/fees/tally-export?format=xml">
+            <Button variant="outline" size="sm">Tally Prime XML</Button>
+          </a>
+          <a href="/api/fees/tally-export?format=csv">
+            <Button variant="outline" size="sm">CSV Ledger</Button>
+          </a>
+        </div>
       </div>
 
       {msg && (
-        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2 text-xs font-medium text-emerald-800">
-          {msg}
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs font-medium text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{msg}</span>
+        </div>
+      )}
+      {errMsg && (
+        <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-2.5 text-xs font-medium text-red-700 flex items-center gap-2">
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          <span>{errMsg}</span>
         </div>
       )}
 
-      {tab === "invoices" && (
-        <div className="space-y-4">
-          <Card>
+      {/* =================================================================== */}
+      {/* TAB 1: STUDENT FEE LOOKUP & COUNTER COLLECTION DESK                 */}
+      {/* =================================================================== */}
+      {tab === "lookup" && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Left: Student Finder List */}
+          <Card className="lg:col-span-4">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Plus className="h-4 w-4 text-blue-600" />
-                Generate Student Fee Invoice
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Search className="h-4 w-4 text-red-600" />
+                Find Student ({filteredStudents.length})
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              <form onSubmit={handleCreateInvoice} className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                <Select value={invForm.studentId} onChange={(e) => setInvForm({ ...invForm, studentId: e.target.value })}>
-                  {students.map((s) => (
-                    <option key={s.id} value={s.id}>{s.label}</option>
+            <CardContent className="space-y-3">
+              <Input
+                placeholder="Search Name, Adm #, Roll #, Phone..."
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+              />
+              <Select value={classFilter} onChange={(e) => setClassFilter(e.target.value)}>
+                <option value="ALL">All Classes</option>
+                {classLevels.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </Select>
+
+              <div className="max-h-[580px] space-y-1.5 overflow-y-auto pr-1">
+                {filteredStudents.length > 0 ? (
+                  filteredStudents.map((stu) => {
+                    const totals = studentDueMap.get(stu.id) ?? { billed: 0, paid: 0, due: 0, discount: 0, fines: 0 };
+                    const isSelected = selectedStudent?.id === stu.id;
+                    return (
+                      <button
+                        key={stu.id}
+                        type="button"
+                        onClick={() => setSelectedStudentId(stu.id)}
+                        className={`w-full rounded-lg border p-3 text-left transition cursor-pointer ${
+                          isSelected
+                            ? "border-red-500 bg-red-50/70 shadow-sm"
+                            : "border-slate-200 bg-white hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-slate-900">{stu.fullName}</span>
+                          {totals.due > 0 ? (
+                            <Badge variant="danger">Due {formatCurrencyINR(totals.due)}</Badge>
+                          ) : totals.billed > 0 ? (
+                            <Badge variant="success">Paid</Badge>
+                          ) : (
+                            <Badge variant="outline">No Bills</Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {stu.className} · Adm #{stu.admissionNumber} · Roll #{stu.rollNumber}
+                        </p>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <p className="py-6 text-center text-xs text-slate-500">No matching students found.</p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Right: Selected Student Complete Fee Profile, Full Year Plan, Fines & History */}
+          <div className="space-y-5 lg:col-span-8">
+            {selectedStudent ? (
+              <>
+                <Card>
+                  <CardContent className="p-5 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <UserCheck className="h-5 w-5 text-red-600" />
+                          <h2 className="text-xl font-bold text-slate-900">{selectedStudent.fullName}</h2>
+                          <Badge variant="outline">{selectedStudent.className}</Badge>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">
+                          Adm #{selectedStudent.admissionNumber} · Roll #{selectedStudent.rollNumber} · Contact: {selectedStudent.phone}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {selectedStudent.transportRouteName && (
+                            <Badge variant="outline">
+                              Bus: {selectedStudent.transportRouteName}{selectedStudent.transportStopName ? ` (${selectedStudent.transportStopName})` : ""}
+                            </Badge>
+                          )}
+                          {selectedStudentConcessions.map((c) => (
+                            <Badge key={c.id} variant="success">
+                              Scholarship: {c.title} ({c.discountType === "PERCENTAGE" ? `${c.discountValue}%` : formatCurrencyINR(c.discountValue)} OFF)
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {selectedStudentPendingInvoices.length > 0 && (
+                          <Button size="sm" onClick={openCollectAllModal}>
+                            <CreditCard className="h-3.5 w-3.5" /> Pay All Pending ({formatCurrencyINR(selectedStudentTotals.due)})
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setFineReason("");
+                            setFineAmount("100");
+                            setFineModalOpen(true);
+                          }}
+                        >
+                          <Gavel className="h-3.5 w-3.5 text-amber-600" /> + Impose Fine
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setSchForm((prev) => ({ ...prev, studentId: selectedStudent.id }));
+                            setTab("scholarships");
+                          }}
+                        >
+                          <Award className="h-3.5 w-3.5" /> Scholarship %
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-4">
+                      <div className="rounded-lg bg-slate-50 p-3 border border-slate-100">
+                        <p className="text-[11px] font-medium text-slate-500">Total Billed (Net)</p>
+                        <p className="text-lg font-bold text-slate-900">{formatCurrencyINR(selectedStudentTotals.billed)}</p>
+                      </div>
+                      <div className="rounded-lg bg-emerald-50 p-3 border border-emerald-100">
+                        <p className="text-[11px] font-medium text-emerald-700">Total Paid</p>
+                        <p className="text-lg font-bold text-emerald-800">{formatCurrencyINR(selectedStudentTotals.paid)}</p>
+                      </div>
+                      <div className="rounded-lg bg-blue-50 p-3 border border-blue-100">
+                        <p className="text-[11px] font-medium text-blue-700">Scholarship / Fines</p>
+                        <p className="text-sm font-bold text-blue-800">
+                          -{formatCurrencyINR(selectedStudentTotals.discount)} / +{formatCurrencyINR(selectedStudentTotals.fines)}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-red-50 p-3 border border-red-100">
+                        <p className="text-[11px] font-medium text-red-700">Balance Due Now</p>
+                        <p className="text-lg font-bold text-red-700">{formatCurrencyINR(selectedStudentTotals.due)}</p>
+                      </div>
+                    </div>
+
+                    {/* Full Academic Year Class Fee Plan & 1-Click Full-Year Bill */}
+                    <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-bold uppercase text-indigo-900">
+                            Full Academic Year Fee Estimate ({selectedStudent.className})
+                          </p>
+                          <p className="text-xs text-indigo-700">
+                            {selectedStudentAnnualPlan.items.length > 0
+                              ? `Annual Gross: ${formatCurrencyINR(selectedStudentAnnualPlan.gross)} · After Scholarship: ${formatCurrencyINR(selectedStudentAnnualPlan.net)}`
+                              : "Configure Class Fee Structures to see full-year fee breakdown."}
+                          </p>
+                        </div>
+                        {selectedStudentAnnualPlan.items.length > 0 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={fullYearBusy}
+                            onClick={handleGenerateFullYearForStudent}
+                          >
+                            {fullYearBusy ? "Generating..." : "Generate Full-Year Fee Bill"}
+                          </Button>
+                        )}
+                      </div>
+                      {selectedStudentAnnualPlan.items.length > 0 && (
+                        <div className="flex flex-wrap gap-2 text-[11px]">
+                          {selectedStudentAnnualPlan.items.map((it, idx) => (
+                            <span key={idx} className="rounded bg-white px-2.5 py-1 border border-indigo-100 text-slate-700 font-medium">
+                              {it.name}: <strong>{formatCurrencyINR(it.annual)}</strong> ({it.detail})
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Student Fee Invoices (Pending + Paid + Late Fine Controls) */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">
+                      Fee Invoices, Late Fine Controls &amp; Breakdown ({selectedStudentInvoices.length})
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {selectedStudentInvoices.length > 0 ? (
+                      selectedStudentInvoices.map((inv) => {
+                        const bal = Math.max(inv.totalAmount - inv.paidAmount, 0);
+                        const lateInfo = getSuggestedLateFee(inv);
+                        return (
+                          <div key={inv.id} className="rounded-xl border border-slate-200 p-4 space-y-3">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono text-xs font-bold text-slate-600">{inv.invoiceNumber}</span>
+                                  <span className="text-sm font-bold text-slate-900">{inv.title}</span>
+                                  <Badge
+                                    variant={
+                                      inv.status === "PAID"
+                                        ? "success"
+                                        : inv.status === "WAIVED"
+                                        ? "outline"
+                                        : inv.status === "PARTIAL"
+                                        ? "warning"
+                                        : "danger"
+                                    }
+                                  >
+                                    {inv.status}
+                                  </Badge>
+                                  {lateInfo.daysLate > 0 && (
+                                    <Badge variant="danger">
+                                      <AlertTriangle className="h-3 w-3 mr-1" /> {lateInfo.daysLate}d Past Due Date
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                  Due: {inv.dueDate} · Net Payable: {formatCurrencyINR(inv.totalAmount)} · Paid: {formatCurrencyINR(inv.paidAmount)}
+                                  {inv.discountAmount > 0 ? ` · Scholarship: -${formatCurrencyINR(inv.discountAmount)}` : ""}
+                                  {inv.lateFeeAmount > 0 ? ` · Fine/Late Fee: +${formatCurrencyINR(inv.lateFeeAmount)}` : ""}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {bal > 0 && inv.status !== "WAIVED" && (
+                                  <>
+                                    <Button size="sm" onClick={() => openSingleCollectModal(inv)}>
+                                      <CreditCard className="h-3.5 w-3.5" /> Collect {formatCurrencyINR(bal)}
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => {
+                                        setAdjustLateInv(inv);
+                                        setAdjustLateAmt(
+                                          String(inv.lateFeeAmount > 0 ? inv.lateFeeAmount : lateInfo.suggested)
+                                        );
+                                        setAdjustLateReason(
+                                          lateInfo.daysLate > 0
+                                            ? `Late fee (${lateInfo.daysLate} days overdue)`
+                                            : "Custom late fine adjustment"
+                                        );
+                                      }}
+                                    >
+                                      <Gavel className="h-3.5 w-3.5 text-amber-600" /> Fine
+                                    </Button>
+                                    <Button size="sm" variant="ghost" onClick={() => waiveInvoice(inv)}>
+                                      Waive
+                                    </Button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+
+                            {inv.items.length > 0 && (
+                              <div className="flex flex-wrap gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs">
+                                {inv.items.map((it, idx) => (
+                                  <span key={idx} className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 border border-slate-200 font-medium text-slate-700">
+                                    {it.name}: <strong>{formatCurrencyINR(it.amount)}</strong>
+                                  </span>
+                                ))}
+                                {inv.discountAmount > 0 && (
+                                  <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 border border-emerald-200 font-medium text-emerald-700">
+                                    Scholarship: <strong>-{formatCurrencyINR(inv.discountAmount)}</strong>
+                                  </span>
+                                )}
+                                {inv.lateFeeAmount > 0 && (
+                                  <span className="inline-flex items-center gap-1 rounded bg-red-50 px-2 py-0.5 border border-red-200 font-medium text-red-700">
+                                    Late/Rule Fine: <strong>+{formatCurrencyINR(inv.lateFeeAmount)}</strong>
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <p className="text-sm text-slate-500">
+                        No invoices generated for {selectedStudent.fullName} yet. Click &ldquo;Generate Full-Year Fee Bill&rdquo; above or add a custom fee bill below.
+                      </p>
+                    )}
+
+                    {/* Quick Single Custom Fee Bill for This Student */}
+                    <div className="border-t border-slate-100 pt-4">
+                      <p className="text-xs font-bold uppercase text-slate-500 mb-2">
+                        Quick Add Extra Fee Bill for {selectedStudent.fullName}
+                      </p>
+                      <form onSubmit={handleCreateSingleInvoice} className="grid gap-2.5 sm:grid-cols-5">
+                        <Input
+                          required
+                          placeholder="Bill Title (e.g. Exam Fee)"
+                          value={invForm.title}
+                          onChange={(e) => setInvForm({ ...invForm, title: e.target.value })}
+                        />
+                        <Select
+                          value={invForm.feeHeadId}
+                          onChange={(e) => setInvForm({ ...invForm, feeHeadId: e.target.value })}
+                        >
+                          {feeHeads.map((f) => (
+                            <option key={f.id} value={f.id}>{f.name}</option>
+                          ))}
+                        </Select>
+                        <Input
+                          type="number"
+                          required
+                          placeholder="Amount (INR)"
+                          value={invForm.baseAmount}
+                          onChange={(e) => setInvForm({ ...invForm, baseAmount: e.target.value })}
+                        />
+                        <Input
+                          type="date"
+                          required
+                          value={invForm.dueDate}
+                          onChange={(e) => setInvForm({ ...invForm, dueDate: e.target.value })}
+                        />
+                        <Button type="submit" size="sm">
+                          <Plus className="h-3.5 w-3.5" /> Add Bill
+                        </Button>
+                      </form>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Complete Student Payment History */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <Receipt className="h-4 w-4 text-emerald-600" />
+                      Payment History — Kab, Kitna, Kaise &amp; Kis Fee Ka ({selectedStudentPayments.length})
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {selectedStudentPayments.length > 0 ? (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="border-b border-slate-200 uppercase text-slate-500">
+                            <tr>
+                              <th className="py-2 pr-3">Date</th>
+                              <th className="py-2 pr-3">Receipt #</th>
+                              <th className="py-2 pr-3">Paid For (Fee Heads)</th>
+                              <th className="py-2 pr-3">Mode &amp; UTR / Ref</th>
+                              <th className="py-2 pr-3">Collected By</th>
+                              <th className="py-2 pr-3">Amount</th>
+                              <th className="py-2 text-right">Print Bill</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {selectedStudentPayments.map((p) => {
+                              const parentInv = invoices.find((i) => i.id === p.invoiceId);
+                              return (
+                                <tr key={p.id}>
+                                  <td className="py-2.5 pr-3 text-slate-600 whitespace-nowrap">{formatDateShort(p.paidAt)}</td>
+                                  <td className="py-2.5 pr-3 font-mono font-semibold text-blue-700">{p.receiptNumber}</td>
+                                  <td className="py-2.5 pr-3">
+                                    <div className="font-semibold text-slate-900">{p.invoiceTitle}</div>
+                                    <div className="text-[11px] text-slate-500">
+                                      {p.feeItems.length > 0 ? p.feeItems.join(", ") : p.invoiceNumber}
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 pr-3">
+                                    <Badge variant="outline">{p.paymentMethod}</Badge>
+                                    {(p.transactionRef || p.chequeNumber) && (
+                                      <div className="text-[11px] font-mono text-slate-600 mt-0.5">
+                                        UTR/Ref: {p.transactionRef || `${p.chequeNumber} (${p.chequeBank ?? ""})`}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 pr-3 text-slate-600">{p.collectorName}</td>
+                                  <td className="py-2.5 pr-3 font-bold text-emerald-700">{formatCurrencyINR(p.amount)}</td>
+                                  <td className="py-2.5 text-right">
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() =>
+                                        setActiveReceipt({
+                                          schoolName,
+                                          receiptNumber: p.receiptNumber,
+                                          invoiceNumber: p.invoiceNumber,
+                                          title: p.invoiceTitle,
+                                          studentName: selectedStudent.fullName,
+                                          admissionNumber: selectedStudent.admissionNumber,
+                                          className: selectedStudent.className,
+                                          paidAt: p.paidAt,
+                                          paymentMethod: p.paymentMethod,
+                                          transactionRef: p.transactionRef ?? p.chequeNumber ?? null,
+                                          amount: p.amount,
+                                          discountAmount: parentInv?.discountAmount,
+                                          lateFeeAmount: parentInv?.lateFeeAmount,
+                                          items:
+                                            parentInv?.items.length
+                                              ? parentInv.items
+                                              : [{ name: p.invoiceTitle, amount: p.amount }],
+                                          billFormat,
+                                        })
+                                      }
+                                    >
+                                      <Printer className="h-3.5 w-3.5" />
+                                    </Button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-slate-500">No payments recorded yet for this student.</p>
+                    )}
+                  </CardContent>
+                </Card>
+              </>
+            ) : (
+              <Card>
+                <CardContent className="p-8 text-center text-sm text-slate-500">
+                  Select a student from the left panel to view their full fee ledger and collect fees.
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB 2: CLASS FEE SETUP, FEE HEADS & BULK INVOICE GENERATOR          */}
+      {/* =================================================================== */}
+      {tab === "structures" && (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Step 1: Manage Fee Categories (Tuition, Transport, Annual, Exam, Fine, etc.)</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form onSubmit={handleCreateFeeHead} className="grid gap-3 sm:grid-cols-4">
+                <Input
+                  required
+                  placeholder="Fee Name (e.g. Tuition Fee, Exam Fee, Annual Fee)"
+                  value={newHeadName}
+                  onChange={(e) => setNewHeadName(e.target.value)}
+                  className="sm:col-span-2"
+                />
+                <Input
+                  placeholder="Short description (optional)"
+                  value={newHeadDesc}
+                  onChange={(e) => setNewHeadDesc(e.target.value)}
+                />
+                <Button type="submit">
+                  <Plus className="h-4 w-4" /> Add Fee Head
+                </Button>
+              </form>
+
+              <div className="flex flex-wrap gap-2">
+                {feeHeads.map((fh) => (
+                  <div
+                    key={fh.id}
+                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800"
+                  >
+                    <span>{fh.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteFeeHead(fh.id)}
+                      className="text-slate-400 hover:text-red-600 cursor-pointer"
+                      title="Delete Fee Head"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Step 2: Fix Class-Wise Fees (e.g. Class 1 = ₹200, Class 2 = ₹250, Class 5 = ₹600)</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <form onSubmit={handleSaveStructure} className="grid gap-3 sm:grid-cols-5">
+                <Select value={structForm.classLevelId} onChange={(e) => setStructForm({ ...structForm, classLevelId: e.target.value })}>
+                  {classLevels.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </Select>
-                <Input
-                  placeholder="Invoice Title"
-                  required
-                  value={invForm.title}
-                  onChange={(e) => setInvForm({ ...invForm, title: e.target.value })}
-                />
-                <Select value={invForm.feeHeadId} onChange={(e) => setInvForm({ ...invForm, feeHeadId: e.target.value })}>
+                <Select value={structForm.feeHeadId} onChange={(e) => setStructForm({ ...structForm, feeHeadId: e.target.value })}>
                   {feeHeads.map((f) => (
                     <option key={f.id} value={f.id}>{f.name}</option>
                   ))}
                 </Select>
                 <Input
                   type="number"
-                  placeholder="Amount"
                   required
-                  value={invForm.baseAmount}
-                  onChange={(e) => setInvForm({ ...invForm, baseAmount: e.target.value })}
+                  placeholder="Amount (INR)"
+                  value={structForm.amount}
+                  onChange={(e) => setStructForm({ ...structForm, amount: e.target.value })}
                 />
-                <Input
-                  type="number"
-                  placeholder="Sibling/Merit Discount"
-                  value={invForm.discountAmount}
-                  onChange={(e) => setInvForm({ ...invForm, discountAmount: e.target.value })}
-                />
-                <Button type="submit">Create Invoice</Button>
+                <Select value={structForm.frequency} onChange={(e) => setStructForm({ ...structForm, frequency: e.target.value })}>
+                  <option value="MONTHLY">Monthly (×12/yr)</option>
+                  <option value="QUARTERLY">Quarterly (×4/yr)</option>
+                  <option value="HALF_YEARLY">Half-Yearly (×2/yr)</option>
+                  <option value="ANNUAL">Annual (×1/yr)</option>
+                  <option value="ONE_TIME">One-Time</option>
+                </Select>
+                <Button type="submit">Save Class Fee</Button>
+              </form>
+
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {structuresByClass.length > 0 ? (
+                  structuresByClass.map(([cId, group]) => (
+                    <div key={cId} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5">
+                      <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                        <span className="font-bold text-slate-900">{group.className}</span>
+                        <Badge variant="success">Base Total {formatCurrencyINR(group.total)}</Badge>
+                      </div>
+                      <div className="space-y-1.5 text-xs">
+                        {group.rows.map((row) => (
+                          <div key={row.id} className="flex items-center justify-between">
+                            <span className="text-slate-700">
+                              {row.feeHeadName} <span className="text-slate-400">({row.frequency})</span>
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-slate-900">{formatCurrencyINR(row.amount)}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteStructure(row.id)}
+                                className="text-slate-400 hover:text-red-600 cursor-pointer"
+                                title="Remove"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-sm text-slate-500 col-span-full">No class fee structures configured yet.</p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-red-200">
+            <CardHeader>
+              <CardTitle>Step 3: 1-Click Generate Fee Invoices for Entire Class (Auto Transport + Scholarship %)</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleBulkGenerateClassInvoices} className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">Target Class</label>
+                    <Select
+                      value={bulkForm.classLevelId}
+                      onChange={(e) => setBulkForm({ ...bulkForm, classLevelId: e.target.value })}
+                    >
+                      <option value="ALL">All Classes</option>
+                      {classLevels.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="text-xs font-semibold text-slate-600">Invoice / Cycle Title</label>
+                    <Input
+                      required
+                      value={bulkForm.title}
+                      onChange={(e) => setBulkForm({ ...bulkForm, title: e.target.value })}
+                      placeholder="e.g. Tuition & Transport — Jan 2027"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">Due Date (Last Date Without Fine)</label>
+                    <Input
+                      type="date"
+                      required
+                      value={bulkForm.dueDate}
+                      onChange={(e) => setBulkForm({ ...bulkForm, dueDate: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold text-slate-600 mb-1.5">Include Fee Categories from Class Setup:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {feeHeads.map((fh) => {
+                      const checked = selectedBulkHeads.includes(fh.id);
+                      return (
+                        <label
+                          key={fh.id}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                            checked ? "border-red-500 bg-red-50 text-red-800" : "border-slate-200 bg-white text-slate-600"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedBulkHeads((prev) =>
+                                checked ? prev.filter((id) => id !== fh.id) : [...prev, fh.id]
+                              )
+                            }
+                          />
+                          {fh.name}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-slate-700">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={bulkForm.includeTransport}
+                      onChange={(e) => setBulkForm({ ...bulkForm, includeTransport: e.target.checked })}
+                    />
+                    Auto-add Transport Fee for Bus Students (₹)
+                  </label>
+                  {bulkForm.includeTransport && (
+                    <Input
+                      type="number"
+                      min="0"
+                      className="w-28 h-8 text-xs"
+                      value={bulkForm.transportFeeAmount}
+                      onChange={(e) => setBulkForm({ ...bulkForm, transportFeeAmount: e.target.value })}
+                    />
+                  )}
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={bulkForm.applyScholarships}
+                      onChange={(e) => setBulkForm({ ...bulkForm, applyScholarships: e.target.checked })}
+                    />
+                    Auto-deduct Student Scholarships (%) &amp; Concessions
+                  </label>
+                </div>
+
+                <Button type="submit" disabled={bulkBusy}>
+                  {bulkBusy ? "Generating Class Bills..." : "Generate Invoices for Selected Class"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB 3: SCHOLARSHIPS & FEE CONCESSIONS (%)                           */}
+      {/* =================================================================== */}
+      {tab === "scholarships" && (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Award className="h-4 w-4 text-red-600" />
+                Assign Student Scholarship / Waiver
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleAddScholarship} className="space-y-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Select Student</label>
+                  <Select value={schForm.studentId} onChange={(e) => setSchForm({ ...schForm, studentId: e.target.value })}>
+                    {students.map((s) => (
+                      <option key={s.id} value={s.id}>{s.label}</option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Scholarship / Quota Name</label>
+                  <Input
+                    required
+                    value={schForm.title}
+                    onChange={(e) => setSchForm({ ...schForm, title: e.target.value })}
+                    placeholder="Merit Scholarship / RTE / Sibling"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">Discount Type</label>
+                    <Select
+                      value={schForm.discountType}
+                      onChange={(e) => setSchForm({ ...schForm, discountType: e.target.value })}
+                    >
+                      <option value="PERCENTAGE">Percentage (%)</option>
+                      <option value="FIXED">Fixed Amount (₹)</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">
+                      {schForm.discountType === "PERCENTAGE" ? "Percentage (%)" : "Amount (₹)"}
+                    </label>
+                    <Input
+                      type="number"
+                      required
+                      min="1"
+                      max={schForm.discountType === "PERCENTAGE" ? "100" : undefined}
+                      value={schForm.discountValue}
+                      onChange={(e) => setSchForm({ ...schForm, discountValue: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <Button type="submit" className="w-full">Save Scholarship</Button>
               </form>
             </CardContent>
           </Card>
 
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>Active Student Scholarships &amp; Concessions ({concessions.length})</CardTitle>
+            </CardHeader>
+            <CardContent className="divide-y divide-slate-100">
+              {concessions.length > 0 ? (
+                concessions.map((c) => (
+                  <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                    <div>
+                      <p className="font-bold text-slate-900">{c.studentName}</p>
+                      <p className="text-xs text-slate-500">{c.title} · {c.academicYear}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="success">
+                        {c.discountType === "PERCENTAGE" ? `${c.discountValue}% OFF` : `${formatCurrencyINR(c.discountValue)} OFF`}
+                      </Badge>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteScholarship(c.id)}
+                        className="text-slate-400 hover:text-red-600 cursor-pointer"
+                        title="Remove Scholarship"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="py-6 text-sm text-slate-500">No scholarships assigned yet.</p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB 4: SCHOOL-WIDE INVOICE LEDGER                                   */}
+      {/* =================================================================== */}
+      {tab === "invoices" && (
+        <Card>
+          <CardHeader className="flex-wrap gap-3">
+            <CardTitle>All Fee Invoices ({filteredAllInvoices.length})</CardTitle>
+            <div className="flex flex-wrap gap-2 ml-auto">
+              <Input
+                className="w-56"
+                placeholder="Search student / invoice..."
+                value={invoiceSearch}
+                onChange={(e) => setInvoiceSearch(e.target.value)}
+              />
+              <Select value={invoiceStatusFilter} onChange={(e) => setInvoiceStatusFilter(e.target.value)}>
+                <option value="ALL">All Statuses</option>
+                <option value="PENDING">Pending</option>
+                <option value="PARTIAL">Partial</option>
+                <option value="PAID">Paid</option>
+                <option value="WAIVED">Waived</option>
+              </Select>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="py-2 pr-4">Invoice</th>
+                    <th className="py-2 pr-4">Student</th>
+                    <th className="py-2 pr-4">Fee Heads</th>
+                    <th className="py-2 pr-4">Net / Paid</th>
+                    <th className="py-2 pr-4">Status</th>
+                    <th className="py-2 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredAllInvoices.map((inv) => (
+                    <tr key={inv.id}>
+                      <td className="py-2.5 pr-4">
+                        <div className="font-mono text-xs font-semibold text-slate-800">{inv.invoiceNumber}</div>
+                        <div className="text-xs text-slate-500">{inv.title}</div>
+                      </td>
+                      <td className="py-2.5 pr-4">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedStudentId(inv.studentId);
+                            setTab("lookup");
+                          }}
+                          className="font-semibold text-red-700 hover:underline cursor-pointer text-left"
+                        >
+                          {inv.studentName}
+                        </button>
+                        <div className="text-xs text-slate-500">{inv.className} · {inv.admissionNumber}</div>
+                      </td>
+                      <td className="py-2.5 pr-4 text-xs text-slate-600">
+                        {inv.items.map((i) => i.name).join(", ") || "—"}
+                      </td>
+                      <td className="py-2.5 pr-4 font-medium">
+                        {formatCurrencyINR(inv.totalAmount)} /{" "}
+                        <span className="text-emerald-700">{formatCurrencyINR(inv.paidAmount)}</span>
+                      </td>
+                      <td className="py-2.5 pr-4">
+                        <Badge
+                          variant={
+                            inv.status === "PAID"
+                              ? "success"
+                              : inv.status === "WAIVED"
+                              ? "outline"
+                              : inv.status === "PARTIAL"
+                              ? "warning"
+                              : "danger"
+                          }
+                        >
+                          {inv.status}
+                        </Badge>
+                      </td>
+                      <td className="py-2.5 text-right space-x-1.5">
+                        {inv.status !== "PAID" && inv.status !== "WAIVED" && (
+                          <>
+                            <Button size="sm" onClick={() => openSingleCollectModal(inv)}>
+                              Collect
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => waiveInvoice(inv)}>
+                              Waive
+                            </Button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB 5: COLLECTIONS SUMMARY & MODE BREAKDOWN                        */}
+      {/* =================================================================== */}
+      {tab === "collections" && (
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-xs text-slate-500">Total Collected</p>
+                <p className="text-lg font-bold text-emerald-700">{formatCurrencyINR(dailyTotal)}</p>
+              </CardContent>
+            </Card>
+            {["CASH", "UPI", "CARD", "CHEQUE", "NET_BANKING"].map((mode) => (
+              <Card key={mode}>
+                <CardContent className="p-4">
+                  <p className="text-xs text-slate-500">{mode}</p>
+                  <p className="text-lg font-bold text-slate-900">{formatCurrencyINR(modeBreakdown[mode] ?? 0)}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
           <Card>
             <CardHeader>
-              <CardTitle>Student Fee Ledger</CardTitle>
+              <CardTitle className="flex items-center gap-2">
+                <Receipt className="h-5 w-5 text-emerald-600" />
+                Recent Fee Receipts ({payments.length})
+              </CardTitle>
+              <Badge variant="success">
+                <IndianRupee className="mr-1 h-3 w-3" /> Total: {formatCurrencyINR(dailyTotal)}
+              </Badge>
             </CardHeader>
             <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                    <tr>
-                      <th className="py-2 pr-4">Invoice</th>
-                      <th className="py-2 pr-4">Student</th>
-                      <th className="py-2 pr-4">Amount / Paid</th>
-                      <th className="py-2 pr-4">Status</th>
-                      <th className="py-2 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {invoices.map((inv) => (
-                      <tr key={inv.id}>
-                        <td className="py-2.5 pr-4">
-                          <div className="font-mono text-xs font-semibold text-slate-800">{inv.invoiceNumber}</div>
-                          <div className="text-xs text-slate-500">{inv.title}</div>
-                        </td>
-                        <td className="py-2.5 pr-4">
-                          <div className="font-semibold text-slate-900">{inv.studentName}</div>
-                          <div className="text-xs text-slate-500">{inv.className}</div>
-                        </td>
-                        <td className="py-2.5 pr-4 font-medium">
-                          {formatCurrencyINR(inv.totalAmount)} /{" "}
-                          <span className="text-emerald-700">{formatCurrencyINR(inv.paidAmount)}</span>
-                        </td>
-                        <td className="py-2.5 pr-4">
-                          <Badge
-                            variant={
-                              inv.status === "PAID"
-                                ? "success"
-                                : inv.status === "WAIVED"
-                                ? "outline"
-                                : "warning"
-                            }
-                          >
-                            {inv.status}
-                          </Badge>
-                        </td>
-                        <td className="py-2.5 text-right space-x-1.5">
-                          {inv.status !== "PAID" && inv.status !== "WAIVED" && (
-                            <>
-                              <Button size="sm" variant="outline" onClick={() => recordOfflinePayment(inv, "CASH")}>
-                                Cash
-                              </Button>
-                              <Button size="sm" variant="outline" onClick={() => recordOfflinePayment(inv, "CHEQUE")}>
-                                Cheque
-                              </Button>
-                              <Button size="sm" variant="ghost" onClick={() => waiveInvoice(inv)}>
-                                <ShieldAlert className="h-3.5 w-3.5 text-amber-600" /> Waive
-                              </Button>
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="divide-y divide-slate-100">
+                {payments.map((p) => (
+                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                    <div>
+                      <span className="font-mono text-xs font-semibold text-blue-700">{p.receiptNumber}</span>
+                      <span className="ml-2 font-medium text-slate-900">{p.studentName}</span>
+                      <span className="ml-2 text-xs text-slate-500">
+                        ({p.invoiceTitle}{p.feeItems.length ? ` — ${p.feeItems.join(", ")}` : ""})
+                      </span>
+                      {p.transactionRef && (
+                        <span className="ml-2 font-mono text-[11px] text-slate-500">UTR: {p.transactionRef}</span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Badge variant="outline">{p.paymentMethod}</Badge>
+                      <span className="text-xs text-slate-400">{formatDateShort(p.paidAt)}</span>
+                      <span className="font-bold text-emerald-700">{formatCurrencyINR(p.amount)}</span>
+                    </div>
+                  </div>
+                ))}
               </div>
             </CardContent>
           </Card>
         </div>
       )}
 
-      {tab === "structures" && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Class-wise Fee Structures</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <form onSubmit={handleSaveStructure} className="grid gap-3 sm:grid-cols-5">
-              <Select value={structForm.classLevelId} onChange={(e) => setStructForm({ ...structForm, classLevelId: e.target.value })}>
-                {classLevels.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </Select>
-              <Select value={structForm.feeHeadId} onChange={(e) => setStructForm({ ...structForm, feeHeadId: e.target.value })}>
-                {feeHeads.map((f) => (
-                  <option key={f.id} value={f.id}>{f.name}</option>
-                ))}
-              </Select>
+      {/* =================================================================== */}
+      {/* TAB 6: CUSTOM SCHOOL BILL / RECEIPT FORMAT UPLOADER                 */}
+      {/* =================================================================== */}
+      {tab === "bill-format" && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <FileText className="h-4 w-4 text-red-600" />
+                Upload Custom School Fee Bill Format ({schoolName})
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSaveBillFormat} className="space-y-4">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Upload School Bill Header / Letterhead Template (PNG, JPG, WEBP)
+                  </label>
+                  <div className="mt-1.5 flex items-center gap-3">
+                    <label className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
+                      <Upload className="h-4 w-4" />
+                      {templateUploading ? "Uploading..." : "Choose Bill Format Image"}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void handleUploadBillTemplate(file);
+                        }}
+                      />
+                    </label>
+                    {billFormat.templateUrl && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setBillFormat((prev) => ({ ...prev, templateUrl: null }))}
+                      >
+                        Remove Image
+                      </Button>
+                    )}
+                  </div>
+                  {billFormat.templateUrl && (
+                    <img
+                      src={billFormat.templateUrl}
+                      alt="Uploaded Bill Format Preview"
+                      className="mt-3 max-h-28 rounded-lg border border-slate-200 object-contain bg-white p-1"
+                    />
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Print Layout Mode</label>
+                  <Select
+                    value={billFormat.layoutMode || "HEADER_BANNER"}
+                    onChange={(e) => setBillFormat((prev) => ({ ...prev, layoutMode: e.target.value }))}
+                  >
+                    <option value="HEADER_BANNER">Uploaded Image as Top Letterhead Banner</option>
+                    <option value="FULL_WATERMARK">Uploaded Image as Full-Page Background Watermark</option>
+                    <option value="CLASSIC">Classic Logo + School Text Header</option>
+                  </Select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Custom Header / Affiliation / Trust Subtitle</label>
+                  <Input
+                    value={billFormat.headerText ?? ""}
+                    onChange={(e) => setBillFormat((prev) => ({ ...prev, headerText: e.target.value }))}
+                    placeholder="e.g. Managed by Sunrise Educational Trust · CBSE Affiliation No. 123456"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Bill Footer / Terms &amp; Instructions</label>
+                  <Input
+                    value={billFormat.footerText ?? ""}
+                    onChange={(e) => setBillFormat((prev) => ({ ...prev, footerText: e.target.value }))}
+                    placeholder="e.g. Fee once paid is non-refundable. Late fine ₹20/day after 10th of month."
+                  />
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" disabled={templateSaving}>
+                    {templateSaving ? "Saving Format..." : "Save School Bill Format"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      setActiveReceipt({
+                        schoolName,
+                        receiptNumber: "RCPT-2026-SAMPLE",
+                        invoiceNumber: "INV-2026-0001",
+                        title: "Sample School Fee Bill Preview",
+                        studentName: selectedStudent?.fullName ?? "Aarav Sharma",
+                        admissionNumber: selectedStudent?.admissionNumber ?? "ADM-2026-0001",
+                        className: selectedStudent?.className ?? "Class 1-A",
+                        paidAt: new Date().toISOString(),
+                        paymentMethod: "UPI",
+                        transactionRef: "623489012345",
+                        amount: 550,
+                        discountAmount: 100,
+                        lateFeeAmount: 50,
+                        items: [
+                          { name: "Tuition Fee", amount: 200 },
+                          { name: "Transport Fee", amount: 300 },
+                          { name: "Exam Fee", amount: 100 },
+                        ],
+                        billFormat,
+                      })
+                    }
+                  >
+                    <Printer className="h-4 w-4" /> Preview Sample Bill Print
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Har School ka Apna Bill Format Kaise Kaam Karta Hai?</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs text-slate-600">
+              <p>
+                1. Har school apna custom <strong>Letterhead / Bill Banner image</strong> (logo, trust naam, affiliation number, stamp design ke saath) yahan upload kar sakta hai.
+              </p>
+              <p>
+                2. <strong>Top Letterhead Banner</strong> mode mein aapka uploaded banner bill ke bilkul upar print hoga; <strong>Full-Page Watermark</strong> mode mein poore A4/A5 bill ke background mein dikhega.
+              </p>
+              <p>
+                3. Har receipt par student ke fee components (Tuition, Transport, Annual, Exam), Scholarship discount, Late/Rule Fine, aur UPI UTR / Cheque number automatically print honge.
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* COLLECT FEE MODAL (With Strict UPI UTR Security Check)              */}
+      {/* =================================================================== */}
+      {collectingTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Collect Fee at Desk</h3>
+                <p className="text-xs text-slate-500">
+                  {collectingTarget.studentName} ({collectingTarget.className})
+                </p>
+              </div>
+              <button onClick={() => setCollectingTarget(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="rounded-lg bg-slate-50 p-3 text-xs space-y-1">
+              <div className="font-semibold text-slate-900">{collectingTarget.title}</div>
+              <div className="text-red-700 font-bold">
+                Total Balance Due: {formatCurrencyINR(collectingTarget.totalBalance)}
+              </div>
+            </div>
+
+            <form onSubmit={submitCollectPayment} className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Amount Paying Now (Supports Partial)</label>
+                <Input
+                  type="number"
+                  required
+                  min="1"
+                  max={Math.max(1, collectingTarget.totalBalance)}
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Payment Mode</label>
+                <Select
+                  value={payMethod}
+                  onChange={(e) => setPayMethod(e.target.value as typeof payMethod)}
+                >
+                  <option value="CASH">Cash</option>
+                  <option value="UPI">UPI / QR Code (UTR Mandatory)</option>
+                  <option value="CARD">Debit / Credit Card</option>
+                  <option value="NET_BANKING">Net Banking / NEFT / IMPS</option>
+                  <option value="CHEQUE">Cheque / DD</option>
+                </Select>
+              </div>
+
+              {payMethod === "UPI" ? (
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-red-700">
+                    UPI UTR / Transaction Number * (Duplicate Blocked)
+                  </label>
+                  <Input
+                    required
+                    minLength={6}
+                    placeholder="Enter 12-digit UPI UTR (e.g. 623489012345)"
+                    value={txnRef}
+                    onChange={(e) => setTxnRef(e.target.value.toUpperCase())}
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    Ek UTR number sirf ek hi payment mein use ho sakta hai; kisi aur student mein duplicate entry reject ho jayegi.
+                  </p>
+                </div>
+              ) : payMethod === "CHEQUE" ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <Input
+                    required
+                    placeholder="Cheque Number"
+                    value={chequeNo}
+                    onChange={(e) => setChequeNo(e.target.value)}
+                  />
+                  <Input
+                    required
+                    placeholder="Bank Name"
+                    value={chequeBank}
+                    onChange={(e) => setChequeBank(e.target.value)}
+                  />
+                </div>
+              ) : payMethod !== "CASH" ? (
+                <Input
+                  placeholder="Card / NEFT Transaction Ref No."
+                  value={txnRef}
+                  onChange={(e) => setTxnRef(e.target.value.toUpperCase())}
+                />
+              ) : null}
+
               <Input
-                type="number"
-                placeholder="Amount (INR)"
-                value={structForm.amount}
-                onChange={(e) => setStructForm({ ...structForm, amount: e.target.value })}
+                placeholder="Remarks (e.g. Paid by parent at Counter 1)"
+                value={payRemarks}
+                onChange={(e) => setPayRemarks(e.target.value)}
               />
-              <Select value={structForm.frequency} onChange={(e) => setStructForm({ ...structForm, frequency: e.target.value })}>
-                <option value="MONTHLY">Monthly</option>
-                <option value="QUARTERLY">Quarterly</option>
-                <option value="ANNUAL">Annual</option>
-              </Select>
-              <Button type="submit">Save Structure</Button>
+
+              <Button type="submit" className="w-full" disabled={collectingBusy}>
+                <Printer className="h-4 w-4" />
+                {collectingBusy ? "Recording Payment..." : `Confirm ${formatCurrencyINR(Number(payAmount) || 0)} & Print Receipt`}
+              </Button>
             </form>
-
-            <div className="divide-y divide-slate-100">
-              {structures.map((s) => (
-                <div key={s.id} className="flex items-center justify-between py-2.5 text-sm">
-                  <div>
-                    <span className="font-semibold text-slate-900">{s.className}</span> — {s.feeHeadName}
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <Badge variant="outline">{s.frequency}</Badge>
-                    <span className="font-bold text-slate-900">{formatCurrencyINR(s.amount)}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
 
-      {tab === "collections" && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Receipt className="h-5 w-5 text-emerald-600" />
-              Daily Collection Report
-            </CardTitle>
-            <Badge variant="success">
-              <IndianRupee className="mr-1 h-3 w-3" /> Total: {formatCurrencyINR(dailyTotal)}
-            </Badge>
-          </CardHeader>
-          <CardContent>
-            <div className="divide-y divide-slate-100">
-              {payments.map((p) => (
-                <div key={p.id} className="flex items-center justify-between py-3 text-sm">
-                  <div>
-                    <span className="font-mono text-xs font-semibold text-blue-700">{p.receiptNumber}</span>
-                    <span className="ml-2 font-medium text-slate-900">{p.studentName}</span>
-                    <span className="ml-2 text-xs text-slate-500">({p.invoiceTitle})</span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <Badge variant="outline">{p.paymentMethod}</Badge>
-                    <span className="text-xs text-slate-400">{formatDateShort(p.paidAt)}</span>
-                    <span className="font-bold text-emerald-700">{formatCurrencyINR(p.amount)}</span>
-                  </div>
-                </div>
-              ))}
+      {/* =================================================================== */}
+      {/* IMPOSE FINE MODAL (Rule Break / Discipline / Library / Custom)      */}
+      {/* =================================================================== */}
+      {fineModalOpen && selectedStudent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Impose Fine (Admin / Fee Desk Control)</h3>
+                <p className="text-xs text-slate-500">
+                  {selectedStudent.fullName} ({selectedStudent.className})
+                </p>
+              </div>
+              <button onClick={() => setFineModalOpen(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
             </div>
-          </CardContent>
-        </Card>
+            <form onSubmit={handleImposeFine} className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Fine Category</label>
+                <Select value={fineCategory} onChange={(e) => setFineCategory(e.target.value)}>
+                  <option value="Rule Break / Discipline Fine">Rule Break / Discipline Fine</option>
+                  <option value="Late Fee Fine">Late Fee Fine</option>
+                  <option value="Library Late / Book Damage Fine">Library Late / Book Damage Fine</option>
+                  <option value="Lab Equipment Breakage Fine">Lab Equipment Breakage Fine</option>
+                  <option value="Uniform / ID Card Fine">Uniform / ID Card Fine</option>
+                  <option value="Custom Fine">Custom Fine</option>
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Fine Amount (₹)</label>
+                <Input
+                  type="number"
+                  required
+                  min="1"
+                  value={fineAmount}
+                  onChange={(e) => setFineAmount(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Reason / Remarks</label>
+                <Input
+                  required
+                  placeholder="Exact reason for fine..."
+                  value={fineReason}
+                  onChange={(e) => setFineReason(e.target.value)}
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={fineBusy}>
+                {fineBusy ? "Saving Fine..." : `Add ${formatCurrencyINR(Number(fineAmount) || 0)} Fine to Student Ledger`}
+              </Button>
+            </form>
+          </div>
+        </div>
       )}
+
+      {/* =================================================================== */}
+      {/* ADJUST / WAIVE LATE FEE ON INVOICE MODAL                            */}
+      {/* =================================================================== */}
+      {adjustLateInv && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Adjust / Waive Late Fine</h3>
+                <p className="text-xs text-slate-500">
+                  {adjustLateInv.invoiceNumber} — {adjustLateInv.title} (Due: {adjustLateInv.dueDate})
+                </p>
+              </div>
+              <button onClick={() => setAdjustLateInv(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveLateFeeAdjustment} className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-600">
+                  Late Fine Amount (₹0 to Waive Completely)
+                </label>
+                <Input
+                  type="number"
+                  required
+                  min="0"
+                  value={adjustLateAmt}
+                  onChange={(e) => setAdjustLateAmt(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Reason / Approval Note</label>
+                <Input
+                  value={adjustLateReason}
+                  onChange={(e) => setAdjustLateReason(e.target.value)}
+                  placeholder="Optional note for audit log"
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button type="submit" className="flex-1">Save Late Fine</Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setAdjustLateAmt("0")}
+                >
+                  Set ₹0 (No Fine)
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {activeReceipt && <FeeReceiptModal receipt={activeReceipt} onClose={() => setActiveReceipt(null)} />}
     </div>
   );
 }

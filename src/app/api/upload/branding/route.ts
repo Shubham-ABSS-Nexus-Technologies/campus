@@ -3,7 +3,7 @@ import { Role } from "@prisma/client";
 import crypto from "crypto";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
-import { requireAuth } from "@/lib/auth";
+import { getSession, hasActivePermission } from "@/lib/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createS3PresignedPutUrl, isCloudStorageConfigured } from "@/lib/storage";
 
@@ -38,7 +38,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const session = await requireAuth([Role.SUPER_ADMIN, Role.SCHOOL_ADMIN]);
+    const session = await getSession();
+    if (
+      !session ||
+      (session.role !== Role.SUPER_ADMIN &&
+        session.role !== Role.SCHOOL_ADMIN &&
+        session.role !== Role.ACCOUNTANT &&
+        !hasActivePermission(session, "fees.collect"))
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const formData = await req.formData();
     const file = formData.get("file") as File | null;

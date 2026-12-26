@@ -31,10 +31,16 @@ export function DaybookClient({
   const [amount, setAmount] = useState(String(pendingInvoices[0]?.balance ?? 0));
   const [paymentMode, setPaymentMode] = useState("CASH");
   const [referenceNumber, setReferenceNumber] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function recordCounterPay(e: React.FormEvent) {
     e.preventDefault();
+    setErrorMsg("");
+    if (paymentMode === "UPI_COUNTER" && referenceNumber.trim().length < 6) {
+      setErrorMsg("UPI payment ke liye valid UTR / Transaction Number (min 6 chars) darj karein.");
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch("/api/accountant/daybook", {
@@ -42,7 +48,12 @@ export function DaybookClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ invoiceId, amount, paymentMode, referenceNumber }),
       });
-      if (res.ok) window.location.reload();
+      const data = await res.json();
+      if (res.ok) {
+        window.location.reload();
+      } else {
+        setErrorMsg(typeof data.error === "string" ? data.error : "Payment failed.");
+      }
     } finally {
       setBusy(false);
     }
@@ -92,7 +103,18 @@ export function DaybookClient({
                 <option value="CHEQUE">Cheque</option>
                 <option value="UPI_COUNTER">UPI Counter</option>
               </Select>
-              <Input placeholder="Ref / Cheque # (optional)" value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} />
+              <Input
+                required={paymentMode === "UPI_COUNTER"}
+                minLength={paymentMode === "UPI_COUNTER" ? 6 : undefined}
+                placeholder={paymentMode === "UPI_COUNTER" ? "UPI UTR # (Required)" : "Ref / Cheque # (optional)"}
+                value={referenceNumber}
+                onChange={(e) => setReferenceNumber(e.target.value.toUpperCase())}
+              />
+              {errorMsg && (
+                <p className="sm:col-span-5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                  {errorMsg}
+                </p>
+              )}
               <Button type="submit" disabled={busy} className="sm:col-span-5">
                 <IndianRupee className="h-4 w-4" /> {busy ? "Recording..." : "Collect & Issue Receipt"}
               </Button>
