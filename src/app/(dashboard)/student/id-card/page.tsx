@@ -50,8 +50,13 @@ export default async function StudentIdCardPage() {
             <span className="rounded bg-black/25 px-2 py-0.5 text-[10px] font-bold uppercase shrink-0">Student</span>
           </div>
           <div className="p-6 flex flex-col items-center text-center space-y-3">
-            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-red-100 text-2xl font-bold text-red-700 border-2 border-red-200">
-              {initials}
+            <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-red-100 text-2xl font-bold text-red-700 border-2 border-red-200">
+              {student?.photoUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img src={student.photoUrl} alt={fullName} className="h-full w-full object-cover" />
+              ) : (
+                initials
+              )}
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">{fullName}</h2>
