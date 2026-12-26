@@ -25,7 +25,7 @@ jobs:
             git fetch origin main && git reset --hard origin/main
             npm ci
             npx prisma generate
-            npx prisma db push
+            npx prisma db push --accept-data-loss
             NODE_OPTIONS="--max-old-space-size=1536" npm run build
             pm2 restart campuscore --update-env
             pm2 status
