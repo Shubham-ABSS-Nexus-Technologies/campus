@@ -10,7 +10,17 @@ export default async function StudentClassroomPage({
   const params = await searchParams;
   const { session, schoolId, student, flags } = await getStudentContext();
 
-  const [slots, attendance, courses, homeworks, subjects] = await Promise.all([
+  const [schoolBell, slots, attendance, courses, homeworks, subjects, syllabusTopics] = await Promise.all([
+    prisma.school.findUnique({
+      where: { id: schoolId },
+      select: {
+        timetablePeriodsPerDay: true,
+        timetableStartTime: true,
+        timetablePeriodMinutes: true,
+        lunchAfterPeriod: true,
+        lunchDurationMinutes: true,
+      },
+    }),
     student
       ? prisma.timetableSlot.findMany({
           where: { schoolId, sectionId: student.sectionId },
@@ -44,6 +54,12 @@ export default async function StudentClassroomPage({
         })
       : [],
     prisma.subject.findMany({ where: { schoolId }, select: { id: true, name: true, code: true }, orderBy: { name: "asc" } }),
+    student
+      ? prisma.syllabusTopic.findMany({
+          where: { schoolId, sectionId: student.sectionId },
+          orderBy: { updatedAt: "asc" },
+        })
+      : [],
   ]);
 
   const subjectMap = new Map(subjects.map((s) => [s.id, s.name]));
@@ -56,6 +72,19 @@ export default async function StudentClassroomPage({
       isCollege={flags.institutionType === "COLLEGE"}
       initialTab={initialTab}
       classLabel={student ? `${student.section.classLevel.name} - ${student.section.name}` : "Student Class"}
+      bellConfig={{
+        periodsPerDay: schoolBell?.timetablePeriodsPerDay ?? 7,
+        startTime: schoolBell?.timetableStartTime ?? "08:00",
+        periodMinutes: schoolBell?.timetablePeriodMinutes ?? 45,
+        lunchAfterPeriod: schoolBell?.lunchAfterPeriod ?? 4,
+        lunchDurationMinutes: schoolBell?.lunchDurationMinutes ?? 45,
+      }}
+      syllabusTopics={syllabusTopics.map((t) => ({
+        id: t.id,
+        subjectName: t.subjectName,
+        title: t.title,
+        isCompleted: t.isCompleted,
+      }))}
       subjects={subjects.map((s) => ({ id: s.id, name: s.name, code: s.code }))}
       slots={slots.map((s) => ({
         id: s.id,

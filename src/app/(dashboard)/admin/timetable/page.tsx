@@ -9,7 +9,17 @@ export default async function AdminTimetablePage() {
   if (!session || session.role !== Role.SCHOOL_ADMIN) redirect("/login");
   const schoolId = assertTenantId(session.schoolId);
 
-  const [years, sections, subjects, staff, slots] = await Promise.all([
+  const [school, years, sections, subjects, staff, slots] = await Promise.all([
+    prisma.school.findUnique({
+      where: { id: schoolId },
+      select: {
+        timetablePeriodsPerDay: true,
+        timetableStartTime: true,
+        timetablePeriodMinutes: true,
+        lunchAfterPeriod: true,
+        lunchDurationMinutes: true,
+      },
+    }),
     prisma.academicYear.findMany({ where: { schoolId }, orderBy: { startDate: "desc" } }),
     prisma.section.findMany({
       where: { schoolId },
@@ -44,6 +54,13 @@ export default async function AdminTimetablePage() {
       </div>
       <AdminTimetableClient
         academicYearId={currentYearId}
+        initialBellConfig={{
+          periodsPerDay: school?.timetablePeriodsPerDay ?? 7,
+          startTime: school?.timetableStartTime ?? "08:00",
+          periodMinutes: school?.timetablePeriodMinutes ?? 45,
+          lunchAfterPeriod: school?.lunchAfterPeriod ?? 4,
+          lunchDurationMinutes: school?.lunchDurationMinutes ?? 45,
+        }}
         sections={sections.map((s) => ({ id: s.id, label: `${s.classLevel.name}-${s.name}` }))}
         subjects={subjects}
         teachers={staff.map((t) => ({ id: t.id, name: t.user.name }))}
