@@ -109,7 +109,6 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
 
     { label: "Admissions & Directory", href: "/admin/admissions", icon: "UserPlus", group: "People & HR" },
     { label: "Parent Directory", href: "/admin/parents", icon: "Users", group: "People & HR" },
-    { label: "Bulk CSV & Promotion", href: "/admin/students/manage", icon: "Users", group: "People & HR" },
     { label: "Bulk Student/Staff CSV", href: "/admin/import", icon: "FileText", group: "People & HR" },
     { label: "Student Promotion", href: "/admin/promotion", icon: "GraduationCap", group: "People & HR" },
     { label: "Alumni Directory", href: "/alumni", icon: "Users", group: "People & HR" },
@@ -122,7 +121,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Transport & Routes", href: "/admin/transport", icon: "Bus", group: "Finance & Operations" },
     { label: "Library Manager", href: "/admin/library", icon: "Library", group: "Finance & Operations" },
     { label: "Expenses & Ledger", href: "/admin/expenses", icon: "Receipt", group: "Finance & Operations" },
-    { label: "Events, Inventory & CMS", href: "/admin/campus-hub", icon: "Calendar", group: "Finance & Operations" },
+    { label: "Events, Clubs & CMS", href: "/admin/campus-hub", icon: "Calendar", group: "Finance & Operations" },
     { label: "Asset Inventory", href: "/admin/inventory", icon: "Briefcase", group: "Finance & Operations" },
     { label: "Academic Calendar", href: "/calendar", icon: "Calendar", group: "Academics" },
 
@@ -157,8 +156,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Homework & Notices", href: "/teacher/homework", icon: "FileText" },
     { label: "LMS & Online Exams", href: "/teacher/lms", icon: "BookOpen" },
     { label: "Marks Entry", href: "/teacher/marks", icon: "Award" },
-    { label: "AI Teaching Tools", href: "/teacher/ai-tools", icon: "Sparkles", badge: "AI" },
-    { label: "AI Co-Pilot", href: "/teacher/ai-assistant", icon: "Sparkles", badge: "NEW" },
+    { label: "AI Co-Pilot & Papers", href: "/teacher/ai-assistant", icon: "Sparkles", badge: "AI" },
     { label: "Helpdesk", href: "/teacher/helpdesk", icon: "LifeBuoy" },
     { label: "Study Materials", href: "/teacher/materials", icon: "BookOpen" },
     { label: "Online Quizzes", href: "/teacher/quizzes", icon: "ShieldCheck" },

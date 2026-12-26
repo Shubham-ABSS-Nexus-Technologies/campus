@@ -13,7 +13,7 @@ export default async function AdminCampusHubPage() {
   const [school, events, clubs, inventory] = await Promise.all([
     prisma.school.findUnique({
       where: { id: schoolId },
-      select: { name: true, slug: true, city: true },
+      select: { name: true, slug: true, city: true, tagline: true, admissionsOpen: true },
     }),
     prisma.campusEvent.findMany({ where: { schoolId }, orderBy: { eventDate: "asc" } }),
     prisma.club.findMany({ where: { schoolId }, orderBy: { name: "asc" } }),
@@ -28,6 +28,8 @@ export default async function AdminCampusHubPage() {
       schoolName={school?.name ?? "CampusCore"}
       schoolCity={school?.city ?? "India"}
       portalUrl={`https://${school?.slug ?? "sunrise"}.${baseDomain}`}
+      initialTagline={school?.tagline ?? "Empowering Future Leaders with Holistic Education"}
+      initialAdmissionsOpen={school?.admissionsOpen ?? true}
       initialEvents={events.map((e) => ({
         id: e.id,
         title: e.title,

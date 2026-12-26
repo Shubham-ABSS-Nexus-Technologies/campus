@@ -15,6 +15,8 @@ export default function PublicEnquiryPage() {
   const [classes, setClasses] = useState<ClassOpt[]>([]);
   const [schoolName, setSchoolName] = useState("CampusCore Partner School");
   const [schoolLogo, setSchoolLogo] = useState<string | null>(null);
+  const [tagline, setTagline] = useState("");
+  const [admissionsOpen, setAdmissionsOpen] = useState(true);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
@@ -39,6 +41,8 @@ export default function PublicEnquiryPage() {
         if (d.school) {
           setSchoolName(d.school.name);
           setSchoolLogo(d.school.logoUrl ?? null);
+          setTagline(d.school.tagline ?? "");
+          setAdmissionsOpen(d.school.admissionsOpen ?? true);
           setClasses(d.school.classLevels ?? []);
           if (d.school.classLevels?.[0]) {
             setForm((f) => ({ ...f, applyingForClassId: d.school.classLevels[0].id }));
@@ -77,12 +81,32 @@ export default function PublicEnquiryPage() {
             />
           </div>
           <h1 className="text-2xl font-bold text-slate-900">{schoolName}</h1>
-          <p className="text-sm text-slate-500">Online Admission Enquiry (Nursery – Class 12)</p>
+          {tagline && <p className="text-xs font-medium text-red-700 mt-0.5">{tagline}</p>}
+          <p className="text-sm text-slate-500 mt-1">Online Admission Enquiry (Nursery – Class 12)</p>
+          {admissionsOpen ? (
+            <span className="mt-2 inline-block rounded-full bg-emerald-100 px-3 py-0.5 text-[11px] font-semibold text-emerald-800">
+              Admissions Open 2026–27
+            </span>
+          ) : (
+            <span className="mt-2 inline-block rounded-full bg-amber-100 px-3 py-0.5 text-[11px] font-semibold text-amber-800">
+              Admissions Currently Closed
+            </span>
+          )}
         </div>
 
         <Card>
           <CardContent className="p-6">
-            {submitted ? (
+            {!admissionsOpen ? (
+              <div className="py-8 text-center space-y-2">
+                <h2 className="text-lg font-bold text-slate-900">Admissions Currently Closed</h2>
+                <p className="text-sm text-slate-600">
+                  Online admission enquiries for {schoolName} are paused right now. Please contact the school office for upcoming dates.
+                </p>
+                <Link href="/login" className="inline-block text-sm font-semibold text-red-600 hover:underline pt-2">
+                  Back to Portal Login
+                </Link>
+              </div>
+            ) : submitted ? (
               <div className="py-8 text-center space-y-3">
                 <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" />
                 <h2 className="text-lg font-bold text-slate-900">Enquiry Submitted!</h2>

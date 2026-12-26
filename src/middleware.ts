@@ -75,6 +75,8 @@ export async function middleware(request: NextRequest) {
     (pathname.startsWith("/super-admin") ||
       pathname.startsWith("/api/schools") ||
       pathname.startsWith("/api/leads") ||
+      pathname.startsWith("/api/super-admin") ||
+      pathname.startsWith("/api/jobs") ||
       pathname.startsWith("/api/auth"))
   ) {
     zone = "PLATFORM_ADMIN";
@@ -106,7 +108,7 @@ export async function middleware(request: NextRequest) {
       status: ["/api/health"],
       support: ["/api/support", "/api/health"],
       hub: ["/api/health"],
-      jobs: ["/api/health"],
+      jobs: ["/api/jobs", "/api/support", "/api/health"],
     };
 
     // Strict isolation for dedicated SaaS subdomains (demo, status, support, hub, jobs)
@@ -199,6 +201,7 @@ export async function middleware(request: NextRequest) {
       pathname === "/api/support" ||
       pathname === "/api/public/demo-lead" ||
       pathname === "/api/public/branding" ||
+      pathname === "/api/jobs" ||
       pathname === "/api/auth/demo-unlock" ||
       pathname === "/api/auth/demo-login" ||
       pathname === "/api/auth/google/callback" ||
@@ -240,6 +243,7 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/api/schools") ||
       pathname.startsWith("/api/leads") ||
       pathname.startsWith("/api/super-admin") ||
+      pathname.startsWith("/api/jobs") ||
       pathname === "/api/upload/branding" ||
       pathname.startsWith("/api/uploads/") ||
       pathname === "/api/health";

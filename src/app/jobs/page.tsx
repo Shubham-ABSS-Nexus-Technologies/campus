@@ -3,13 +3,64 @@ import { headers } from "next/headers";
 import { JobsClient } from "@/components/saas/JobsClient";
 import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
 import { getCachedPlatformBranding } from "@/lib/tenant-cache";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
+
+const DEFAULT_JOBS = [
+  {
+    title: "Senior Full-Stack Engineer (Next.js + Prisma)",
+    org: "CampusCore Engineering",
+    location: "Bengaluru / Remote",
+    jobType: "Full-Time",
+    summary: "Build high-throughput multi-tenant ERP modules, RBAC engines, and real-time analytics.",
+  },
+  {
+    title: "Campus Onboarding & Success Specialist",
+    org: "CampusCore Operations",
+    location: "Delhi NCR / Hybrid",
+    jobType: "Full-Time",
+    summary: "Help CBSE/ICSE schools and universities migrate student data, fee structures, and timetables.",
+  },
+  {
+    title: "Assistant Professor — Computer Science",
+    org: "Apex Institute of Technology (Partner)",
+    location: "Bengaluru",
+    jobType: "Faculty",
+    summary: "Teach undergraduate Data Structures, Cloud Systems, and mentor capstone projects.",
+  },
+  {
+    title: "PGT Mathematics & Olympiad Coordinator",
+    org: "Sunrise Public School (Partner)",
+    location: "New Delhi",
+    jobType: "Faculty",
+    summary: "Lead senior secondary Mathematics instruction and NEP competency assessments.",
+  },
+];
 
 export default async function JobsPage() {
   const hdrs = await headers();
   const host = getRequestHost(hdrs);
-  const platformBrand = await getCachedPlatformBranding();
+
+  const [platformBrand, existingJobs] = await Promise.all([
+    getCachedPlatformBranding(),
+    prisma.jobPosting.findMany({
+      where: { isActive: true },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+
+  let jobs = existingJobs;
+  if (jobs.length === 0) {
+    const totalCount = await prisma.jobPosting.count();
+    if (totalCount === 0) {
+      await prisma.jobPosting.createMany({ data: DEFAULT_JOBS });
+      jobs = await prisma.jobPosting.findMany({
+        where: { isActive: true },
+        orderBy: { createdAt: "desc" },
+      });
+    }
+  }
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -38,7 +89,16 @@ export default async function JobsPage() {
             Join CampusCore Engineering or explore faculty and leadership openings across partner institutions.
           </p>
         </div>
-        <JobsClient />
+        <JobsClient
+          jobs={jobs.map((j) => ({
+            id: j.id,
+            title: j.title,
+            org: j.org,
+            location: j.location,
+            type: j.jobType,
+            summary: j.summary,
+          }))}
+        />
       </main>
     </div>
   );

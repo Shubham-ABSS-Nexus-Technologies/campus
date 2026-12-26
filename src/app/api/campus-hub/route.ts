@@ -5,7 +5,7 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.SCHOOL_ADMIN, Role.STUDENT]);
+    const session = await requireAuth([Role.SCHOOL_ADMIN, Role.ACCOUNTANT, Role.STUDENT]);
     const schoolId = assertTenantId(session.schoolId);
     const body = await req.json();
 
@@ -32,6 +32,23 @@ export async function POST(req: NextRequest) {
         data: { schoolId, clubId, studentId: student.id },
       });
       return NextResponse.json({ joined: true });
+    }
+
+    if (body.type === "inventory") {
+      if (session.role !== Role.SCHOOL_ADMIN && session.role !== Role.ACCOUNTANT) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      const qty = Math.max(0, Number(body.quantity) || 0);
+      const item = await prisma.inventoryItem.create({
+        data: {
+          schoolId,
+          name: String(body.name).trim(),
+          category: String(body.category || "General").trim(),
+          quantity: qty,
+          status: qty < 10 ? "LOW_STOCK" : "IN_STOCK",
+        },
+      });
+      return NextResponse.json({ item }, { status: 201 });
     }
 
     if (session.role !== Role.SCHOOL_ADMIN) {
@@ -63,22 +80,62 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ club }, { status: 201 });
     }
 
-    if (body.type === "inventory") {
-      const qty = Number(body.quantity) || 0;
-      const item = await prisma.inventoryItem.create({
-        data: {
-          schoolId,
-          name: String(body.name).trim(),
-          category: String(body.category || "General").trim(),
-          quantity: qty,
-          status: qty < 10 ? "LOW_STOCK" : "IN_STOCK",
-        },
-      });
-      return NextResponse.json({ item }, { status: 201 });
-    }
-
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   } catch {
     return NextResponse.json({ error: "Failed to save Campus Hub item" }, { status: 400 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const session = await requireAuth([Role.SCHOOL_ADMIN, Role.ACCOUNTANT]);
+    const schoolId = assertTenantId(session.schoolId);
+    const body = await req.json();
+
+    const id = String(body.id ?? "");
+    const existing = await prisma.inventoryItem.findFirst({
+      where: { id, schoolId },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Inventory item not found" }, { status: 404 });
+    }
+
+    const nextQty =
+      typeof body.quantity === "number"
+        ? Math.max(0, body.quantity)
+        : Math.max(0, existing.quantity + Number(body.delta || 0));
+
+    const item = await prisma.inventoryItem.update({
+      where: { id: existing.id },
+      data: {
+        ...(typeof body.name === "string" && body.name.trim() ? { name: body.name.trim() } : {}),
+        ...(typeof body.category === "string" && body.category.trim()
+          ? { category: body.category.trim() }
+          : {}),
+        quantity: nextQty,
+        status: nextQty <= 5 ? "LOW_STOCK" : "IN_STOCK",
+      },
+    });
+    return NextResponse.json({ item });
+  } catch {
+    return NextResponse.json({ error: "Failed to update inventory item" }, { status: 400 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await requireAuth([Role.SCHOOL_ADMIN, Role.ACCOUNTANT]);
+    const schoolId = assertTenantId(session.schoolId);
+    const id = req.nextUrl.searchParams.get("id") ?? "";
+    if (!id) {
+      return NextResponse.json({ error: "Missing id" }, { status: 400 });
+    }
+
+    await prisma.inventoryItem.deleteMany({
+      where: { id, schoolId },
+    });
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Failed to delete inventory item" }, { status: 400 });
   }
 }

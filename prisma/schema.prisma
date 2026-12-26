@@ -253,6 +253,7 @@ model School {
   primaryColor     String    @default("#dc2626") @map("primary_color")
   accentColor      String    @default("#0f172a") @map("accent_color")
   tagline          String?
+  admissionsOpen   Boolean   @default(true) @map("admissions_open")
   board            BoardType @default(CBSE)
   affiliationNo    String?   @map("affiliation_no")
   email            String
@@ -1955,4 +1956,19 @@ model PlatformBranding {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@map("platform_branding")
+}
+
+model JobPosting {
+  id        String   @id @default(cuid())
+  title     String
+  org       String
+  location  String
+  jobType   String   @default("Full-Time") @map("job_type")
+  summary   String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive, createdAt])
+  @@map("job_postings")
 }

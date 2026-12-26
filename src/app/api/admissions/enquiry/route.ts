@@ -35,6 +35,8 @@ export async function GET(req: NextRequest) {
           slug: true,
           logoUrl: true,
           primaryColor: true,
+          tagline: true,
+          admissionsOpen: true,
           city: true,
           board: true,
           classLevels: { orderBy: { displayOrder: "asc" }, select: { id: true, name: true } },
@@ -81,6 +83,12 @@ export async function POST(req: NextRequest) {
     const school = await prisma.school.findUnique({ where: { slug } });
     if (!school) {
       return NextResponse.json({ error: "School not found" }, { status: 404 });
+    }
+    if (!school.admissionsOpen) {
+      return NextResponse.json(
+        { error: "Online admissions are currently closed for this institution." },
+        { status: 403 }
+      );
     }
 
     const currentYear = await prisma.academicYear.findFirst({

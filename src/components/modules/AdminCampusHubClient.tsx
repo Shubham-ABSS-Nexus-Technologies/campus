@@ -32,6 +32,8 @@ export function AdminCampusHubClient({
   schoolName,
   schoolCity,
   portalUrl,
+  initialTagline,
+  initialAdmissionsOpen,
   initialEvents,
   initialClubs,
   initialInventory,
@@ -39,6 +41,8 @@ export function AdminCampusHubClient({
   schoolName: string;
   schoolCity: string;
   portalUrl: string;
+  initialTagline: string;
+  initialAdmissionsOpen: boolean;
   initialEvents: EventRow[];
   initialClubs: ClubRow[];
   initialInventory: InventoryRow[];
@@ -61,9 +65,36 @@ export function AdminCampusHubClient({
   const [invCat, setInvCat] = useState("");
   const [invQty, setInvQty] = useState("10");
 
-  const [cmsTagline, setCmsTagline] = useState("Empowering Future Leaders with Holistic Education");
-  const [cmsAdmissionOpen, setCmsAdmissionOpen] = useState(true);
+  const [cmsTagline, setCmsTagline] = useState(initialTagline);
+  const [cmsAdmissionOpen, setCmsAdmissionOpen] = useState(initialAdmissionsOpen);
+  const [cmsSaving, setCmsSaving] = useState(false);
   const [cmsSaved, setCmsSaved] = useState("");
+  const [cmsError, setCmsError] = useState("");
+
+  async function saveCmsSettings() {
+    setCmsSaving(true);
+    setCmsSaved("");
+    setCmsError("");
+    try {
+      const res = await fetch("/api/school/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tagline: cmsTagline.trim(),
+          admissionsOpen: cmsAdmissionOpen,
+        }),
+      });
+      if (res.ok) {
+        setCmsSaved("Website CMS settings saved to database.");
+      } else {
+        setCmsError("Failed to save CMS settings.");
+      }
+    } catch {
+      setCmsError("Network error while saving CMS settings.");
+    } finally {
+      setCmsSaving(false);
+    }
+  }
 
   const tabs = [
     { id: "events", label: "Events & Holidays", badge: events.length || undefined },
@@ -319,8 +350,9 @@ export function AdminCampusHubClient({
             </label>
             <div className="flex items-center justify-between">
               {cmsSaved && <span className="text-xs font-medium text-emerald-700">{cmsSaved}</span>}
-              <Button type="button" onClick={() => setCmsSaved("Website CMS settings saved.")}>
-                Save Content
+              {cmsError && <span className="text-xs font-medium text-red-600">{cmsError}</span>}
+              <Button type="button" disabled={cmsSaving} onClick={saveCmsSettings} className="ml-auto">
+                {cmsSaving ? "Saving..." : "Save Content"}
               </Button>
             </div>
           </CardContent>

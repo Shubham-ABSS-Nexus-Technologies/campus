@@ -8,16 +8,21 @@ export default async function SuperAdminLeadsPage() {
   const session = await getSession();
   if (!session || session.role !== Role.SUPER_ADMIN) redirect("/login");
 
-  const leads = await prisma.demoLead.findMany({
-    orderBy: { createdAt: "desc" },
-  });
+  const [leads, jobs] = await Promise.all([
+    prisma.demoLead.findMany({
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.jobPosting.findMany({
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Demo Lead CRM</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Demo Lead &amp; Careers CRM</h1>
         <p className="text-sm text-slate-500">
-          Track inbound school demo requests and convert qualified leads into live tenant schools in 1 click.
+          Track inbound school demo requests, convert qualified leads into live tenants, and manage open jobs on jobs.campuscore.website.
         </p>
       </div>
       <SuperAdminLeadsClient
@@ -34,6 +39,15 @@ export default async function SuperAdminLeadsPage() {
           status: l.status,
           notes: l.notes ?? "",
           createdAt: l.createdAt.toISOString().slice(0, 10),
+        }))}
+        initialJobs={jobs.map((j) => ({
+          id: j.id,
+          title: j.title,
+          org: j.org,
+          location: j.location,
+          jobType: j.jobType,
+          summary: j.summary,
+          isActive: j.isActive,
         }))}
       />
     </div>

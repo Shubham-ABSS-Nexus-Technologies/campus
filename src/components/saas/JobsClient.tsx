@@ -3,42 +3,16 @@
 import React, { useState } from "react";
 import { Briefcase, CheckCircle2, MapPin, Send, X } from "lucide-react";
 
-const OPEN_ROLES = [
-  {
-    id: "r1",
-    title: "Senior Full-Stack Engineer (Next.js + Prisma)",
-    org: "CampusCore Engineering",
-    location: "Bengaluru / Remote",
-    type: "Full-Time",
-    summary: "Build high-throughput multi-tenant ERP modules, RBAC engines, and real-time analytics.",
-  },
-  {
-    id: "r2",
-    title: "Campus Onboarding & Success Specialist",
-    org: "CampusCore Operations",
-    location: "Delhi NCR / Hybrid",
-    type: "Full-Time",
-    summary: "Help CBSE/ICSE schools and universities migrate student data, fee structures, and timetables.",
-  },
-  {
-    id: "r3",
-    title: "Assistant Professor — Computer Science",
-    org: "Apex Institute of Technology (Partner)",
-    location: "Bengaluru",
-    type: "Faculty",
-    summary: "Teach undergraduate Data Structures, Cloud Systems, and mentor capstone projects.",
-  },
-  {
-    id: "r4",
-    title: "PGT Mathematics & Olympiad Coordinator",
-    org: "Sunrise Public School (Partner)",
-    location: "New Delhi",
-    type: "Faculty",
-    summary: "Lead senior secondary Mathematics instruction and NEP competency assessments.",
-  },
-];
+export interface PublicJobItem {
+  id: string;
+  title: string;
+  org: string;
+  location: string;
+  type: string;
+  summary: string;
+}
 
-export function JobsClient() {
+export function JobsClient({ jobs }: { jobs: PublicJobItem[] }) {
   const [selectedRole, setSelectedRole] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", email: "", phone: "", city: "", message: "" });
   const [submitting, setSubmitting] = useState(false);
@@ -82,7 +56,12 @@ export function JobsClient() {
   return (
     <>
       <div className="grid gap-5 md:grid-cols-2">
-        {OPEN_ROLES.map((job) => (
+        {jobs.length === 0 ? (
+          <div className="md:col-span-2 rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+            No open positions posted right now. Check back soon!
+          </div>
+        ) : (
+          jobs.map((job) => (
           <div key={job.id} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -105,7 +84,8 @@ export function JobsClient() {
               <Briefcase className="h-4 w-4" /> Apply Now
             </button>
           </div>
-        ))}
+          ))
+        )}
       </div>
 
       {selectedRole && (

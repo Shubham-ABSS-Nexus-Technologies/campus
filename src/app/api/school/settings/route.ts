@@ -15,19 +15,32 @@ export async function PATCH(req: NextRequest) {
     const updated = await prisma.school.update({
       where: { id: schoolId },
       data: {
-        name: body.name,
-        address: body.address,
-        affiliationNo: body.affiliationNo,
-        logoUrl: body.logoUrl || null,
-        loginBgUrl: body.loginBgUrl || null,
-        principalSignature: body.principalSignature || null,
-        whatsappEnabled: Boolean(body.whatsappEnabled),
-        phone: body.phone,
-        email: body.email,
-        ...(typeof body.primaryColor === "string" && body.primaryColor ? { primaryColor: body.primaryColor } : {}),
-        ...(typeof body.accentColor === "string" && body.accentColor ? { accentColor: body.accentColor } : {}),
+        ...(typeof body.name === "string" && body.name.trim() ? { name: body.name.trim() } : {}),
+        ...(typeof body.address === "string" ? { address: body.address } : {}),
+        ...(typeof body.affiliationNo === "string" ? { affiliationNo: body.affiliationNo } : {}),
+        ...(body.logoUrl !== undefined ? { logoUrl: body.logoUrl || null } : {}),
+        ...(body.loginBgUrl !== undefined ? { loginBgUrl: body.loginBgUrl || null } : {}),
+        ...(body.principalSignature !== undefined
+          ? { principalSignature: body.principalSignature || null }
+          : {}),
+        ...(typeof body.whatsappEnabled === "boolean"
+          ? { whatsappEnabled: body.whatsappEnabled }
+          : {}),
+        ...(typeof body.phone === "string" && body.phone.trim() ? { phone: body.phone.trim() } : {}),
+        ...(typeof body.email === "string" && body.email.trim() ? { email: body.email.trim() } : {}),
+        ...(typeof body.primaryColor === "string" && body.primaryColor
+          ? { primaryColor: body.primaryColor }
+          : {}),
+        ...(typeof body.accentColor === "string" && body.accentColor
+          ? { accentColor: body.accentColor }
+          : {}),
         ...(typeof body.tagline === "string" ? { tagline: body.tagline || null } : {}),
-        ...(typeof body.customDomain === "string" ? { customDomain: body.customDomain.trim().toLowerCase() || null } : {}),
+        ...(typeof body.admissionsOpen === "boolean"
+          ? { admissionsOpen: body.admissionsOpen }
+          : {}),
+        ...(typeof body.customDomain === "string"
+          ? { customDomain: body.customDomain.trim().toLowerCase() || null }
+          : {}),
         ...(body.institutionType === "SCHOOL" || body.institutionType === "COLLEGE"
           ? { institutionType: body.institutionType }
           : {}),

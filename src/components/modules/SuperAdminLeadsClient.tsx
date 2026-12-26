@@ -2,12 +2,15 @@
 
 import React, { useState } from "react";
 import {
+  Briefcase,
   Check,
   Copy,
   ExternalLink,
   MessageCircle,
+  Plus,
   Rocket,
   Search,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -48,6 +51,16 @@ interface ProvisionedCredentials {
   emailSent: boolean;
 }
 
+interface JobRow {
+  id: string;
+  title: string;
+  org: string;
+  location: string;
+  jobType: string;
+  summary: string;
+  isActive: boolean;
+}
+
 function suggestSlug(schoolName: string) {
   const base =
     schoolName
@@ -58,8 +71,23 @@ function suggestSlug(schoolName: string) {
   return `${base}-${Math.random().toString(36).substring(2, 5)}`;
 }
 
-export function SuperAdminLeadsClient({ initialLeads }: { initialLeads: LeadRow[] }) {
+export function SuperAdminLeadsClient({
+  initialLeads,
+  initialJobs = [],
+}: {
+  initialLeads: LeadRow[];
+  initialJobs?: JobRow[];
+}) {
   const [leads, setLeads] = useState(initialLeads);
+  const [jobs, setJobs] = useState<JobRow[]>(initialJobs);
+  const [jobForm, setJobForm] = useState({
+    title: "",
+    org: "CampusCore Engineering",
+    location: "Bengaluru / Remote",
+    jobType: "Full-Time",
+    summary: "",
+  });
+  const [savingJob, setSavingJob] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
   const [search, setSearch] = useState("");
   const [msg, setMsg] = useState("");
@@ -180,6 +208,51 @@ export function SuperAdminLeadsClient({ initialLeads }: { initialLeads: LeadRow[
       `Hello ${creds.contactName},\n\nYour CampusCore ERP trial portal for *${creds.schoolName}* is now live!\n\n🔗 Login URL: ${creds.portalUrl}\n👤 Admin Email (ID): ${creds.email}\n🔑 Temporary Password: ${creds.tempPassword}\n\nPlease sign in and change your password anytime from Settings.`
     );
     return `https://wa.me/${targetPhone}?text=${text}`;
+  }
+
+  async function addJobPosting(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingJob(true);
+    try {
+      const res = await fetch("/api/jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(jobForm),
+      });
+      const data = await res.json();
+      if (res.ok && data.job) {
+        setJobs((prev) => [data.job, ...prev]);
+        setJobForm({
+          title: "",
+          org: "CampusCore Engineering",
+          location: "Bengaluru / Remote",
+          jobType: "Full-Time",
+          summary: "",
+        });
+        setMsg(`Published job "${data.job.title}" to jobs.campuscore.website.`);
+      }
+    } finally {
+      setSavingJob(false);
+    }
+  }
+
+  async function toggleJobActive(job: JobRow) {
+    const res = await fetch("/api/jobs", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: job.id, isActive: !job.isActive }),
+    });
+    const data = await res.json();
+    if (res.ok && data.job) {
+      setJobs((prev) => prev.map((j) => (j.id === job.id ? data.job : j)));
+    }
+  }
+
+  async function deleteJobPosting(id: string) {
+    const res = await fetch(`/api/jobs?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (res.ok) {
+      setJobs((prev) => prev.filter((j) => j.id !== id));
+    }
   }
 
   return (
@@ -478,6 +551,97 @@ export function SuperAdminLeadsClient({ initialLeads }: { initialLeads: LeadRow[
               </tbody>
             </table>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Careers & Job Board Manager (jobs.campuscore.website) */}
+      <Card>
+        <CardHeader className="flex-wrap">
+          <CardTitle className="flex items-center gap-2">
+            <Briefcase className="h-5 w-5 text-red-600" />
+            Careers &amp; Open Roles ({jobs.length}) — jobs.campuscore.website
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2 divide-y divide-slate-100">
+            {jobs.length === 0 ? (
+              <p className="py-4 text-xs text-slate-500">
+                No custom jobs posted yet (default roles auto-load on first visit to /jobs).
+              </p>
+            ) : (
+              jobs.map((j) => (
+                <div key={j.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="font-semibold text-slate-900">{j.title}</p>
+                      <Badge variant={j.isActive ? "success" : "outline"}>
+                        {j.isActive ? "Live" : "Paused"}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      {j.org} · {j.location} · {j.jobType}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button type="button" size="sm" variant="outline" onClick={() => toggleJobActive(j)}>
+                      {j.isActive ? "Pause" : "Publish"}
+                    </Button>
+                    <button
+                      type="button"
+                      onClick={() => deleteJobPosting(j.id)}
+                      className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer"
+                      title="Delete Job"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <form onSubmit={addJobPosting} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
+              Post New Job / Faculty Role
+            </p>
+            <Input
+              required
+              placeholder="Role Title (e.g. PGT Physics)"
+              value={jobForm.title}
+              onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })}
+            />
+            <Input
+              required
+              placeholder="School / Organization"
+              value={jobForm.org}
+              onChange={(e) => setJobForm({ ...jobForm, org: e.target.value })}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <Input
+                required
+                placeholder="City / Remote"
+                value={jobForm.location}
+                onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })}
+              />
+              <Select
+                value={jobForm.jobType}
+                onChange={(e) => setJobForm({ ...jobForm, jobType: e.target.value })}
+              >
+                <option value="Full-Time">Full-Time</option>
+                <option value="Faculty">Faculty</option>
+                <option value="Contract">Contract</option>
+              </Select>
+            </div>
+            <Input
+              required
+              placeholder="Short description (min 10 chars)"
+              value={jobForm.summary}
+              onChange={(e) => setJobForm({ ...jobForm, summary: e.target.value })}
+            />
+            <Button type="submit" size="sm" disabled={savingJob} className="w-full">
+              <Plus className="h-3.5 w-3.5" /> {savingJob ? "Publishing..." : "Publish Job"}
+            </Button>
+          </form>
         </CardContent>
       </Card>
     </div>
