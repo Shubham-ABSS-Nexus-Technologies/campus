@@ -61,42 +61,6 @@ export function StudentFeesClient({
     { id: "receipts", label: "Invoices & Receipts", badge: payments.length || undefined },
   ];
 
-  async function settleMockPayment(inv: InvoiceRow, balance: number) {
-    const res = await fetch("/api/fees/pay", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        invoiceId: inv.id,
-        amount: balance,
-        paymentMethod: "UPI",
-        remarks: "Student Portal UPI Payment",
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setErrorMessage(data.error ?? "Payment failed.");
-      return;
-    }
-    const receiptNo = data.payment?.receiptNumber ?? `RCPT-${Date.now()}`;
-    setInvoices((prev) =>
-      prev.map((row) =>
-        row.id === inv.id ? { ...row, paidAmount: row.totalAmount, status: "PAID" } : row
-      )
-    );
-    setPayments((prev) => [
-      {
-        id: data.payment?.id ?? `pay-${Date.now()}`,
-        receiptNo,
-        amount: balance,
-        method: "UPI",
-        paidAt: new Date().toISOString(),
-        invoiceTitle: inv.title,
-      },
-      ...prev,
-    ]);
-    setPaidMessage(`Payment successful for ${inv.invoiceNo}! Receipt #${receiptNo} generated.`);
-  }
-
   async function handlePayNow(inv: InvoiceRow) {
     const balance = Math.max(0, inv.totalAmount - inv.paidAmount);
     if (balance <= 0) return;
@@ -116,7 +80,9 @@ export function StudentFeesClient({
       }
 
       if (orderData.mode === "MOCK" || !process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID) {
-        await settleMockPayment(inv, balance);
+        setErrorMessage(
+          `Online payment gateway keys are not configured for this institution yet. Please pay ₹${balance.toLocaleString("en-IN")} at the School Fee Counter (Cash / Cheque / UPI Desk) for Invoice #${inv.invoiceNo}.`
+        );
         return;
       }
 
@@ -127,7 +93,7 @@ export function StudentFeesClient({
       }
 
       const rzp = new window.Razorpay({
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
+        key: orderData.keyId ?? process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
         amount: orderData.amountInPaise,
         currency: orderData.currency ?? "INR",
         name: "CampusCore ERP",

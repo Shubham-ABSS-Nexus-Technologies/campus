@@ -76,40 +76,19 @@ export default async function StudentDashboard() {
 
   const totalDays = attendance.length;
   const presentDays = attendance.filter((a) => a.status === "PRESENT" || a.status === "LATE").length;
-  const attendancePct = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 92;
+  const attendancePct = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 0;
 
   const pendingFeeTotal = invoices.reduce(
     (sum, inv) => sum + Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount)),
     0
   );
 
-  // Realistic fallback schedule if timetable isn't populated yet
-  const todaySchedule =
-    slots.length > 0
-      ? slots.map((s) => ({
-          id: s.id,
-          title: s.subject.name,
-          time: `${s.startTime} - ${s.endTime}`,
-          meta: s.teacher?.user.name ? `Faculty: ${s.teacher.user.name}` : `Period ${s.periodNumber}`,
-        }))
-      : isCollege
-      ? [
-          { id: "c1", title: "Data Structures & Algorithms", time: "09:00 - 09:55", meta: "LH-204 · Prof. Menon" },
-          { id: "c2", title: "Operating Systems", time: "10:05 - 11:00", meta: "LH-204 · Dr. Kavita" },
-          { id: "c3", title: "DBMS Lab", time: "11:15 - 01:00", meta: "CS Lab 2 · Practical" },
-        ]
-      : [
-          { id: "s1", title: "Mathematics", time: "08:30 - 09:15", meta: "Period 1 · Room 12" },
-          { id: "s2", title: "Science", time: "09:20 - 10:05", meta: "Period 2 · Room 12" },
-          { id: "s3", title: "English Literature", time: "10:25 - 11:10", meta: "Period 3 · Room 12" },
-        ];
-
-  const subjectAttendanceMock = [
-    { subject: "Data Structures", attended: 26, total: 30, pct: 87 },
-    { subject: "Operating Systems", attended: 21, total: 30, pct: 70 },
-    { subject: "Database Systems", attended: 24, total: 28, pct: 86 },
-    { subject: "Computer Networks", attended: 19, total: 27, pct: 70 },
-  ];
+  const todaySchedule = slots.map((s) => ({
+    id: s.id,
+    title: s.subject.name,
+    time: `${s.startTime} - ${s.endTime}`,
+    meta: s.teacher?.user.name ? `Faculty: ${s.teacher.user.name}` : `Period ${s.periodNumber}`,
+  }));
 
   return (
     <div className="space-y-6">
@@ -152,9 +131,11 @@ export default async function StudentDashboard() {
               <p className="text-xs font-medium text-slate-500">
                 {isCollege ? "Overall Attendance" : "Attendance Rate"}
               </p>
-              <p className="text-2xl font-bold text-emerald-700 mt-1">{attendancePct}%</p>
+              <p className={`text-2xl font-bold mt-1 ${totalDays > 0 && attendancePct < 75 ? "text-red-600" : "text-emerald-700"}`}>
+                {totalDays > 0 ? `${attendancePct}%` : "No Data"}
+              </p>
               <p className="text-xs text-slate-400">
-                {totalDays > 0 ? `${presentDays}/${totalDays} recorded` : "Current term average"}
+                {totalDays > 0 ? `${presentDays}/${totalDays} recorded` : "No attendance marked yet"}
               </p>
             </div>
             <CheckSquare className="h-8 w-8 text-emerald-600" />
@@ -181,7 +162,7 @@ export default async function StudentDashboard() {
                 {isCollege ? "Pending Assignments" : "Homework Diary"}
               </p>
               <p className="text-2xl font-bold text-slate-900 mt-1">
-                {homeworks.length > 0 ? homeworks.length : 3}
+                {homeworks.length}
               </p>
               <p className="text-xs text-slate-400">Active tasks this week</p>
             </div>
@@ -209,14 +190,20 @@ export default async function StudentDashboard() {
             <CardContent className="p-5 flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-medium text-slate-500">School Transport</p>
-                <p className="text-sm font-bold text-slate-900 mt-1">
-                  {student?.transport?.route?.routeName ?? "Route R-04"} · {student?.transport?.route?.vehicleNumber ?? "DL-1PC-4410"}
-                </p>
-                <p className="text-xs text-slate-500">
-                  Pickup: {student?.transport?.pickupTime ?? "07:40 AM"}
-                </p>
+                {student?.transport ? (
+                  <>
+                    <p className="text-sm font-bold text-slate-900 mt-1">
+                      {student.transport.route.routeName} · {student.transport.route.vehicleNumber}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Pickup: {student.transport.pickupTime ?? "Scheduled Stop"}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm font-bold text-slate-700 mt-1">Not Assigned</p>
+                )}
                 <Link href="/student/transport" className="text-xs font-semibold text-red-600 hover:underline mt-1 inline-block">
-                  View Full Route &amp; Driver Details →
+                  {student?.transport ? "View Full Route & Driver Details →" : "Browse Bus Routes →"}
                 </Link>
               </div>
               <Bus className="h-8 w-8 text-blue-600 shrink-0" />
@@ -323,50 +310,74 @@ export default async function StudentDashboard() {
             </Link>
           </CardHeader>
           <CardContent className="space-y-3">
-            {todaySchedule.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-4 py-3"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">{item.title}</p>
-                  <p className="text-xs text-slate-500">{item.meta}</p>
+            {todaySchedule.length > 0 ? (
+              todaySchedule.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-4 py-3"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">{item.title}</p>
+                    <p className="text-xs text-slate-500">{item.meta}</p>
+                  </div>
+                  <Badge variant="outline">{item.time}</Badge>
                 </div>
-                <Badge variant="outline">{item.time}</Badge>
-              </div>
-            ))}
+              ))
+            ) : (
+              <p className="text-sm text-slate-500 py-4">
+                No {isCollege ? "lectures" : "classes"} scheduled for today ({todayDow}).
+              </p>
+            )}
           </CardContent>
         </Card>
 
-        {/* College: Subject-wise Attendance (<75% warning) | School: Homework Summary */}
+        {/* College: Live Attendance & Recent Assessments | School: Homework Summary */}
         {isCollege ? (
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <AlertTriangle className="h-5 w-5 text-amber-600" />
-                Subject Attendance
+                Attendance &amp; Assessments
               </CardTitle>
+              <Link href="/student/attendance" className="text-xs font-semibold text-red-600 hover:underline">
+                Details
+              </Link>
             </CardHeader>
             <CardContent className="space-y-3">
-              {subjectAttendanceMock.map((sub) => (
-                <div key={sub.subject} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-800">{sub.subject}</span>
-                    <div className="flex items-center gap-1.5">
-                      {sub.pct < 75 && <Badge variant="danger">&lt; 75% Shortage</Badge>}
-                      <span className={sub.pct < 75 ? "font-bold text-red-600" : "font-bold text-emerald-700"}>
-                        {sub.pct}%
-                      </span>
-                    </div>
-                  </div>
-                  <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                    <div
-                      className={sub.pct < 75 ? "h-full bg-red-500" : "h-full bg-emerald-500"}
-                      style={{ width: `${sub.pct}%` }}
-                    />
+              <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-800">Overall Term Attendance</span>
+                  <div className="flex items-center gap-1.5">
+                    {totalDays > 0 && attendancePct < 75 && <Badge variant="danger">&lt; 75% Shortage</Badge>}
+                    <span className={totalDays > 0 && attendancePct < 75 ? "font-bold text-red-600" : "font-bold text-emerald-700"}>
+                      {totalDays > 0 ? `${attendancePct}%` : "No Data"}
+                    </span>
                   </div>
                 </div>
-              ))}
+                <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                  <div
+                    className={totalDays > 0 && attendancePct < 75 ? "h-full bg-red-500" : "h-full bg-emerald-500"}
+                    style={{ width: `${totalDays > 0 ? attendancePct : 0}%` }}
+                  />
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  {totalDays > 0 ? `${presentDays} present out of ${totalDays} recorded sessions` : "No attendance sessions recorded yet."}
+                </p>
+              </div>
+              {latestMarks.slice(0, 3).map((m) => {
+                const subPct = m.examSchedule.maxMarks > 0 ? Math.round((Number(m.totalMarks ?? 0) / m.examSchedule.maxMarks) * 100) : 0;
+                return (
+                  <div key={m.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-800">{m.examSchedule.subject.name}</span>
+                      <span className="font-bold text-slate-700">{subPct}%</span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                      <div className="h-full bg-indigo-500" style={{ width: `${subPct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
             </CardContent>
           </Card>
         ) : (

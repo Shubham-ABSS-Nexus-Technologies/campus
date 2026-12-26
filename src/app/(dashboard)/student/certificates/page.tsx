@@ -28,7 +28,10 @@ export default async function StudentCertificatesPage() {
         <CardContent className="divide-y divide-slate-100">
           {certs.length === 0 ? (
             <p className="py-6 text-sm text-slate-500">
-              No certificates issued yet. Visit Student Forms in Help &amp; Feedback to request a Bonafide or TC.
+              No certificates issued yet.{" "}
+              <Link href="/student/support?tab=forms" className="text-red-600 font-semibold hover:underline">
+                Request a Bonafide, TC, or ID Reissue →
+              </Link>
             </p>
           ) : (
             certs.map((c) => (

@@ -17,7 +17,7 @@ export function StudentHostelClient({
   roomInfo,
   passes,
 }: {
-  roomInfo: { hostelName: string; roomNo: string; bedNo: string; messPlan: string };
+  roomInfo: { hostelName: string; roomNo: string; bedNo: string; messPlan: string } | null;
   passes: GatePassRow[];
 }) {
   const [activeTab, setActiveTab] = useState("room");
@@ -92,10 +92,19 @@ export function StudentHostelClient({
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
-              <div className="flex justify-between"><span className="text-slate-500">Hostel Block</span><span className="font-semibold">{roomInfo.hostelName}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">Room Number</span><span className="font-semibold">{roomInfo.roomNo}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">Bed / Seat</span><span className="font-semibold">{roomInfo.bedNo}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">Status</span><Badge variant="success">ACTIVE</Badge></div>
+              {roomInfo ? (
+                <>
+                  <div className="flex justify-between"><span className="text-slate-500">Hostel Block</span><span className="font-semibold">{roomInfo.hostelName}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-500">Room Number</span><span className="font-semibold">{roomInfo.roomNo}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-500">Bed / Seat</span><span className="font-semibold">{roomInfo.bedNo}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-500">Status</span><Badge variant="success">ACTIVE</Badge></div>
+                </>
+              ) : (
+                <div className="py-3 text-xs text-slate-500 space-y-2">
+                  <Badge variant="warning">NOT ALLOTTED</Badge>
+                  <p>No hostel room has been allotted to your profile yet. Contact the Hostel Warden or Admin Office for room allocation.</p>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -103,14 +112,18 @@ export function StudentHostelClient({
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Utensils className="h-5 w-5 text-red-600" />
-                Mess Plan &amp; Today&apos;s Menu
+                Mess Plan &amp; Allocation Status
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-xs text-slate-600">
-              <p className="text-sm font-semibold text-slate-900">{roomInfo.messPlan}</p>
-              <p><strong>Breakfast:</strong> Poha, Sprouts, Boiled Eggs / Milk, Tea</p>
-              <p><strong>Lunch:</strong> Dal Tadka, Jeera Rice, Roti, Seasonal Veg, Curd</p>
-              <p><strong>Dinner:</strong> Paneer Butter Masala, Roti, Pulao, Gulab Jamun</p>
+              {roomInfo ? (
+                <>
+                  <p className="text-sm font-semibold text-slate-900">{roomInfo.messPlan}</p>
+                  <p>Contact the Hostel Warden for weekly mess timings and menu circulars.</p>
+                </>
+              ) : (
+                <p>Mess dining enrollment activates automatically once your hostel room is allotted.</p>
+              )}
             </CardContent>
           </Card>
         </div>

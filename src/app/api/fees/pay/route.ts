@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { InvoiceStatus, PaymentMethod, PaymentStatus, Role } from "@prisma/client";
 import { z } from "zod";
-import { requireAuth } from "@/lib/auth";
+import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import { sendFeeReceiptEmail } from "@/lib/mail";
@@ -19,7 +19,18 @@ const paySchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.ACCOUNTANT, Role.SCHOOL_ADMIN, Role.PARENT, Role.STUDENT]);
+    const session = await getSession();
+    if (
+      !session ||
+      (session.role !== Role.ACCOUNTANT &&
+        session.role !== Role.SCHOOL_ADMIN &&
+        !hasActivePermission(session, "fees.collect"))
+    ) {
+      return NextResponse.json(
+        { error: "Forbidden: Only authorized Fee Desk / Accountant staff can record counter payments. Students & Parents must use verified online checkout." },
+        { status: 403 }
+      );
+    }
     const schoolId = assertTenantId(session.schoolId);
     const parsed = paySchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -32,15 +43,6 @@ export async function POST(req: NextRequest) {
     });
     if (!invoice) {
       return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
-    }
-    if (session.role === Role.STUDENT) {
-      const stu = await prisma.studentProfile.findFirst({
-        where: { schoolId, userId: session.userId },
-        select: { id: true },
-      });
-      if (!stu || invoice.studentId !== stu.id) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
     }
 
     const total = Number(invoice.totalAmount);

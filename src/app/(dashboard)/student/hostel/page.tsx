@@ -21,12 +21,16 @@ export default async function StudentHostelPage() {
 
   return (
     <StudentHostelClient
-      roomInfo={{
-        hostelName: alloc?.room.blockName ?? "Aryabhatta Hostel (Block B)",
-        roomNo: alloc?.room.roomNumber ?? "B-204",
-        bedNo: alloc?.bedNumber ?? "Bed 2",
-        messPlan: "Standard Veg + Egg Mess Plan",
-      }}
+      roomInfo={
+        alloc
+          ? {
+              hostelName: alloc.room.blockName,
+              roomNo: alloc.room.roomNumber,
+              bedNo: alloc.bedNumber,
+              messPlan: "Hostel Mess Plan Active",
+            }
+          : null
+      }
       passes={gatePasses.map((g) => ({
         id: g.id,
         reason: g.purpose,

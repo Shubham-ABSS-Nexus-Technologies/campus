@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { LifeBuoy, FileText, MessageSquare, Send, CheckCircle2 } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, LifeBuoy, FileText, MessageSquare, Send, CheckCircle2 } from "lucide-react";
 import { StudentTabs } from "./StudentTabs";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
 
@@ -15,12 +16,14 @@ interface TicketRow {
 
 export function StudentSupportClient({
   isCollege,
+  initialTab = "tickets",
   initialTickets,
 }: {
   isCollege: boolean;
+  initialTab?: string;
   initialTickets: TicketRow[];
 }) {
-  const [activeTab, setActiveTab] = useState("tickets");
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [tickets, setTickets] = useState(initialTickets);
   const [subject, setSubject] = useState("");
   const [category, setCategory] = useState("ACADEMIC");
@@ -30,6 +33,7 @@ export function StudentSupportClient({
   const [surveyRating, setSurveyRating] = useState("5");
   const [surveyFeedback, setSurveyFeedback] = useState("");
   const [toast, setToast] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
   const tabs = [
     { id: "tickets", label: "Campus Help Center", badge: tickets.length || undefined },
@@ -37,48 +41,78 @@ export function StudentSupportClient({
     { id: "feedback", label: "Feedback & Surveys" },
   ];
 
-  async function createTicket(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitTicketPayload(payload: { subject: string; category: string; description: string }, successMessage: string) {
     setToast("");
+    setErrorMsg("");
     try {
       const res = await fetch("/api/helpdesk", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject, category, description }),
+        body: JSON.stringify(payload),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setTickets((prev) => [
-          {
-            id: data.ticket?.id ?? `tk-${Date.now()}`,
-            subject,
-            category,
-            status: "OPEN",
-            createdAt: new Date().toISOString(),
-          },
-          ...prev,
-        ]);
-        setSubject("");
-        setDescription("");
-        setToast("Support ticket created.");
-      } else {
-        setToast("Ticket submitted.");
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(typeof data.error === "string" ? data.error : "Failed to submit request. Please ensure subject and details are filled cleanly.");
+        return false;
       }
+      setTickets((prev) => [
+        {
+          id: data.ticket?.id ?? `tk-${Date.now()}`,
+          subject: payload.subject,
+          category: payload.category,
+          status: "OPEN",
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      setToast(successMessage);
+      return true;
     } catch {
-      setToast("Ticket submitted.");
+      setErrorMsg("Network error while submitting request.");
+      return false;
     }
   }
 
-  function submitFormRequest(e: React.FormEvent) {
+  async function createTicket(e: React.FormEvent) {
     e.preventDefault();
-    setToast(`${formType} certificate / document request submitted to Admin Office.`);
-    setFormNote("");
+    const ok = await submitTicketPayload(
+      { subject, category, description },
+      "Support ticket created in Helpdesk."
+    );
+    if (ok) {
+      setSubject("");
+      setDescription("");
+    }
   }
 
-  function submitSurvey(e: React.FormEvent) {
+  async function submitFormRequest(e: React.FormEvent) {
     e.preventDefault();
-    setToast("Thank you! Your feedback has been recorded.");
-    setSurveyFeedback("");
+    const ok = await submitTicketPayload(
+      {
+        subject: `[Document Request] ${formType.replace(/_/g, " ")}`,
+        category: "DOCUMENT_REQUEST",
+        description: formNote,
+      },
+      `${formType.replace(/_/g, " ")} request saved & routed to Admin Office.`
+    );
+    if (ok) {
+      setFormNote("");
+    }
+  }
+
+  async function submitSurvey(e: React.FormEvent) {
+    e.preventDefault();
+    const ok = await submitTicketPayload(
+      {
+        subject: `[Campus Feedback] Rating ${surveyRating}/5`,
+        category: "FEEDBACK",
+        description: surveyFeedback,
+      },
+      "Thank you! Your feedback has been saved to Campus Helpdesk."
+    );
+    if (ok) {
+      setSurveyFeedback("");
+    }
   }
 
   return (
@@ -96,6 +130,12 @@ export function StudentSupportClient({
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-800 flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4" />
           {toast}
+        </div>
+      )}
+      {errorMsg && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-700 flex items-center gap-2">
+          <AlertCircle className="h-4 w-4" />
+          {errorMsg}
         </div>
       )}
 
@@ -181,6 +221,11 @@ export function StudentSupportClient({
               </div>
               <Button type="submit" className="w-full">Submit Request</Button>
             </form>
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <Link href="/student/certificates" className="text-xs font-semibold text-red-600 hover:underline">
+                View &amp; Print Already Issued Certificates →
+              </Link>
+            </div>
           </CardContent>
         </Card>
       )}

@@ -41,42 +41,56 @@ export function getDefaultModulesForType(type: InstitutionTypeValue): TenantModu
 
 export function getStudentNavItems(flags: TenantModuleFlags): NavItem[] {
   const items: NavItem[] = [
-    { label: "Dashboard", href: "/student", icon: "LayoutDashboard" },
-    { label: "My Profile", href: "/student/profile", icon: "IdCard" },
-    { label: "My Academics", href: "/student/classroom", icon: "BookOpen" },
-    { label: "Attendance", href: "/student/classroom?tab=attendance", icon: "CheckSquare" },
-    { label: "Timetable", href: "/student/classroom?tab=timetable", icon: "Calendar" },
-    { label: "Homework", href: "/student/classroom?tab=homework", icon: "FileText" },
-    { label: "Assignments", href: "/student/classroom?tab=assignments", icon: "FileSpreadsheet" },
-    { label: "Study Materials", href: "/student/classroom?tab=resources", icon: "BookOpen" },
-    { label: "Examinations", href: "/student/exams?tab=datesheet", icon: "GraduationCap" },
-    { label: "Results", href: "/student/exams?tab=results", icon: "Award" },
-    { label: "Fees", href: "/student/fees", icon: "CreditCard" },
+    { label: "Dashboard", href: "/student", icon: "LayoutDashboard", group: "Overview" },
+    { label: "My Profile", href: "/student/profile", icon: "IdCard", group: "Overview" },
+    { label: "Digital ID Card", href: "/student/id-card", icon: "QrCode", group: "Overview" },
+
+    { label: "My Classroom", href: "/student/classroom", icon: "BookOpen", group: "Academics" },
+    { label: "Attendance", href: "/student/attendance", icon: "CheckSquare", group: "Academics" },
+    { label: "Timetable", href: "/student/classroom?tab=timetable", icon: "Calendar", group: "Academics" },
+    { label: "Homework & Tasks", href: "/student/classroom?tab=homework", icon: "FileText", group: "Academics" },
+    { label: "Study Materials", href: "/student/academics", icon: "FileSpreadsheet", group: "Academics" },
+    { label: "Examinations", href: "/student/exams?tab=datesheet", icon: "GraduationCap", group: "Exams & Results" },
+    { label: "Online Quizzes", href: "/student/quizzes", icon: "ShieldCheck", group: "Exams & Results" },
+    { label: "Results & NEP Report", href: "/student/results", icon: "Award", group: "Exams & Results" },
   ];
 
+  if (flags.institutionType === "COLLEGE") {
+    items.push({ label: "Transcript / CGPA", href: "/student/transcript", icon: "GraduationCap", group: "Exams & Results" });
+  }
+
+  items.push({ label: "Fees & Receipts", href: "/student/fees", icon: "CreditCard", group: "Campus Life" });
+
   if (flags.hasLibrary) {
-    items.push({ label: "Library", href: "/student/library", icon: "Library" });
+    items.push({ label: "Library", href: "/student/library", icon: "Library", group: "Campus Life" });
   }
 
   if (flags.hasTransport) {
-    items.push({ label: "Transport", href: "/student/transport", icon: "Bus" });
+    items.push({ label: "Transport", href: "/student/transport", icon: "Bus", group: "Campus Life" });
   }
 
   if (flags.hasHostel) {
-    items.push({ label: "Hostel & Gate Pass", href: "/student/hostel", icon: "Building2" });
+    items.push({ label: "Hostel & Gate Pass", href: "/student/hostel", icon: "Building2", group: "Campus Life" });
   }
 
   if (flags.hasCourseRegistration || flags.hasPlacements) {
-    items.push({ label: "Courses & Placements", href: "/student/career", icon: "Briefcase" });
+    items.push({ label: "Electives & Career", href: "/student/career", icon: "Briefcase", group: "Campus Life" });
+  }
+
+  if (flags.hasPlacements) {
+    items.push({ label: "Placements Portal", href: "/placements", icon: "Briefcase", group: "Campus Life" });
   }
 
   items.push(
-    { label: "Events", href: "/student/calendar?tab=events", icon: "Sparkles" },
-    { label: "Certificates", href: "/student/support?tab=forms", icon: "FileBadge" },
-    { label: "Messages", href: "/student/messages", icon: "Megaphone" },
-    { label: "Notifications", href: "/student/messages?tab=alerts", icon: "Megaphone" },
-    { label: "Help & Support", href: "/student/support?tab=tickets", icon: "LifeBuoy" },
-    { label: "Settings", href: "/student/settings", icon: "Settings" }
+    { label: "Academic Calendar", href: "/calendar", icon: "Calendar", group: "Services" },
+    { label: "Events & Clubs", href: "/student/calendar?tab=events", icon: "Sparkles", group: "Services" },
+    { label: "My Certificates", href: "/student/certificates", icon: "FileBadge", group: "Services" },
+    { label: "Leave Requests", href: "/leaves", icon: "Calendar", group: "Services" },
+    { label: "Direct Messages", href: "/messages", icon: "Megaphone", group: "Communication" },
+    { label: "Alerts & Circulars", href: "/student/messages?tab=alerts", icon: "Megaphone", group: "Communication" },
+    { label: "Help & Support", href: "/student/support?tab=tickets", icon: "LifeBuoy", group: "Communication" },
+    { label: "Security / 2FA", href: "/profile/security", icon: "ShieldCheck", group: "Account" },
+    { label: "Settings", href: "/student/settings", icon: "Settings", group: "Account" }
   );
 
   return items;
@@ -84,20 +98,28 @@ export function getStudentNavItems(flags: TenantModuleFlags): NavItem[] {
 
 export function getTeacherNavItems(flags: TenantModuleFlags): NavItem[] {
   const items: NavItem[] = [
-    { label: "Home", href: "/teacher", icon: "LayoutDashboard" },
-    { label: "My Classes", href: "/teacher/classes", icon: "Users" },
-    { label: "Attendance & Leaves", href: "/teacher/attendance", icon: "CheckSquare" },
-    { label: "Assignments & Drive", href: "/teacher/assignments", icon: "BookOpen" },
-    { label: "Examinations", href: "/teacher/exams", icon: "GraduationCap" },
+    { label: "Teacher Hub", href: "/teacher", icon: "LayoutDashboard", group: "Overview" },
+    { label: "My Classes & Syllabus", href: "/teacher/classes", icon: "Users", group: "Academics" },
+    { label: "Attendance & Leaves", href: "/teacher/attendance", icon: "CheckSquare", group: "Academics" },
+    { label: "Assignments & Drive", href: "/teacher/assignments", icon: "BookOpen", group: "Academics" },
+    { label: "Study Material Vault", href: "/teacher/materials", icon: "FileText", group: "Academics" },
+    { label: "Examinations & Marks", href: "/teacher/exams", icon: "GraduationCap", group: "Academics" },
+    { label: "Online Quizzes", href: "/teacher/quizzes", icon: "ShieldCheck", group: "Academics" },
+    { label: "AI Co-Pilot & Papers", href: "/teacher/ai-assistant", icon: "Sparkles", badge: "AI", group: "Academics" },
   ];
 
   if (flags.hasLibrary) {
-    items.push({ label: "Library", href: "/teacher/library", icon: "Library" });
+    items.push({ label: "Library", href: "/teacher/library", icon: "Library", group: "Campus" });
   }
 
   items.push(
-    { label: "My Leave & HR", href: "/teacher/hr", icon: "Briefcase" },
-    { label: "Messages", href: "/teacher/messages", icon: "Megaphone" }
+    { label: "Academic Calendar", href: "/calendar", icon: "Calendar", group: "Campus" },
+    { label: "My Leave & HR", href: "/teacher/hr", icon: "Briefcase", group: "Campus" },
+    { label: "Direct Messages", href: "/messages", icon: "Megaphone", group: "Communication" },
+    { label: "Announcements", href: "/teacher/messages", icon: "Megaphone", group: "Communication" },
+    { label: "PTM Scheduler", href: "/ptm", icon: "Calendar", group: "Communication" },
+    { label: "Security / 2FA", href: "/profile/security", icon: "ShieldCheck", group: "Account" },
+    { label: "Settings", href: "/teacher/settings", icon: "Settings", group: "Account" }
   );
 
   return items;

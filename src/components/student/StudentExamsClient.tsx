@@ -73,8 +73,9 @@ export function StudentExamsClient({
 
   const totalObtained = marks.reduce((s, m) => s + m.marksObtained, 0);
   const totalMax = marks.reduce((s, m) => s + m.maxMarks, 0);
-  const pct = totalMax > 0 ? Math.round((totalObtained / totalMax) * 100) : 86;
-  const sgpa = (pct / 9.5).toFixed(2);
+  const hasMarks = marks.length > 0 && totalMax > 0;
+  const pct = hasMarks ? Math.round((totalObtained / totalMax) * 100) : 0;
+  const sgpa = hasMarks ? (pct / 9.5).toFixed(2) : "—";
 
   return (
     <div className="space-y-6">
@@ -128,23 +129,9 @@ export function StudentExamsClient({
                 </table>
               </div>
             ) : (
-              <div className="space-y-2 text-sm text-slate-600">
-                <p>No published exam datesheet yet. Sample upcoming schedule:</p>
-                <div className="grid gap-2 sm:grid-cols-2 pt-2">
-                  <div className="rounded-lg bg-slate-50 p-3 text-xs">
-                    <p className="font-semibold text-slate-900">
-                      {isCollege ? "Mid-Semester: Data Structures" : "Unit Test II: Mathematics"}
-                    </p>
-                    <p className="text-slate-500 mt-0.5">18 Mar · 09:30 AM – 12:30 PM · Hall A</p>
-                  </div>
-                  <div className="rounded-lg bg-slate-50 p-3 text-xs">
-                    <p className="font-semibold text-slate-900">
-                      {isCollege ? "Mid-Semester: Operating Systems" : "Unit Test II: Science"}
-                    </p>
-                    <p className="text-slate-500 mt-0.5">20 Mar · 09:30 AM – 12:30 PM · Hall A</p>
-                  </div>
-                </div>
-              </div>
+              <p className="py-4 text-sm text-slate-500">
+                No published exam datesheet yet. Check back once your school admin publishes the term schedule.
+              </p>
             )}
           </CardContent>
         </Card>
@@ -259,12 +246,14 @@ export function StudentExamsClient({
               ) : (
                 <div>
                   <p className="text-xs text-slate-500">Overall Percentage</p>
-                  <p className="text-xl font-bold text-emerald-700">{pct}%</p>
+                  <p className="text-xl font-bold text-emerald-700">{hasMarks ? `${pct}%` : "—"}</p>
                 </div>
               )}
               <div>
                 <p className="text-xs text-slate-500">Result Status</p>
-                <Badge variant="success" className="mt-1">PASS</Badge>
+                <Badge variant={hasMarks ? (pct >= 33 ? "success" : "danger") : "warning"} className="mt-1">
+                  {hasMarks ? (pct >= 33 ? "PASS" : "NEEDS IMPROVEMENT") : "PENDING"}
+                </Badge>
               </div>
             </div>
 

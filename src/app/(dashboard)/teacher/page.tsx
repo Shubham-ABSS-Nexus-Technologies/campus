@@ -109,10 +109,10 @@ export default async function TeacherDashboard() {
             <CheckSquare className="h-3.5 w-3.5" /> Mark Attendance
           </Link>
           <Link
-            href="/teacher/ai-tools"
+            href="/teacher/ai-assistant"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            <Sparkles className="h-3.5 w-3.5 text-red-600" /> AI Assistant
+            <Sparkles className="h-3.5 w-3.5 text-red-600" /> AI Co-Pilot
           </Link>
         </div>
       </div>

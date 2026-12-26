@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { Megaphone, Send } from "lucide-react";
+import Link from "next/link";
+import { Megaphone, MessageSquare, Send } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
 
 interface NoticeRow {
@@ -11,10 +12,21 @@ interface NoticeRow {
   publishedAt: string;
 }
 
+interface InboxMessageRow {
+  id: string;
+  senderLabel: string;
+  subject: string;
+  body: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
 export function TeacherMessagesClient({
   initialNotices,
+  inboxMessages = [],
 }: {
   initialNotices: NoticeRow[];
+  inboxMessages?: InboxMessageRow[];
 }) {
   const [notices, setNotices] = useState(initialNotices);
   const [title, setTitle] = useState("");
@@ -99,6 +111,39 @@ export function TeacherMessagesClient({
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <MessageSquare className="h-5 w-5 text-red-600" />
+            Student &amp; Parent Direct Inbox ({inboxMessages.length})
+          </CardTitle>
+          <Link href="/messages" className="text-xs font-semibold text-red-600 hover:underline">
+            Open Full Reply Inbox →
+          </Link>
+        </CardHeader>
+        <CardContent className="space-y-2.5">
+          {inboxMessages.length > 0 ? (
+            inboxMessages.map((m) => (
+              <div key={m.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3.5 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-bold text-slate-900">{m.subject}</p>
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant="outline">{m.senderLabel}</Badge>
+                    {!m.isRead && <Badge variant="warning">NEW</Badge>}
+                  </div>
+                </div>
+                <p className="text-xs text-slate-600 mt-1">{m.body}</p>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  {new Date(m.createdAt).toLocaleDateString("en-IN")}
+                </p>
+              </div>
+            ))
+          ) : (
+            <p className="text-sm text-slate-500">No direct messages received from students or parents yet.</p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

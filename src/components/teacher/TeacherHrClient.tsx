@@ -41,10 +41,14 @@ export function TeacherHrClient({
   const [reason, setReason] = useState("");
   const [msg, setMsg] = useState("");
 
-  const usedCount = leaves.filter((l) => l.status === "APPROVED").length;
-  const casualLeft = Math.max(0, 6 - usedCount);
-  const sickLeft = 6;
-  const dutyLeft = isCollege ? 8 : 4;
+  const approvedLeaves = leaves.filter((l) => l.status === "APPROVED");
+  const casualUsed = approvedLeaves.filter((l) => l.reason.startsWith("[CASUAL]") || !l.reason.startsWith("[")).length;
+  const sickUsed = approvedLeaves.filter((l) => l.reason.startsWith("[SICK]")).length;
+  const dutyUsed = approvedLeaves.filter((l) => l.reason.startsWith("[DUTY]") || l.reason.startsWith("[OD]")).length;
+
+  const casualLeft = Math.max(0, 6 - casualUsed);
+  const sickLeft = Math.max(0, 6 - sickUsed);
+  const dutyLeft = Math.max(0, (isCollege ? 8 : 4) - dutyUsed);
 
   const tabs = [
     { id: "leave", label: "Apply & Track Leave", badge: leaves.length || undefined },
@@ -97,14 +101,14 @@ export function TeacherHrClient({
           <div className="grid gap-4 sm:grid-cols-3">
             <Card>
               <CardContent className="p-4">
-                <p className="text-xs text-slate-500">Casual Leave Balance</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">{casualLeft} days</p>
+                <p className="text-xs text-slate-500">Casual Leave Remaining</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">{casualLeft} / 6 days</p>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
-                <p className="text-xs text-slate-500">Sick Leave Balance</p>
-                <p className="text-2xl font-bold text-emerald-700 mt-1">{sickLeft} days</p>
+                <p className="text-xs text-slate-500">Sick Leave Remaining</p>
+                <p className="text-2xl font-bold text-emerald-700 mt-1">{sickLeft} / 6 days</p>
               </CardContent>
             </Card>
             <Card>

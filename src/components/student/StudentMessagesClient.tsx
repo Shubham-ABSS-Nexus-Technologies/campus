@@ -17,6 +17,7 @@ interface TeacherMessageRow {
   subject: string;
   description: string;
   status: string;
+  counterpart?: string;
   createdAt: string;
 }
 
@@ -48,31 +49,38 @@ export function StudentMessagesClient({
   async function sendMessage(e: React.FormEvent) {
     e.preventDefault();
     setToast("");
+    if (!teacherId) {
+      setToast("No active teacher available to receive messages.");
+      return;
+    }
     const teacherName = teachers.find((t) => t.id === teacherId)?.name ?? "Teacher";
-    const fullSubject = `[To ${teacherName}] ${subject}`;
-    const res = await fetch("/api/helpdesk", {
+    const res = await fetch("/api/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        subject: fullSubject,
-        category: "TEACHER_MESSAGE",
-        description: body,
+        recipientId: teacherId,
+        subject,
+        body,
       }),
     });
+    const data = await res.json();
     if (res.ok) {
       setMessages((prev) => [
         {
-          id: `msg-${Date.now()}`,
-          subject: fullSubject,
+          id: data.message?.id ?? `msg-${Date.now()}`,
+          subject,
           description: body,
-          status: "OPEN",
+          status: "SENT",
+          counterpart: `To: ${teacherName}`,
           createdAt: new Date().toISOString(),
         },
         ...prev,
       ]);
       setSubject("");
       setBody("");
-      setToast(`Message sent to ${teacherName}.`);
+      setToast(`Direct message sent to ${teacherName}.`);
+    } else {
+      setToast(data.error ?? "Failed to send message.");
     }
   }
 
@@ -110,7 +118,10 @@ export function StudentMessagesClient({
                   <div key={m.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3.5 text-sm">
                     <div className="flex items-center justify-between gap-2">
                       <p className="font-bold text-slate-900">{m.subject}</p>
-                      <Badge variant={m.status === "RESOLVED" ? "success" : "outline"}>{m.status}</Badge>
+                      <div className="flex items-center gap-1.5">
+                        {m.counterpart && <Badge variant="outline">{m.counterpart}</Badge>}
+                        <Badge variant={m.status === "READ" || m.status === "SENT" ? "success" : "warning"}>{m.status}</Badge>
+                      </div>
                     </div>
                     <p className="text-xs text-slate-600 mt-1">{m.description}</p>
                     <p className="text-[11px] text-slate-400 mt-1">
