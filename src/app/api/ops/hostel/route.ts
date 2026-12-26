@@ -27,6 +27,10 @@ export async function POST(req: NextRequest) {
 
     if (body.action === "ALLOCATE") {
       const alloc = await prisma.$transaction(async (tx) => {
+        // Hostel residents cannot hold a Bus Transport pass simultaneously
+        await tx.studentTransport.deleteMany({
+          where: { schoolId, studentId: String(body.studentId) },
+        });
         const created = await tx.hostelAllocation.create({
           data: {
             schoolId,

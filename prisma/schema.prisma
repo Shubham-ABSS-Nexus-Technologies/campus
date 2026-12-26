@@ -1126,6 +1126,7 @@ model BusRoute {
   vehicleNumber String    @map("vehicle_number")
   driverName    String    @map("driver_name")
   driverPhone   String    @map("driver_phone")
+  monthlyFee    Decimal   @default(0) @db.Decimal(10, 2) @map("monthly_fee")
   stops         Json      // Array of { name: string, pickupTime: string, dropTime: string }
   latitude      Decimal?  @db.Decimal(9, 6)
   longitude     Decimal?  @db.Decimal(9, 6)
@@ -1145,12 +1146,13 @@ model BusRoute {
 }
 
 model StudentTransport {
-  id         String @id @default(cuid())
-  schoolId   String @map("school_id")
-  studentId  String @unique @map("student_id")
-  routeId    String @map("route_id")
-  stopName   String @map("stop_name")
-  pickupTime String @map("pickup_time")
+  id         String   @id @default(cuid())
+  schoolId   String   @map("school_id")
+  studentId  String   @unique @map("student_id")
+  routeId    String   @map("route_id")
+  stopName   String   @map("stop_name")
+  pickupTime String   @map("pickup_time")
+  monthlyFee Decimal? @db.Decimal(10, 2) @map("monthly_fee")
 
   school  School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)

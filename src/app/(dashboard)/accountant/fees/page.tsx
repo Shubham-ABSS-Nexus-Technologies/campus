@@ -45,7 +45,8 @@ export default async function AccountantFeesPage() {
       include: {
         section: { include: { classLevel: true } },
         user: { select: { phone: true, email: true } },
-        transport: { include: { route: { select: { routeName: true } } } },
+        hostelAllocations: { select: { id: true }, take: 1 },
+        transport: { include: { route: { select: { routeName: true, monthlyFee: true } } } },
       },
       orderBy: [{ section: { classLevel: { displayOrder: "asc" } } }, { firstName: "asc" }],
     }),
@@ -134,8 +135,13 @@ export default async function AccountantFeesPage() {
           classLevelId: st.section.classLevelId,
           className: `${st.section.classLevel.name}-${st.section.name}`,
           phone: st.user.phone || st.user.email,
-          transportRouteName: st.transport?.route?.routeName ?? null,
-          transportStopName: st.transport?.stopName ?? null,
+          isHostelResident: st.hostelAllocations.length > 0,
+          transportRouteName: st.hostelAllocations.length === 0 ? st.transport?.route?.routeName ?? null : null,
+          transportStopName: st.hostelAllocations.length === 0 ? st.transport?.stopName ?? null : null,
+          transportMonthlyFee:
+            st.hostelAllocations.length === 0 && st.transport
+              ? Number(st.transport.monthlyFee ?? st.transport.route.monthlyFee ?? 0)
+              : 0,
         }))}
         initialConcessions={concessions.map((c) => ({
           id: c.id,

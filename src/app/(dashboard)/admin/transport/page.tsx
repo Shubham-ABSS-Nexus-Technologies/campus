@@ -13,12 +13,16 @@ export default async function AdminTransportPage() {
     prisma.busRoute.findMany({ where: { schoolId }, orderBy: { routeName: "asc" } }),
     prisma.studentProfile.findMany({
       where: { schoolId, status: "ACTIVE" },
-      include: { section: { include: { classLevel: true } } },
+      include: {
+        section: { include: { classLevel: true } },
+        hostelAllocations: { select: { id: true }, take: 1 },
+      },
       orderBy: { firstName: "asc" },
     }),
     prisma.studentTransport.findMany({
       where: { schoolId },
       include: { student: true, route: true },
+      orderBy: { stopName: "asc" },
     }),
   ]);
 
@@ -27,7 +31,9 @@ export default async function AdminTransportPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Transport &amp; Bus Route Manager</h1>
-          <p className="text-sm text-slate-500">Manage school buses, drivers, pickup stops, and student route assignments.</p>
+          <p className="text-sm text-slate-500">
+            Manage school buses, monthly transport fees, drivers, and student allocations (Hostel residents are automatically excluded).
+          </p>
         </div>
         <BulkExcelImport type="transport" />
       </div>
@@ -38,6 +44,7 @@ export default async function AdminTransportPage() {
           vehicleNumber: r.vehicleNumber,
           driverName: r.driverName,
           driverPhone: r.driverPhone,
+          monthlyFee: Number(r.monthlyFee),
           tripStatus: r.tripStatus,
           currentStop: r.currentStop,
           latitude: r.latitude ? Number(r.latitude) : null,
@@ -45,13 +52,16 @@ export default async function AdminTransportPage() {
         }))}
         students={students.map((s) => ({
           id: s.id,
-          label: `${s.firstName} ${s.lastName} (${s.section.classLevel.name}-${s.section.name})`,
+          label: `${s.firstName} ${s.lastName} (${s.section.classLevel.name}-${s.section.name}) · ${s.admissionNumber}`,
+          isHostelResident: s.hostelAllocations.length > 0,
         }))}
         assignments={assignments.map((a) => ({
           id: a.id,
           studentName: `${a.student.firstName} ${a.student.lastName}`,
           routeName: a.route.routeName,
           stopName: a.stopName,
+          pickupTime: a.pickupTime,
+          monthlyFee: Number(a.monthlyFee ?? a.route.monthlyFee),
         }))}
       />
     </div>

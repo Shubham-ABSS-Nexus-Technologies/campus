@@ -190,7 +190,11 @@ export default async function StudentDashboard() {
             <CardContent className="p-5 flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-medium text-slate-500">School Transport</p>
-                {student?.transport ? (
+                {(student?.hostelAllocations?.length ?? 0) > 0 ? (
+                  <p className="text-xs font-semibold text-amber-700 mt-1">
+                    Hostel Resident (No Transport)
+                  </p>
+                ) : student?.transport ? (
                   <>
                     <p className="text-sm font-bold text-slate-900 mt-1">
                       {student.transport.route.routeName} · {student.transport.route.vehicleNumber}
@@ -203,7 +207,11 @@ export default async function StudentDashboard() {
                   <p className="text-sm font-bold text-slate-700 mt-1">Not Assigned</p>
                 )}
                 <Link href="/student/transport" className="text-xs font-semibold text-red-600 hover:underline mt-1 inline-block">
-                  {student?.transport ? "View Full Route & Driver Details →" : "Browse Bus Routes →"}
+                  {(student?.hostelAllocations?.length ?? 0) > 0
+                    ? "Hostel Details →"
+                    : student?.transport
+                    ? "View Full Route & Driver Details →"
+                    : "Browse Bus Routes →"}
                 </Link>
               </div>
               <Bus className="h-8 w-8 text-blue-600 shrink-0" />

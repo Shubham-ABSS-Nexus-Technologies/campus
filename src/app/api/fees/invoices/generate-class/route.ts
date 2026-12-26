@@ -62,7 +62,8 @@ export async function POST(req: NextRequest) {
         },
         include: {
           section: { select: { classLevelId: true } },
-          transport: { include: { route: { select: { isActive: true } } } },
+          hostelAllocations: { select: { id: true }, take: 1 },
+          transport: { include: { route: { select: { isActive: true, monthlyFee: true } } } },
         },
       }),
       applyScholarships
@@ -113,17 +114,24 @@ export async function POST(req: NextRequest) {
           continue;
         }
 
-        const items = [...(structuresByClass.get(stu.section.classLevelId) ?? [])];
+        const isHostelResident = stu.hostelAllocations.length > 0;
+        const items = [...(structuresByClass.get(stu.section.classLevelId) ?? [])].filter(
+          (item) => !(isHostelResident && transportFeeHead && item.feeHeadId === transportFeeHead.id)
+        );
+        const studentTransportAmt = stu.transport
+          ? Number(stu.transport.monthlyFee ?? stu.transport.route.monthlyFee ?? transportFeeAmount)
+          : 0;
         if (
+          !isHostelResident &&
           includeTransport &&
           transportFeeHead &&
-          transportFeeAmount > 0 &&
+          studentTransportAmt > 0 &&
           stu.transport?.route?.isActive &&
           !items.some((i) => i.feeHeadId === transportFeeHead.id)
         ) {
           items.push({
             feeHeadId: transportFeeHead.id,
-            amount: transportFeeAmount,
+            amount: studentTransportAmt,
           });
         }
 

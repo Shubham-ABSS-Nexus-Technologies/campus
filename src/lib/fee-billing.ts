@@ -24,9 +24,21 @@ export async function createFullYearInvoiceForStudent(
     include: {
       section: { select: { classLevelId: true, classLevel: { select: { name: true } } } },
       academicYear: { select: { id: true, name: true, endDate: true } },
+      hostelAllocations: { select: { id: true }, take: 1 },
+      transport: { include: { route: { select: { isActive: true, monthlyFee: true } } } },
     },
   });
   if (!student) return { created: false as const, reason: "Student not found" };
+
+  const isHostelResident = student.hostelAllocations.length > 0;
+  const studentAnnualTransport =
+    !isHostelResident && student.transport?.route?.isActive
+      ? Math.round(Number(student.transport.monthlyFee ?? student.transport.route.monthlyFee ?? 0) * 12 * 100) / 100
+      : 0;
+  const effectiveTransportAnnual =
+    isHostelResident
+      ? 0
+      : options?.transportAnnualAmount ?? studentAnnualTransport;
 
   const title = options?.title?.trim() || `Full Academic Year Fee (${student.academicYear.name})`;
   const existing = await prisma.feeInvoice.findFirst({
@@ -48,7 +60,7 @@ export async function createFullYearInvoiceForStudent(
     options?.applyScholarships !== false
       ? prisma.feeConcession.findMany({ where: { schoolId, studentId: student.id } })
       : Promise.resolve([]),
-    options?.transportAnnualAmount && options.transportAnnualAmount > 0
+    effectiveTransportAnnual > 0
       ? prisma.feeHead.upsert({
           where: { schoolId_name: { schoolId, name: "Transport Fee" } },
           update: {},
@@ -57,23 +69,24 @@ export async function createFullYearInvoiceForStudent(
       : Promise.resolve(null),
   ]);
 
-  const items: Array<{ feeHeadId: string; amount: number }> = structures.map((s) => {
-    const mult = ANNUAL_MULTIPLIER[s.frequency] ?? 1;
-    return {
-      feeHeadId: s.feeHeadId,
-      amount: Math.round(Number(s.amount) * mult * 100) / 100,
-    };
-  });
+  const items: Array<{ feeHeadId: string; amount: number }> = structures
+    .filter((s) => !(isHostelResident && s.feeHead.name.toLowerCase().includes("transport")))
+    .map((s) => {
+      const mult = ANNUAL_MULTIPLIER[s.frequency] ?? 1;
+      return {
+        feeHeadId: s.feeHeadId,
+        amount: Math.round(Number(s.amount) * mult * 100) / 100,
+      };
+    });
 
   if (
     transportFeeHead &&
-    options?.transportAnnualAmount &&
-    options.transportAnnualAmount > 0 &&
+    effectiveTransportAnnual > 0 &&
     !items.some((i) => i.feeHeadId === transportFeeHead.id)
   ) {
     items.push({
       feeHeadId: transportFeeHead.id,
-      amount: Math.round(options.transportAnnualAmount * 100) / 100,
+      amount: effectiveTransportAnnual,
     });
   }
 

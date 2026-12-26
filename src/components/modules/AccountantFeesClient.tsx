@@ -51,8 +51,10 @@ interface StudentRow {
   classLevelId: string;
   className: string;
   phone: string;
+  isHostelResident: boolean;
   transportRouteName: string | null;
   transportStopName: string | null;
+  transportMonthlyFee: number;
 }
 
 interface ConcessionRow {
@@ -297,7 +299,11 @@ export function AccountantFeesClient({
   // Compute Selected Student's Class Full Academic Year Fee Plan
   const selectedStudentAnnualPlan = useMemo(() => {
     if (!selectedStudent) return { gross: 0, net: 0, discount: 0, items: [] as Array<{ name: string; annual: number; detail: string }> };
-    const classRules = structures.filter((s) => s.classLevelId === selectedStudent.classLevelId);
+    const classRules = structures.filter(
+      (s) =>
+        s.classLevelId === selectedStudent.classLevelId &&
+        !(selectedStudent.isHostelResident && s.feeHeadName.toLowerCase().includes("transport"))
+    );
     const items = classRules.map((r) => {
       const mult = FREQ_MULTIPLIER[r.frequency] ?? 1;
       const annual = Math.round(r.amount * mult * 100) / 100;
@@ -307,6 +313,17 @@ export function AccountantFeesClient({
         detail: `${formatCurrencyINR(r.amount)} × ${mult} (${r.frequency})`,
       };
     });
+    if (
+      !selectedStudent.isHostelResident &&
+      selectedStudent.transportMonthlyFee > 0 &&
+      !items.some((it) => it.name.toLowerCase().includes("transport"))
+    ) {
+      items.push({
+        name: `Transport Fee (${selectedStudent.transportRouteName ?? "Bus"})`,
+        annual: Math.round(selectedStudent.transportMonthlyFee * 12 * 100) / 100,
+        detail: `${formatCurrencyINR(selectedStudent.transportMonthlyFee)} × 12 (MONTHLY)`,
+      });
+    }
     const gross = items.reduce((s, i) => s + i.annual, 0);
     let discount = 0;
     for (const c of selectedStudentConcessions) {
@@ -969,11 +986,19 @@ export function AccountantFeesClient({
                           Adm #{selectedStudent.admissionNumber} · Roll #{selectedStudent.rollNumber} · Contact: {selectedStudent.phone}
                         </p>
                         <div className="mt-2 flex flex-wrap gap-1.5">
-                          {selectedStudent.transportRouteName && (
-                            <Badge variant="outline">
-                              Bus: {selectedStudent.transportRouteName}{selectedStudent.transportStopName ? ` (${selectedStudent.transportStopName})` : ""}
+                          {selectedStudent.isHostelResident ? (
+                            <Badge variant="warning">
+                              Hostel Resident (Transport Fee Exempt)
                             </Badge>
-                          )}
+                          ) : selectedStudent.transportRouteName ? (
+                            <Badge variant="outline">
+                              Bus: {selectedStudent.transportRouteName}
+                              {selectedStudent.transportStopName ? ` (${selectedStudent.transportStopName})` : ""}
+                              {selectedStudent.transportMonthlyFee > 0
+                                ? ` · ${formatCurrencyINR(selectedStudent.transportMonthlyFee)}/mo`
+                                : ""}
+                            </Badge>
+                          ) : null}
                           {selectedStudentConcessions.map((c) => (
                             <Badge key={c.id} variant="success">
                               Scholarship: {c.title} ({c.discountType === "PERCENTAGE" ? `${c.discountValue}%` : formatCurrencyINR(c.discountValue)} OFF)
