@@ -10,20 +10,26 @@ export default async function TeacherAttendancePage({
   const params = await searchParams;
   const { schoolId, flags } = await getTeacherContext();
 
-  const [sections, history, leaves] = await Promise.all([
+  const [sections, subjects, history, leaves] = await Promise.all([
     prisma.section.findMany({
       where: { schoolId },
       include: { classLevel: true },
       orderBy: [{ classLevel: { displayOrder: "asc" } }, { name: "asc" }],
+    }),
+    prisma.subject.findMany({
+      where: { schoolId },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
     }),
     prisma.attendanceRecord.findMany({
       where: { schoolId },
       include: {
         student: { select: { firstName: true, lastName: true } },
         section: { include: { classLevel: true } },
+        subject: { select: { name: true } },
       },
       orderBy: { date: "desc" },
-      take: 60,
+      take: 80,
     }),
     prisma.leaveApplication.findMany({
       where: { schoolId, studentId: { not: null } },
@@ -45,13 +51,16 @@ export default async function TeacherAttendancePage({
         id: s.id,
         label: `${s.classLevel.name} - ${s.name}`,
       }))}
+      subjects={subjects}
       defaultSectionId={params.sectionId}
       history={history.map((h) => ({
         id: h.id,
         date: h.date.toISOString(),
         studentName: `${h.student.firstName} ${h.student.lastName}`,
         sectionLabel: `${h.section.classLevel.name} - ${h.section.name}`,
+        subjectName: h.subject?.name ?? null,
         status: h.status,
+        lateMinutes: h.lateMinutes ?? null,
         remarks: h.remarks,
       }))}
       initialLeaves={leaves.map((l) => ({

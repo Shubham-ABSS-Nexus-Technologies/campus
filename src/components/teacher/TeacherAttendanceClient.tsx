@@ -11,7 +11,9 @@ interface HistoryRow {
   date: string;
   studentName: string;
   sectionLabel: string;
+  subjectName: string | null;
   status: string;
+  lateMinutes: number | null;
   remarks: string | null;
 }
 
@@ -29,6 +31,7 @@ export function TeacherAttendanceClient({
   isCollege,
   initialTab = "mark",
   sections,
+  subjects = [],
   defaultSectionId,
   history,
   initialLeaves,
@@ -36,6 +39,7 @@ export function TeacherAttendanceClient({
   isCollege: boolean;
   initialTab?: string;
   sections: Array<{ id: string; label: string }>;
+  subjects?: Array<{ id: string; name: string }>;
   defaultSectionId?: string;
   history: HistoryRow[];
   initialLeaves: LeaveRow[];
@@ -56,14 +60,16 @@ export function TeacherAttendanceClient({
   }, [history, fromDate, toDate]);
 
   function exportCsv() {
-    const header = "Date,Student,Class,Status,Remarks\n";
+    const header = "Date,Student,Class,Mode/Subject,Status,LateMinutes,Remarks\n";
     const rows = filteredHistory
       .map((r) =>
         [
           r.date.slice(0, 10),
           `"${r.studentName.replace(/"/g, '""')}"`,
           `"${r.sectionLabel}"`,
+          `"${r.subjectName ?? "Daily Roll Call"}"`,
           r.status,
+          r.lateMinutes ?? "",
           `"${(r.remarks ?? "").replace(/"/g, '""')}"`,
         ].join(",")
       )
@@ -118,7 +124,12 @@ export function TeacherAttendanceClient({
       )}
 
       {activeTab === "mark" && (
-        <AttendanceRegisterClient sections={sections} defaultSectionId={defaultSectionId} />
+        <AttendanceRegisterClient
+          sections={sections}
+          subjects={subjects}
+          defaultSectionId={defaultSectionId}
+          defaultMode={isCollege ? "SUBJECT_WISE" : "DAILY"}
+        />
       )}
 
       {activeTab === "history" && (
@@ -141,7 +152,7 @@ export function TeacherAttendanceClient({
                     <tr>
                       <th className="py-2 pr-4">Date</th>
                       <th className="py-2 pr-4">Student</th>
-                      <th className="py-2 pr-4">Class / Batch</th>
+                      <th className="py-2 pr-4">Class / Mode</th>
                       <th className="py-2 pr-4">Status</th>
                       <th className="py-2">Remarks</th>
                     </tr>
@@ -153,10 +164,12 @@ export function TeacherAttendanceClient({
                           {new Date(h.date).toLocaleDateString("en-IN")}
                         </td>
                         <td className="py-2 pr-4 font-semibold text-slate-900">{h.studentName}</td>
-                        <td className="py-2 pr-4 text-xs text-slate-600">{h.sectionLabel}</td>
+                        <td className="py-2 pr-4 text-xs text-slate-600">
+                          {h.sectionLabel} · {h.subjectName ?? "Daily"}
+                        </td>
                         <td className="py-2 pr-4">
                           <Badge variant={h.status === "PRESENT" ? "success" : h.status === "LATE" ? "warning" : "danger"}>
-                            {h.status}
+                            {h.status === "LATE" && h.lateMinutes ? `LATE (${h.lateMinutes}m late)` : h.status}
                           </Badge>
                         </td>
                         <td className="py-2 text-xs text-slate-500">{h.remarks ?? "—"}</td>

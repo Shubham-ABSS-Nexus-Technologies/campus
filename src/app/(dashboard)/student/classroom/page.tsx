@@ -31,8 +31,9 @@ export default async function StudentClassroomPage({
     student
       ? prisma.attendanceRecord.findMany({
           where: { schoolId, studentId: student.id },
+          include: { subject: { select: { name: true } } },
           orderBy: { date: "desc" },
-          take: 30,
+          take: 60,
         })
       : [],
     student
@@ -99,6 +100,8 @@ export default async function StudentClassroomPage({
         id: a.id,
         date: a.date.toISOString(),
         status: a.status,
+        lateMinutes: a.lateMinutes ?? null,
+        subjectName: a.subject?.name ?? null,
         remarks: a.remarks,
       }))}
       courses={courses.map((c) => ({

@@ -552,11 +552,12 @@ model Subject {
   createdAt DateTime    @default(now()) @map("created_at")
   updatedAt DateTime    @updatedAt @map("updated_at")
 
-  school         School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  classSubjects  ClassSubject[]
-  timetableSlots TimetableSlot[]
-  examSchedules  ExamSchedule[]
-  homeworks      Homework[]
+  school            School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classSubjects     ClassSubject[]
+  timetableSlots    TimetableSlot[]
+  examSchedules     ExamSchedule[]
+  homeworks         Homework[]
+  attendanceRecords AttendanceRecord[]
 
   @@unique([schoolId, code])
   @@index([schoolId])
@@ -767,8 +768,10 @@ model AttendanceRecord {
   academicYearId String           @map("academic_year_id")
   sectionId      String           @map("section_id")
   studentId      String           @map("student_id")
+  subjectId      String?          @map("subject_id") // null = Daily Once Attendance, non-null = Subject-Wise Attendance
   date           DateTime         @db.Date
   status         AttendanceStatus
+  lateMinutes    Int?             @map("late_minutes") // Minutes late when status = LATE
   markedById     String           @map("marked_by_id")
   remarks        String?
   alertSentAt    DateTime?        @map("alert_sent_at") // Timestamp when absent SMS/push alert fired
@@ -779,9 +782,11 @@ model AttendanceRecord {
   academicYear AcademicYear   @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
   section      Section        @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject      Subject?       @relation(fields: [subjectId], references: [id], onDelete: SetNull)
   markedBy     User           @relation("AttendanceMarker", fields: [markedById], references: [id], onDelete: Cascade)
 
-  @@unique([schoolId, studentId, date])
+  @@unique([schoolId, studentId, date, subjectId])
+  @@index([schoolId, studentId, date])
   @@index([schoolId, sectionId, date])
   @@index([schoolId, date, status])
   @@map("attendance_records")

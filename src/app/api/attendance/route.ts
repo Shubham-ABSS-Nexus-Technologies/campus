@@ -8,11 +8,13 @@ import { sendWhatsAppMessage } from "@/lib/whatsapp";
 
 const attendanceBatchSchema = z.object({
   sectionId: z.string().min(1),
+  subjectId: z.string().nullable().optional(),
   date: z.string().min(10),
   records: z.array(
     z.object({
       studentId: z.string().min(1),
       status: z.nativeEnum(AttendanceStatus),
+      lateMinutes: z.coerce.number().int().min(1).max(300).nullable().optional(),
       remarks: z.string().optional(),
     })
   ),
@@ -23,6 +25,8 @@ export async function GET(req: NextRequest) {
     const session = await requireAuth([Role.SCHOOL_ADMIN, Role.TEACHER]);
     const schoolId = assertTenantId(session.schoolId);
     const sectionId = req.nextUrl.searchParams.get("sectionId");
+    const rawSubjectId = req.nextUrl.searchParams.get("subjectId");
+    const cleanSubjectId = rawSubjectId && rawSubjectId.trim() ? rawSubjectId.trim() : null;
     const dateStr = req.nextUrl.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
 
     if (!sectionId) {
@@ -38,7 +42,7 @@ export async function GET(req: NextRequest) {
         orderBy: { rollNumber: "asc" },
       }),
       prisma.attendanceRecord.findMany({
-        where: { schoolId, sectionId, date: targetDate },
+        where: { schoolId, sectionId, date: targetDate, subjectId: cleanSubjectId },
       }),
     ]);
 
@@ -51,11 +55,13 @@ export async function GET(req: NextRequest) {
         name: `${s.firstName} ${s.lastName}`,
         admissionNumber: s.admissionNumber,
         status: rec?.status ?? AttendanceStatus.PRESENT,
+        lateMinutes: rec?.lateMinutes ?? null,
+        remarks: rec?.remarks ?? "",
         alertSentAt: rec?.alertSentAt ?? null,
       };
     });
 
-    return NextResponse.json({ roster, date: dateStr });
+    return NextResponse.json({ roster, date: dateStr, subjectId: cleanSubjectId });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -70,7 +76,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
     }
 
-    const { sectionId, date, records } = parsed.data;
+    const { sectionId, subjectId, date, records } = parsed.data;
+    const cleanSubjectId = subjectId && subjectId.trim() ? subjectId.trim() : null;
     const section = await prisma.section.findFirst({
       where: { id: sectionId, schoolId },
     });
@@ -87,32 +94,45 @@ export async function POST(req: NextRequest) {
     await prisma.$transaction(async (tx) => {
       for (const r of records) {
         const isAbsent = r.status === AttendanceStatus.ABSENT;
-        await tx.attendanceRecord.upsert({
+        const lateMins = r.status === AttendanceStatus.LATE ? (r.lateMinutes ?? null) : null;
+        const existingRec = await tx.attendanceRecord.findFirst({
           where: {
-            schoolId_studentId_date: {
-              schoolId,
-              studentId: r.studentId,
-              date: targetDate,
-            },
-          },
-          update: {
-            status: r.status,
-            markedById: session.userId,
-            remarks: r.remarks,
-            ...(isAbsent ? { alertSentAt: now } : {}),
-          },
-          create: {
             schoolId,
-            academicYearId: section.academicYearId,
-            sectionId,
             studentId: r.studentId,
             date: targetDate,
-            status: r.status,
-            markedById: session.userId,
-            remarks: r.remarks,
-            alertSentAt: isAbsent ? now : null,
+            subjectId: cleanSubjectId,
           },
+          select: { id: true },
         });
+
+        if (existingRec) {
+          await tx.attendanceRecord.update({
+            where: { id: existingRec.id },
+            data: {
+              status: r.status,
+              lateMinutes: lateMins,
+              markedById: session.userId,
+              remarks: r.remarks,
+              ...(isAbsent ? { alertSentAt: now } : {}),
+            },
+          });
+        } else {
+          await tx.attendanceRecord.create({
+            data: {
+              schoolId,
+              academicYearId: section.academicYearId,
+              sectionId,
+              studentId: r.studentId,
+              subjectId: cleanSubjectId,
+              date: targetDate,
+              status: r.status,
+              lateMinutes: lateMins,
+              markedById: session.userId,
+              remarks: r.remarks,
+              alertSentAt: isAbsent ? now : null,
+            },
+          });
+        }
 
         if (isAbsent) {
           absentAlerts.push(r.studentId);

@@ -22,6 +22,8 @@ interface AttendanceItem {
   id: string;
   date: string;
   status: string;
+  lateMinutes?: number | null;
+  subjectName?: string | null;
   remarks: string | null;
 }
 
@@ -320,14 +322,28 @@ export function StudentClassroomClient({
             </CardHeader>
             <CardContent className="space-y-3">
               {attendance.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
+                <div className="divide-y divide-slate-100">
                   {attendance.map((rec) => (
-                    <Badge
-                      key={rec.id}
-                      variant={rec.status === "PRESENT" ? "success" : rec.status === "LATE" ? "warning" : "danger"}
-                    >
-                      {new Date(rec.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}: {rec.status}
-                    </Badge>
+                    <div key={rec.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-slate-900">
+                          {new Date(rec.date).toLocaleDateString("en-IN", {
+                            weekday: "short",
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </span>
+                        <Badge variant="outline">{rec.subjectName ?? "Daily"}</Badge>
+                      </div>
+                      <Badge
+                        variant={rec.status === "PRESENT" ? "success" : rec.status === "LATE" ? "warning" : "danger"}
+                      >
+                        {rec.status === "LATE" && rec.lateMinutes
+                          ? `LATE (${rec.lateMinutes}m late)`
+                          : rec.status}
+                      </Badge>
+                    </div>
                   ))}
                 </div>
               ) : (

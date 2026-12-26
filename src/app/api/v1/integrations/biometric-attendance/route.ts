@@ -60,20 +60,30 @@ export async function POST(req: NextRequest) {
       d.setHours(0, 0, 0, 0);
       const status = p?.status === "LATE" ? AttendanceStatus.LATE : AttendanceStatus.PRESENT;
 
-      await prisma.attendanceRecord.upsert({
-        where: { schoolId_studentId_date: { schoolId, studentId: stu.id, date: d } },
-        update: { status, remarks: p?.punchTime ? `Biometric Punch ${p.punchTime}` : "Biometric" },
-        create: {
-          schoolId,
-          academicYearId: stu.academicYearId,
-          sectionId: stu.sectionId,
-          studentId: stu.id,
-          date: d,
-          status,
-          markedById: adminUser.id,
-          remarks: p?.punchTime ? `Biometric Punch ${p.punchTime}` : "Biometric",
-        },
+      const existing = await prisma.attendanceRecord.findFirst({
+        where: { schoolId, studentId: stu.id, date: d, subjectId: null },
+        select: { id: true },
       });
+      if (existing) {
+        await prisma.attendanceRecord.update({
+          where: { id: existing.id },
+          data: { status, remarks: p?.punchTime ? `Biometric Punch ${p.punchTime}` : "Biometric" },
+        });
+      } else {
+        await prisma.attendanceRecord.create({
+          data: {
+            schoolId,
+            academicYearId: stu.academicYearId,
+            sectionId: stu.sectionId,
+            studentId: stu.id,
+            subjectId: null,
+            date: d,
+            status,
+            markedById: adminUser.id,
+            remarks: p?.punchTime ? `Biometric Punch ${p.punchTime}` : "Biometric",
+          },
+        });
+      }
       processedCount++;
     }
 

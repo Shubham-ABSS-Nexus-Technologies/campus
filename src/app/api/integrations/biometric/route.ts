@@ -70,26 +70,36 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "No admin user found for school" }, { status: 400 });
       }
 
-      await prisma.attendanceRecord.upsert({
+      const existing = await prisma.attendanceRecord.findFirst({
         where: {
-          schoolId_studentId_date: {
-            schoolId: school.id,
-            studentId: student.id,
-            date: targetDate,
-          },
-        },
-        update: { status: attStatus, remarks: `RFID (${deviceId ?? "RFID-01"})` },
-        create: {
           schoolId: school.id,
-          academicYearId: student.academicYearId,
-          sectionId: student.sectionId,
           studentId: student.id,
           date: targetDate,
-          status: attStatus,
-          markedById: marker.id,
-          remarks: `RFID (${deviceId ?? "RFID-01"})`,
+          subjectId: null,
         },
+        select: { id: true },
       });
+
+      if (existing) {
+        await prisma.attendanceRecord.update({
+          where: { id: existing.id },
+          data: { status: attStatus, remarks: `RFID (${deviceId ?? "RFID-01"})` },
+        });
+      } else {
+        await prisma.attendanceRecord.create({
+          data: {
+            schoolId: school.id,
+            academicYearId: student.academicYearId,
+            sectionId: student.sectionId,
+            studentId: student.id,
+            subjectId: null,
+            date: targetDate,
+            status: attStatus,
+            markedById: marker.id,
+            remarks: `RFID (${deviceId ?? "RFID-01"})`,
+          },
+        });
+      }
 
       return NextResponse.json({
         ok: true,

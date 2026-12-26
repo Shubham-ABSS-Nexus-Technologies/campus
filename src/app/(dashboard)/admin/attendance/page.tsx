@@ -9,18 +9,26 @@ export default async function AdminAttendancePage() {
   if (!session || session.role !== Role.SCHOOL_ADMIN) redirect("/login");
   const schoolId = assertTenantId(session.schoolId);
 
-  const sections = await prisma.section.findMany({
-    where: { schoolId },
-    include: { classLevel: true },
-    orderBy: [{ classLevel: { displayOrder: "asc" } }, { name: "asc" }],
-  });
+  const [school, sections, subjects] = await Promise.all([
+    prisma.school.findUnique({ where: { id: schoolId }, select: { institutionType: true } }),
+    prisma.section.findMany({
+      where: { schoolId },
+      include: { classLevel: true },
+      orderBy: [{ classLevel: { displayOrder: "asc" } }, { name: "asc" }],
+    }),
+    prisma.subject.findMany({
+      where: { schoolId },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Smart Attendance Register</h1>
         <p className="text-sm text-slate-500">
-          One-tap Present/Absent/Late marking with instant parent absent alerts.
+          Daily once-per-day attendance (Main) or Subject-wise attendance (Option 2), with Late duration in minutes and instant absent alerts.
         </p>
       </div>
       <AttendanceRegisterClient
@@ -28,6 +36,8 @@ export default async function AdminAttendancePage() {
           id: s.id,
           label: `${s.classLevel.name} - ${s.name}`,
         }))}
+        subjects={subjects}
+        defaultMode={school?.institutionType === "COLLEGE" ? "SUBJECT_WISE" : "DAILY"}
       />
     </div>
   );
