@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
+import { mkdir, writeFile } from "fs/promises";
+import path from "path";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -9,10 +12,22 @@ import {
   isCloudStorageConfigured,
 } from "@/lib/storage";
 
+async function resolveUploadDir(): Promise<string> {
+  const configured = process.env.UPLOAD_DIR?.trim() || "/home/ubuntu/campuscore-uploads";
+  try {
+    await mkdir(configured, { recursive: true });
+    return configured;
+  } catch {
+    const localFallback = path.join(process.cwd(), ".uploads");
+    await mkdir(localFallback, { recursive: true });
+    return localFallback;
+  }
+}
+
 /**
  * POST /api/upload
  * 1) JSON body { fileName, contentType, size } -> returns S3/R2 presigned PUT URL (if configured) or mode: "LOCAL"
- * 2) FormData with `file` -> saves locally under public/uploads/<schoolId>/ (dev fallback)
+ * 2) FormData with `file` -> uploads to S3/R2 (if configured) or saves persistently outside build dir and serves via /api/uploads/<filename>
  */
 export async function POST(req: NextRequest) {
   try {
@@ -49,7 +64,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ mode: "LOCAL" });
     }
 
-    // Multipart upload (uses S3/R2 presigned PUT if configured, else local disk fallback)
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
     const category = String(formData.get("category") ?? "general").replace(/[^a-zA-Z0-9_-]/g, "") || "general";
@@ -89,25 +103,15 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const relPath = `/uploads/${schoolId}/${Date.now()}-${safeName}`;
+    const uploadDir = await resolveUploadDir();
+    const safePrefix = schoolId.replace(/[^a-zA-Z0-9_-]/g, "");
+    const safeCat = category.replace(/[^a-zA-Z0-9_-]/g, "");
+    const ext = path.extname(safeName).toLowerCase() || ".bin";
+    const filename = `${safePrefix}-${safeCat}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
+    await writeFile(path.join(uploadDir, filename), buffer);
 
-    try {
-      const fs = await import("fs/promises");
-      const path = await import("path");
-      const targetDir = path.join(process.cwd(), "public", "uploads", schoolId);
-      await fs.mkdir(targetDir, { recursive: true });
-      await fs.writeFile(path.join(process.cwd(), "public", relPath), buffer);
-      return NextResponse.json({ mode: "LOCAL", url: relPath, publicUrl: relPath, key: objectKey });
-    } catch {
-      // Edge runtime without local filesystem & without S3 keys configured
-      const fallbackUrl = `https://campuscore.website/uploads/${objectKey}`;
-      return NextResponse.json({
-        mode: "MOCK_EDGE",
-        url: fallbackUrl,
-        publicUrl: fallbackUrl,
-        key: objectKey,
-      });
-    }
+    const url = `/api/uploads/${filename}`;
+    return NextResponse.json({ mode: "LOCAL", url, publicUrl: url, key: filename });
   } catch (err) {
     console.error("Upload error:", err);
     return NextResponse.json({ error: "Upload failed" }, { status: 500 });

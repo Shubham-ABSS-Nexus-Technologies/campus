@@ -554,7 +554,7 @@ export function PricingPageClient() {
                       Lock This Quote <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                     <a
-                      href={`https://wa.me/919999999999?text=${whatsappText}`}
+                      href={`https://wa.me/917688899205?text=${whatsappText}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="glass-btn flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-3 text-xs font-semibold text-emerald-200"
@@ -746,7 +746,7 @@ export function PricingPageClient() {
                     Request Trust Proposal <ArrowRight className="h-4 w-4" />
                   </Link>
                   <a
-                    href={`https://wa.me/919999999999?text=${encodeURIComponent(
+                    href={`https://wa.me/917688899205?text=${encodeURIComponent(
                       "Hi CampusCore team, we run multiple school/college branches and want volume Enterprise pricing for CampusCore."
                     )}`}
                     target="_blank"

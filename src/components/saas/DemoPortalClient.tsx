@@ -220,7 +220,7 @@ export function DemoPortalClient({
     }
   }
 
-  const whatsappAccessCodeUrl = `https://wa.me/919999999999?text=${encodeURIComponent(
+  const whatsappAccessCodeUrl = `https://wa.me/917688899205?text=${encodeURIComponent(
     `Hi CampusCore team, please share the Live Demo Access Code for ${schoolName.trim() || "our school"}${fullName.trim() ? ` (${fullName.trim()})` : ""}.`
   )}`;
 

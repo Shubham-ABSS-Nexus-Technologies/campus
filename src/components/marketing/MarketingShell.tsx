@@ -223,7 +223,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
 
       {/* Floating Glass WhatsApp Inquiry Button */}
       <a
-        href="https://wa.me/919999999999?text=Hi%20CampusCore%20team%2C%20I%20would%20like%20a%20free%20demo%20for%20our%20school."
+        href="https://wa.me/917688899205?text=Hi%20CampusCore%20team%2C%20I%20would%20like%20a%20free%20demo%20for%20our%20school."
         target="_blank"
         rel="noopener noreferrer"
         aria-label="WhatsApp Inquiry"

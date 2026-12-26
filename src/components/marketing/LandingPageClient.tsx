@@ -159,7 +159,7 @@ export function LandingPageClient() {
                 Schedule Free Demo
               </Link>
               <a
-                href="https://wa.me/919999999999?text=Hi%20CampusCore%20team%2C%20I%20would%20like%20to%20schedule%20a%20free%20school%20ERP%20demo."
+                href="https://wa.me/917688899205?text=Hi%20CampusCore%20team%2C%20I%20would%20like%20to%20schedule%20a%20free%20school%20ERP%20demo."
                 target="_blank"
                 rel="noopener noreferrer"
                 className="glass-btn inline-flex items-center gap-2 rounded-xl px-4 py-3.5 text-sm font-semibold text-emerald-200"

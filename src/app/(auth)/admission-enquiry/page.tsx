@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { School, CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { Button, Card, CardContent, Input, Select } from "@/components/ui/primitives";
 import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 
@@ -13,7 +13,8 @@ interface ClassOpt {
 
 export default function PublicEnquiryPage() {
   const [classes, setClasses] = useState<ClassOpt[]>([]);
-  const [schoolName, setSchoolName] = useState("Sunrise Public School");
+  const [schoolName, setSchoolName] = useState("CampusCore Partner School");
+  const [schoolLogo, setSchoolLogo] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
@@ -32,11 +33,12 @@ export default function PublicEnquiryPage() {
   });
 
   useEffect(() => {
-    fetch("/api/admissions/enquiry?public=1&slug=sunrise")
+    fetch("/api/admissions/enquiry?public=1")
       .then((r) => r.json())
       .then((d) => {
         if (d.school) {
           setSchoolName(d.school.name);
+          setSchoolLogo(d.school.logoUrl ?? null);
           setClasses(d.school.classLevels ?? []);
           if (d.school.classLevels?.[0]) {
             setForm((f) => ({ ...f, applyingForClassId: d.school.classLevels[0].id }));
@@ -66,8 +68,13 @@ export default function PublicEnquiryPage() {
     <div className="min-h-screen bg-slate-50 py-10 px-4">
       <div className="mx-auto max-w-xl space-y-6">
         <div className="text-center">
-          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-red-600 text-white">
-            <School className="h-6 w-6" />
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-white p-1.5 shadow-sm">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={schoolLogo || "/images/campuscore-logo.svg"}
+              alt={schoolName}
+              className="h-full w-full rounded-full object-contain"
+            />
           </div>
           <h1 className="text-2xl font-bold text-slate-900">{schoolName}</h1>
           <p className="text-sm text-slate-500">Online Admission Enquiry (Nursery – Class 12)</p>

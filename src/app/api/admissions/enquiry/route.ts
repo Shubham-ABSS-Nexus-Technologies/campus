@@ -21,13 +21,23 @@ const enquirySchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
-    // Public metadata fetch for enquiry form dropdowns when ?public=1&slug=...
+    // Public metadata fetch for enquiry form dropdowns when ?public=1
     if (req.nextUrl.searchParams.get("public") === "1") {
-      const slug = req.nextUrl.searchParams.get("slug") ?? "greenwood";
+      const slug =
+        req.headers.get("x-tenant-slug") ??
+        req.nextUrl.searchParams.get("slug") ??
+        "sunrise";
       const school = await prisma.school.findUnique({
         where: { slug },
-        include: {
-          classLevels: { orderBy: { displayOrder: "asc" } },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          logoUrl: true,
+          primaryColor: true,
+          city: true,
+          board: true,
+          classLevels: { orderBy: { displayOrder: "asc" }, select: { id: true, name: true } },
         },
       });
       return NextResponse.json({ school });
@@ -67,7 +77,7 @@ export async function POST(req: NextRequest) {
     }
 
     const d = parsed.data;
-    const slug = req.headers.get("x-tenant-slug") ?? d.schoolSlug ?? "greenwood";
+    const slug = req.headers.get("x-tenant-slug") ?? d.schoolSlug ?? "sunrise";
     const school = await prisma.school.findUnique({ where: { slug } });
     if (!school) {
       return NextResponse.json({ error: "School not found" }, { status: 404 });

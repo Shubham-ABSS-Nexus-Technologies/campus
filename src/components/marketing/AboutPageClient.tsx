@@ -401,7 +401,7 @@ export function AboutPageClient() {
                   Book Free Demo <ArrowRight className="h-4 w-4" />
                 </Link>
                 <a
-                  href="https://wa.me/919999999999?text=Hi%20CampusCore%20team%2C%20I%20would%20like%20to%20discuss%20CampusCore%20for%20our%20school."
+                  href="https://wa.me/917688899205?text=Hi%20CampusCore%20team%2C%20I%20would%20like%20to%20discuss%20CampusCore%20for%20our%20school."
                   target="_blank"
                   rel="noopener noreferrer"
                   className="glass-btn inline-flex items-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold text-emerald-200"
