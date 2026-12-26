@@ -190,7 +190,7 @@ export function DashboardShell({
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between bg-slate-950 text-slate-100">
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto overscroll-contain">
         <div className="flex items-center gap-3 border-b border-slate-800 px-5 py-4">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1 shadow-xs">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -254,24 +254,24 @@ export function DashboardShell({
 
   return (
     <div
-      className="flex min-h-screen bg-slate-50"
+      className="flex h-screen overflow-hidden bg-slate-50 print:h-auto print:overflow-visible"
       style={
         schoolBranding?.primaryColor
           ? ({ "--tenant-primary": schoolBranding.primaryColor } as React.CSSProperties)
           : undefined
       }
     >
-      <aside className="hidden w-64 shrink-0 lg:block print:hidden">{sidebarContent}</aside>
+      <aside className="hidden h-full w-64 shrink-0 overflow-hidden lg:block print:hidden">{sidebarContent}</aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden print:hidden">
           <div className="fixed inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-10 w-64">{sidebarContent}</aside>
+          <aside className="relative z-10 h-full w-64 overflow-hidden">{sidebarContent}</aside>
         </div>
       )}
 
-      <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-8 print:hidden">
+      <div className="flex flex-1 flex-col min-w-0 h-full overflow-y-auto overscroll-contain print:h-auto print:overflow-visible">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-8 print:hidden">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
