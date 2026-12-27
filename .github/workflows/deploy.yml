@@ -6,6 +6,10 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: deploy-lightsail-main
+  cancel-in-progress: false
+
 jobs:
   deploy:
     name: Deploy to Lightsail
@@ -21,9 +25,11 @@ jobs:
           port: 22
           script: |
             set -e
+            exec 200>/tmp/campuscore-deploy.lock
+            flock -w 300 200
             cd ~/campuscore
             git fetch origin main && git reset --hard origin/main
-            npm ci
+            npm ci || (rm -rf node_modules && npm ci)
             npx prisma generate
             npx prisma db push --accept-data-loss
             NODE_OPTIONS="--max-old-space-size=1536" npm run build
