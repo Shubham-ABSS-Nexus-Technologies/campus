@@ -49,6 +49,7 @@ export function AttendanceRegisterClient({
   const [date, setDate] = useState(localToday);
   const [maxAllowedDate, setMaxAllowedDate] = useState(localToday);
   const [sessionStartDate, setSessionStartDate] = useState("");
+  const [isHoliday, setIsHoliday] = useState(false);
   const [dateRangeError, setDateRangeError] = useState<string | null>(null);
   const [roster, setRoster] = useState<RosterRow[]>([]);
   const [hadSavedRecords, setHadSavedRecords] = useState(false);
@@ -72,6 +73,7 @@ export function AttendanceRegisterClient({
         setRoster(rows);
         setMaxAllowedDate(d.maxAllowedDate ?? localToday);
         setSessionStartDate(d.sessionStartDate ?? "");
+        setIsHoliday(Boolean(d.isHoliday));
         setDateRangeError(d.dateRangeError ?? d.error ?? null);
         setHadSavedRecords(rows.some((r) => r.isEligibleOnDate && r.status !== null));
         setLoading(false);
@@ -303,7 +305,14 @@ export function AttendanceRegisterClient({
           </div>
 
           {dateRangeError && (
-            <div className="flex items-center gap-2 rounded-lg bg-red-50 border border-red-200 px-4 py-2.5 text-xs font-semibold text-red-700">
+            <div
+              className={cn(
+                "flex items-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold",
+                isHoliday
+                  ? "bg-amber-50 border-amber-200 text-amber-800"
+                  : "bg-red-50 border-red-200 text-red-700"
+              )}
+            >
               <AlertTriangle className="h-4 w-4 shrink-0" />
               {dateRangeError}
             </div>
@@ -345,7 +354,11 @@ export function AttendanceRegisterClient({
                   {!row.isEligibleOnDate ? (
                     <Badge variant="outline" className="border-slate-300 bg-slate-100 text-slate-600">
                       <Lock className="h-3 w-3 mr-1" />
-                      {dateRangeError ? "Date Locked" : `Joined on ${row.enrolledFrom} · Locked`}
+                      {isHoliday
+                        ? "Holiday · Locked"
+                        : dateRangeError
+                          ? "Date Locked"
+                          : `Joined on ${row.enrolledFrom} · Locked`}
                     </Badge>
                   ) : (
                     <div className="flex flex-wrap items-center gap-1.5">

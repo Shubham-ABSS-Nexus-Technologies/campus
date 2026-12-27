@@ -57,6 +57,13 @@ export async function GET(req: NextRequest) {
     const sessionStartStr = section.academicYear.startDate.toISOString().slice(0, 10);
     const sessionEndStr = section.academicYear.endDate.toISOString().slice(0, 10);
     const maxAllowedDate = todayStr < sessionEndStr ? todayStr : sessionEndStr;
+    const parsedUtcDate = new Date(`${dateStr}T00:00:00.000Z`);
+    const isSunday = parsedUtcDate.getUTCDay() === 0;
+    const holidayEvent = await prisma.campusEvent.findFirst({
+      where: { schoolId, category: "HOLIDAY", eventDate: parsedUtcDate },
+      select: { title: true },
+    });
+    const isHoliday = isSunday || Boolean(holidayEvent);
 
     let dateRangeError: string | null = null;
     if (dateStr > todayStr) {
@@ -65,6 +72,10 @@ export async function GET(req: NextRequest) {
       dateRangeError = `Attendance cannot be marked before this class session started (${sessionStartStr}).`;
     } else if (dateStr > sessionEndStr) {
       dateRangeError = `Attendance cannot be marked after this academic session ended (${sessionEndStr}).`;
+    } else if (isSunday) {
+      dateRangeError = "Sunday is a Weekly Holiday. Attendance cannot be marked on Sundays.";
+    } else if (holidayEvent) {
+      dateRangeError = `School Holiday (${holidayEvent.title}). Attendance is closed on holidays.`;
     }
 
     const targetDate = new Date(dateStr);
@@ -106,6 +117,7 @@ export async function GET(req: NextRequest) {
       today: todayStr,
       sessionStartDate: sessionStartStr,
       maxAllowedDate,
+      isHoliday,
       dateRangeError,
       subjectId: cleanSubjectId,
     });
@@ -154,6 +166,24 @@ export async function POST(req: NextRequest) {
     if (date > sessionEndStr) {
       return NextResponse.json(
         { error: `Attendance cannot be marked after the academic session ended (${sessionEndStr}).` },
+        { status: 400 }
+      );
+    }
+
+    const parsedUtcDate = new Date(`${date}T00:00:00.000Z`);
+    if (parsedUtcDate.getUTCDay() === 0) {
+      return NextResponse.json(
+        { error: "Sunday is a Weekly Holiday. Attendance cannot be marked on Sundays." },
+        { status: 400 }
+      );
+    }
+    const holidayEvent = await prisma.campusEvent.findFirst({
+      where: { schoolId, category: "HOLIDAY", eventDate: parsedUtcDate },
+      select: { title: true },
+    });
+    if (holidayEvent) {
+      return NextResponse.json(
+        { error: `School Holiday (${holidayEvent.title}). Attendance cannot be marked on holidays.` },
         { status: 400 }
       );
     }
