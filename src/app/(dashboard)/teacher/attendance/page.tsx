@@ -10,7 +10,11 @@ export default async function TeacherAttendancePage({
   const params = await searchParams;
   const { schoolId, flags } = await getTeacherContext();
 
-  const [sections, subjects, history, leaves] = await Promise.all([
+  const [schoolSettings, sections, subjects, history, leaves] = await Promise.all([
+    prisma.school.findUnique({
+      where: { id: schoolId },
+      select: { attendanceMode: true },
+    }),
     prisma.section.findMany({
       where: { schoolId },
       include: { classLevel: true },
@@ -46,6 +50,7 @@ export default async function TeacherAttendancePage({
     <TeacherAttendanceClient
       key={params.tab ?? "mark"}
       isCollege={flags.institutionType === "COLLEGE"}
+      attendanceMode={schoolSettings?.attendanceMode === "SUBJECT_WISE" ? "SUBJECT_WISE" : "DAILY"}
       initialTab={params.tab ?? "mark"}
       sections={sections.map((s) => ({
         id: s.id,

@@ -10,7 +10,7 @@ export default async function AdminAttendancePage() {
   const schoolId = assertTenantId(session.schoolId);
 
   const [school, sections, subjects] = await Promise.all([
-    prisma.school.findUnique({ where: { id: schoolId }, select: { institutionType: true } }),
+    prisma.school.findUnique({ where: { id: schoolId }, select: { attendanceMode: true } }),
     prisma.section.findMany({
       where: { schoolId },
       include: { classLevel: true },
@@ -37,7 +37,8 @@ export default async function AdminAttendancePage() {
           label: `${s.classLevel.name} - ${s.name}`,
         }))}
         subjects={subjects}
-        defaultMode={school?.institutionType === "COLLEGE" ? "SUBJECT_WISE" : "DAILY"}
+        defaultMode={school?.attendanceMode === "SUBJECT_WISE" ? "SUBJECT_WISE" : "DAILY"}
+        allowModeSwitch={true}
       />
     </div>
   );

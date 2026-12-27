@@ -22,11 +22,13 @@ export function AttendanceRegisterClient({
   subjects = [],
   defaultSectionId,
   defaultMode = "DAILY",
+  allowModeSwitch = false,
 }: {
   sections: { id: string; label: string }[];
   subjects?: { id: string; name: string }[];
   defaultSectionId?: string;
   defaultMode?: "DAILY" | "SUBJECT_WISE";
+  allowModeSwitch?: boolean;
 }) {
   const [sectionId, setSectionId] = useState(defaultSectionId ?? sections[0]?.id ?? "");
   const [mode, setMode] = useState<"DAILY" | "SUBJECT_WISE">(
@@ -38,6 +40,7 @@ export function AttendanceRegisterClient({
   const [hadSavedRecords, setHadSavedRecords] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [switchingMode, setSwitchingMode] = useState(false);
   const [banner, setBanner] = useState("");
 
   const activeSubjectId = mode === "SUBJECT_WISE" && subjectId ? subjectId : "";
@@ -123,6 +126,25 @@ export function AttendanceRegisterClient({
     }
   }
 
+  async function handleModeSwitch(nextMode: "DAILY" | "SUBJECT_WISE") {
+    if (!allowModeSwitch || nextMode === mode) return;
+    setMode(nextMode);
+    setSwitchingMode(true);
+    try {
+      const res = await fetch("/api/attendance", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ attendanceMode: nextMode }),
+      });
+      const data = await res.json();
+      if (res.ok && data.message) {
+        setBanner(data.message);
+      }
+    } finally {
+      setSwitchingMode(false);
+    }
+  }
+
   const notMarkedCount = roster.filter((r) => r.status === null).length;
   const presentCount = roster.filter((r) => r.status === "PRESENT").length;
   const absentCount = roster.filter((r) => r.status === "ABSENT").length;
@@ -132,36 +154,39 @@ export function AttendanceRegisterClient({
     <div className="space-y-4">
       <Card>
         <CardHeader className="flex-wrap gap-3">
-          {/* Option 1 (Main): Daily Once Attendance | Option 2: Subject-Wise Attendance */}
-          <div className="flex flex-wrap items-center gap-2 w-full border-b border-slate-100 pb-3">
-            <button
-              type="button"
-              onClick={() => setMode("DAILY")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer",
-                mode === "DAILY"
-                  ? "border-red-600 bg-red-600 text-white"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-              )}
-            >
-              <Calendar className="h-3.5 w-3.5" />
-              Option 1: Daily Once Attendance (Main)
-            </button>
-            <button
-              type="button"
-              disabled={subjects.length === 0}
-              onClick={() => setMode("SUBJECT_WISE")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer disabled:opacity-50",
-                mode === "SUBJECT_WISE"
-                  ? "border-red-600 bg-red-600 text-white"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-              )}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              Option 2: Subject-Wise Attendance
-            </button>
-          </div>
+          {/* Option 1 (Main): Daily Once Attendance | Option 2: Subject-Wise Attendance — Admin Only */}
+          {allowModeSwitch && (
+            <div className="flex flex-wrap items-center gap-2 w-full border-b border-slate-100 pb-3">
+              <button
+                type="button"
+                disabled={switchingMode}
+                onClick={() => void handleModeSwitch("DAILY")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer disabled:opacity-60",
+                  mode === "DAILY"
+                    ? "border-red-600 bg-red-600 text-white"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                )}
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                Option 1: Daily Once Attendance (Main)
+              </button>
+              <button
+                type="button"
+                disabled={subjects.length === 0 || switchingMode}
+                onClick={() => void handleModeSwitch("SUBJECT_WISE")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer disabled:opacity-50",
+                  mode === "SUBJECT_WISE"
+                    ? "border-red-600 bg-red-600 text-white"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                )}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                Option 2: Subject-Wise Attendance
+              </button>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-3">
             <Select

@@ -274,6 +274,7 @@ model School {
   timetablePeriodMinutes Int      @default(45) @map("timetable_period_minutes")
   lunchAfterPeriod       Int      @default(4) @map("lunch_after_period")
   lunchDurationMinutes   Int      @default(45) @map("lunch_duration_minutes")
+  attendanceMode         String   @default("DAILY") @map("attendance_mode") // DAILY | SUBJECT_WISE
   whatsappEnabled       Boolean   @default(false) @map("whatsapp_enabled")
   biometricApiKey       String?   @unique @map("biometric_api_key")
   isActive              Boolean   @default(true) @map("is_active")

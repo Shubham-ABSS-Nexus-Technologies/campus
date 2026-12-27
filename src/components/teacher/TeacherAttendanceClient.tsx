@@ -29,6 +29,7 @@ interface LeaveRow {
 
 export function TeacherAttendanceClient({
   isCollege,
+  attendanceMode = "DAILY",
   initialTab = "mark",
   sections,
   subjects = [],
@@ -37,6 +38,7 @@ export function TeacherAttendanceClient({
   initialLeaves,
 }: {
   isCollege: boolean;
+  attendanceMode?: "DAILY" | "SUBJECT_WISE";
   initialTab?: string;
   sections: Array<{ id: string; label: string }>;
   subjects?: Array<{ id: string; name: string }>;
@@ -128,7 +130,8 @@ export function TeacherAttendanceClient({
           sections={sections}
           subjects={subjects}
           defaultSectionId={defaultSectionId}
-          defaultMode={isCollege ? "SUBJECT_WISE" : "DAILY"}
+          defaultMode={attendanceMode}
+          allowModeSwitch={false}
         />
       )}
 

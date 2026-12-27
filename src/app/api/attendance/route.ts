@@ -3,6 +3,7 @@ import { AttendanceStatus, Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { invalidateTenantCache } from "@/lib/tenant-cache";
 import { sendAbsentAlertEmail } from "@/lib/mail";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 
@@ -206,5 +207,39 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     console.error("Attendance POST error:", err);
     return NextResponse.json({ error: "Failed to save attendance" }, { status: 500 });
+  }
+}
+
+const modeSchema = z.object({
+  attendanceMode: z.enum(["DAILY", "SUBJECT_WISE"]),
+});
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const session = await requireAuth([Role.SCHOOL_ADMIN]);
+    const schoolId = assertTenantId(session.schoolId);
+    const parsed = modeSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid attendance mode" }, { status: 400 });
+    }
+
+    const updated = await prisma.school.update({
+      where: { id: schoolId },
+      data: { attendanceMode: parsed.data.attendanceMode },
+      select: { id: true, slug: true, attendanceMode: true },
+    });
+
+    invalidateTenantCache(updated.id, updated.slug);
+
+    return NextResponse.json({
+      attendanceMode: updated.attendanceMode,
+      message:
+        updated.attendanceMode === "SUBJECT_WISE"
+          ? "School attendance mode set to Subject-Wise Attendance."
+          : "School attendance mode set to Daily Once Attendance (Main).",
+    });
+  } catch (err) {
+    console.error("Attendance mode PATCH error:", err);
+    return NextResponse.json({ error: "Only School Admin can change attendance mode" }, { status: 403 });
   }
 }
