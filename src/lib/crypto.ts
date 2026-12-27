@@ -2,12 +2,19 @@ import crypto from "crypto";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 12;
+const FALLBACK_HEX_KEY =
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 function getEncryptionKey(): Buffer {
-  const hex =
-    process.env.FIELD_ENCRYPTION_KEY ??
-    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-  return Buffer.from(hex, "hex");
+  const raw = process.env.FIELD_ENCRYPTION_KEY?.trim();
+  if (!raw) {
+    return Buffer.from(FALLBACK_HEX_KEY, "hex");
+  }
+  if (/^[0-9a-fA-F]{64}$/.test(raw)) {
+    return Buffer.from(raw, "hex");
+  }
+  // Normalize any non-64-hex secret/passphrase into an exact 32-byte AES-256 key
+  return crypto.createHash("sha256").update(raw, "utf8").digest();
 }
 
 /**
@@ -26,18 +33,22 @@ export function decryptField(ciphertext: string | null | undefined): string | nu
   if (!ciphertext) return null;
   const parts = ciphertext.split(":");
   if (parts.length !== 3) return null;
-  const [ivHex, tagHex, dataHex] = parts;
-  const decipher = crypto.createDecipheriv(
-    ALGORITHM,
-    getEncryptionKey(),
-    Buffer.from(ivHex, "hex")
-  );
-  decipher.setAuthTag(Buffer.from(tagHex, "hex"));
-  const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(dataHex, "hex")),
-    decipher.final(),
-  ]);
-  return decrypted.toString("utf8");
+  try {
+    const [ivHex, tagHex, dataHex] = parts;
+    const decipher = crypto.createDecipheriv(
+      ALGORITHM,
+      getEncryptionKey(),
+      Buffer.from(ivHex, "hex")
+    );
+    decipher.setAuthTag(Buffer.from(tagHex, "hex"));
+    const decrypted = Buffer.concat([
+      decipher.update(Buffer.from(dataHex, "hex")),
+      decipher.final(),
+    ]);
+    return decrypted.toString("utf8");
+  } catch {
+    return null;
+  }
 }
 
 export function maskAadhaar(aadhaar: string | null | undefined): string {
