@@ -1393,6 +1393,20 @@ model DemoLead {
   @@map("demo_leads")
 }
 
+model SandboxUnlock {
+  id         String   @id @default(cuid())
+  fullName   String   @map("full_name")
+  schoolName String   @map("school_name")
+  phone      String
+  accessCode String?  @map("access_code")
+  ipAddress  String?  @map("ip_address")
+  unlockedAt DateTime @default(now()) @map("unlocked_at")
+
+  @@index([unlockedAt])
+  @@index([phone])
+  @@map("sandbox_unlocks")
+}
+
 // ============================================================================
 // STEP 8: DYNAMIC PBAC (25 CONFIGURABLE ROLES) & OPERATIONS MICRO-MODULES
 // ============================================================================

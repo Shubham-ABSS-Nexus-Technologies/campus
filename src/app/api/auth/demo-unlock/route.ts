@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { BoardType, LeadStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { signShortLivedToken } from "@/lib/auth";
@@ -68,18 +67,13 @@ export async function POST(req: NextRequest) {
 
       unlockedSchool = d.schoolName;
 
-      await prisma.demoLead.create({
+      await prisma.sandboxUnlock.create({
         data: {
+          fullName: d.fullName,
           schoolName: d.schoolName,
-          contactName: d.fullName,
-          designation: "Live Sandbox Visitor",
           phone: d.phone,
-          email: `sandbox-${d.phone}@demo-visitor.campuscore.website`,
-          city: "India",
-          board: BoardType.CBSE,
-          studentCount: 500,
-          status: LeadStatus.NEW,
-          notes: `Unlocked live sandbox on demo portal${d.code ? ` (code: ${d.code})` : ""}.`,
+          accessCode: d.code || null,
+          ipAddress: ip,
         },
       });
     }

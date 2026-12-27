@@ -90,7 +90,6 @@ export function SuperAdminLeadsClient({
   });
   const [savingJob, setSavingJob] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [sourceFilter, setSourceFilter] = useState<"" | "LIVE_DEMO" | "FREE_DEMO">("");
   const [statusFilter, setStatusFilter] = useState("");
   const [search, setSearch] = useState("");
   const [msg, setMsg] = useState("");
@@ -145,21 +144,14 @@ export function SuperAdminLeadsClient({
   const appDomain = getAppDomain();
   const displayDomain = appDomain === "localhost" ? "campuscore.website" : appDomain;
 
-  const isLiveDemoLead = (l: LeadRow) =>
-    l.designation === "Live Sandbox Visitor" ||
-    l.email.endsWith("@demo-visitor.campuscore.website");
-
   const filtered = leads.filter((l) => {
-    const matchSource =
-      !sourceFilter ||
-      (sourceFilter === "LIVE_DEMO" ? isLiveDemoLead(l) : !isLiveDemoLead(l));
     const matchStatus = !statusFilter || l.status === statusFilter;
     const matchSearch =
       !search ||
       `${l.schoolName} ${l.contactName} ${l.phone} ${l.city} ${l.email}`
         .toLowerCase()
         .includes(search.toLowerCase());
-    return matchSource && matchStatus && matchSearch;
+    return matchStatus && matchSearch;
   });
 
   async function updateLead(id: string, status: string, notes?: string) {
@@ -508,7 +500,7 @@ export function SuperAdminLeadsClient({
 
       <Card>
         <CardHeader className="flex-wrap">
-          <CardTitle>Inbound Leads ({filtered.length})</CardTitle>
+          <CardTitle>Free Demo Requests ({filtered.length})</CardTitle>
           <div className="flex flex-wrap gap-2">
             <div className="relative">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
@@ -519,15 +511,6 @@ export function SuperAdminLeadsClient({
                 className="pl-8 w-52"
               />
             </div>
-            <Select
-              value={sourceFilter}
-              onChange={(e) => setSourceFilter(e.target.value as "" | "LIVE_DEMO" | "FREE_DEMO")}
-              className="w-44"
-            >
-              <option value="">All Sources</option>
-              <option value="LIVE_DEMO">Live Demo Unlock</option>
-              <option value="FREE_DEMO">Free Demo Request</option>
-            </Select>
             <Select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -568,12 +551,7 @@ export function SuperAdminLeadsClient({
                 {filtered.map((l) => (
                   <tr key={l.id}>
                     <td className="py-3 pr-4">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-slate-900">{l.schoolName}</span>
-                        <Badge variant={isLiveDemoLead(l) ? "warning" : "default"}>
-                          {isLiveDemoLead(l) ? "Live Demo" : "Free Demo"}
-                        </Badge>
-                      </div>
+                      <div className="font-semibold text-slate-900">{l.schoolName}</div>
                       <div className="text-xs text-slate-500 mt-0.5">
                         {l.city} · {l.board} · {l.createdAt}
                       </div>

@@ -29,6 +29,7 @@ export async function GET() {
   try {
     await requireAuth([Role.SUPER_ADMIN]);
     const leads = await prisma.demoLead.findMany({
+      where: { NOT: { designation: "Live Sandbox Visitor" } },
       orderBy: { createdAt: "desc" },
     });
     return NextResponse.json({ leads });

@@ -12,6 +12,7 @@ export default async function SuperAdminLeadsPage() {
 
   const [leads, jobs] = await Promise.all([
     prisma.demoLead.findMany({
+      where: { NOT: { designation: "Live Sandbox Visitor" } },
       orderBy: { createdAt: "desc" },
     }),
     prisma.jobPosting.findMany({
@@ -22,9 +23,9 @@ export default async function SuperAdminLeadsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Demo Lead &amp; Careers CRM</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Free Demo Leads &amp; Careers CRM</h1>
         <p className="text-sm text-slate-500">
-          Track Live Demo Sandbox unlocks, Book Free Demo submissions, convert qualified leads into live tenants, and manage open jobs on jobs.campuscore.website.
+          Inbound Book Free Demo requests from campuscore.website/book-demo (stored separately from Live Sandbox Unlocks), tenant conversion, and Careers jobs.
         </p>
       </div>
       <SuperAdminLeadsClient

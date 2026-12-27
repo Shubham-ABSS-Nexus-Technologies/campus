@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Role } from "@prisma/client";
-import { Building2, Users, GraduationCap, ShieldCheck, ArrowRight, UserPlus } from "lucide-react";
+import { Building2, Users, GraduationCap, ShieldCheck, ArrowRight, UserPlus, Sparkles } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getCachedPlatformBranding } from "@/lib/tenant-cache";
@@ -14,17 +14,23 @@ export default async function SuperAdminDashboard() {
   const session = await getSession();
   if (!session || session.role !== Role.SUPER_ADMIN) redirect("/login");
 
-  const [schools, totalStudents, totalUsers, totalLeads, recentLeads, platformBrand] = await Promise.all([
+  const [schools, totalStudents, totalUsers, totalFreeLeads, recentFreeLeads, totalSandboxUnlocks, recentSandboxUnlocks, platformBrand] = await Promise.all([
     prisma.school.findMany({
       orderBy: { createdAt: "desc" },
       include: { _count: { select: { students: true, users: true } } },
     }),
     prisma.studentProfile.count(),
     prisma.user.count(),
-    prisma.demoLead.count(),
+    prisma.demoLead.count({ where: { NOT: { designation: "Live Sandbox Visitor" } } }),
     prisma.demoLead.findMany({
+      where: { NOT: { designation: "Live Sandbox Visitor" } },
       orderBy: { createdAt: "desc" },
-      take: 6,
+      take: 5,
+    }),
+    prisma.sandboxUnlock.count(),
+    prisma.sandboxUnlock.findMany({
+      orderBy: { unlockedAt: "desc" },
+      take: 5,
     }),
     getCachedPlatformBranding(),
   ]);
@@ -89,7 +95,7 @@ export default async function SuperAdminDashboard() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Card>
           <CardContent className="p-5 flex items-center justify-between">
             <div>
@@ -121,58 +127,58 @@ export default async function SuperAdminDashboard() {
           <Card className="hover:border-red-300 transition-colors">
             <CardContent className="p-5 flex items-center justify-between">
               <div>
-                <p className="text-xs font-medium text-slate-500">Demo &amp; Sandbox Leads</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">{totalLeads}</p>
+                <p className="text-xs font-medium text-slate-500">Free Demo Leads</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">{totalFreeLeads}</p>
               </div>
               <UserPlus className="h-8 w-8 text-red-600" />
             </CardContent>
           </Card>
         </Link>
+        <Link href="/super-admin/sandbox-unlocks" className="block">
+          <Card className="hover:border-amber-300 transition-colors">
+            <CardContent className="p-5 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-medium text-slate-500">Live Demo Unlocks</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">{totalSandboxUnlocks}</p>
+              </div>
+              <Sparkles className="h-8 w-8 text-amber-500" />
+            </CardContent>
+          </Card>
+        </Link>
       </div>
 
-      {/* Recent Live Demo & Free Demo Submissions */}
-      <Card>
-        <CardHeader className="flex-wrap gap-2">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <UserPlus className="h-4 w-4 text-red-600" />
-            Recent Live Demo &amp; Free Demo Submissions ({totalLeads})
-          </CardTitle>
-          <Link
-            href="/super-admin/leads"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline ml-auto"
-          >
-            Open Demo Lead CRM <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </CardHeader>
-        <CardContent>
-          {recentLeads.length === 0 ? (
-            <p className="py-4 text-sm text-slate-500">
-              No Live Demo or Free Demo submissions recorded yet.
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {recentLeads.map((l) => {
-                const isLiveSandbox =
-                  l.designation === "Live Sandbox Visitor" ||
-                  l.email.endsWith("@demo-visitor.campuscore.website");
-                return (
+      {/* Two Separate Cards: Free Demo Requests vs Live Demo Unlocks */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="flex-wrap gap-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <UserPlus className="h-4 w-4 text-red-600" />
+              Free Demo Requests ({totalFreeLeads})
+            </CardTitle>
+            <Link
+              href="/super-admin/leads"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline ml-auto"
+            >
+              View All <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {recentFreeLeads.length === 0 ? (
+              <p className="py-4 text-sm text-slate-500">
+                No Book Free Demo requests submitted yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {recentFreeLeads.map((l) => (
                   <div
                     key={l.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm"
+                    className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
                   >
                     <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-slate-900">{l.schoolName}</span>
-                        <Badge variant={isLiveSandbox ? "warning" : "default"}>
-                          {isLiveSandbox ? "Live Demo Unlock" : "Free Demo Request"}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
+                      <p className="font-semibold text-slate-900">{l.schoolName}</p>
+                      <p className="text-xs text-slate-500">
                         {l.contactName} · {l.phone}
-                        {!l.email.endsWith("@demo-visitor.campuscore.website") &&
-                        !l.email.endsWith("@lead.campuscore.website")
-                          ? ` · ${l.email}`
-                          : ""}
+                        {!l.email.endsWith("@lead.campuscore.website") ? ` · ${l.email}` : ""}
                       </p>
                     </div>
                     <div className="text-right text-xs text-slate-500">
@@ -188,12 +194,62 @@ export default async function SuperAdminDashboard() {
                       </p>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex-wrap gap-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Sparkles className="h-4 w-4 text-amber-500" />
+              Live Demo Sandbox Unlocks ({totalSandboxUnlocks})
+            </CardTitle>
+            <Link
+              href="/super-admin/sandbox-unlocks"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 hover:underline ml-auto"
+            >
+              View All <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {recentSandboxUnlocks.length === 0 ? (
+              <p className="py-4 text-sm text-slate-500">
+                No Live Demo Sandbox unlocks recorded yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {recentSandboxUnlocks.map((u) => (
+                  <div
+                    key={u.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
+                  >
+                    <div>
+                      <p className="font-semibold text-slate-900">{u.schoolName}</p>
+                      <p className="text-xs text-slate-500">
+                        {u.fullName} · {u.phone}
+                      </p>
+                    </div>
+                    <div className="text-right text-xs text-slate-500">
+                      {u.accessCode && <Badge variant="warning">{u.accessCode}</Badge>}
+                      <p className="mt-1">
+                        {new Date(u.unlockedAt).toLocaleString("en-IN", {
+                          timeZone: "Asia/Kolkata",
+                          day: "2-digit",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       <SchoolOnboardingClient initialSchools={schools} />
     </div>
