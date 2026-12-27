@@ -188,15 +188,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const studentIds = records.map((r) => r.studentId);
     const studentsInSection = await prisma.studentProfile.findMany({
-      where: { id: { in: studentIds }, schoolId, sectionId },
+      where: { schoolId, sectionId, status: "ACTIVE" },
       select: { id: true, firstName: true, lastName: true, admissionDate: true },
     });
     const studentMap = new Map(studentsInSection.map((s) => [s.id, s]));
 
+    const unmarkedInPayload = records.filter((r) => r.status === null);
+    if (unmarkedInPayload.length > 0) {
+      return NextResponse.json(
+        {
+          error: `${unmarkedInPayload.length} student(s) are still Not Marked. Please mark every student as Present, Absent, or Late before saving.`,
+        },
+        { status: 400 }
+      );
+    }
+
     for (const r of records) {
-      if (r.status === null) continue;
       const stu = studentMap.get(r.studentId);
       if (!stu) {
         return NextResponse.json({ error: "Invalid student for this class section." }, { status: 400 });
@@ -213,16 +221,31 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const recordStudentIds = new Set(records.map((r) => r.studentId));
+    const missingEligible = studentsInSection.filter((stu) => {
+      const admDateStr = stu.admissionDate.toISOString().slice(0, 10);
+      const enrolledFrom = admDateStr > sessionStartStr ? admDateStr : sessionStartStr;
+      return date >= enrolledFrom && !recordStudentIds.has(stu.id);
+    });
+    if (missingEligible.length > 0) {
+      return NextResponse.json(
+        {
+          error: `${missingEligible.length} eligible student(s) are still Not Marked. Please mark all students before saving.`,
+        },
+        { status: 400 }
+      );
+    }
+
     const targetDate = new Date(date);
     targetDate.setHours(0, 0, 0, 0);
     const now = new Date();
 
     const absentAlerts: string[] = [];
     let savedCount = 0;
-    let notMarkedCount = 0;
 
     await prisma.$transaction(async (tx) => {
       for (const r of records) {
+        if (r.status === null) continue;
         const existingRec = await tx.attendanceRecord.findFirst({
           where: {
             schoolId,
@@ -232,14 +255,6 @@ export async function POST(req: NextRequest) {
           },
           select: { id: true },
         });
-
-        if (r.status === null) {
-          notMarkedCount++;
-          if (existingRec) {
-            await tx.attendanceRecord.delete({ where: { id: existingRec.id } });
-          }
-          continue;
-        }
 
         savedCount++;
         const isAbsent = r.status === AttendanceStatus.ABSENT;
@@ -320,16 +335,11 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       savedCount,
-      notMarkedCount,
       absentAlertCount: absentAlerts.length,
       message:
         absentAlerts.length > 0
           ? `Attendance saved for ${savedCount} student(s). Instant absent alerts dispatched to ${absentAlerts.length} parent(s).`
-          : savedCount === 0
-            ? "Attendance cleared (all students set to Not Marked)."
-            : notMarkedCount > 0
-              ? `Attendance saved for ${savedCount} student(s). ${notMarkedCount} student(s) remain Not Marked.`
-              : `Attendance saved for all ${savedCount} students.`,
+          : `Attendance saved for all ${savedCount} students.`,
     });
   } catch (err) {
     console.error("Attendance POST error:", err);

@@ -52,11 +52,12 @@ export function AttendanceRegisterClient({
   const [isHoliday, setIsHoliday] = useState(false);
   const [dateRangeError, setDateRangeError] = useState<string | null>(null);
   const [roster, setRoster] = useState<RosterRow[]>([]);
-  const [hadSavedRecords, setHadSavedRecords] = useState(false);
+  const [showUnmarkedHighlight, setShowUnmarkedHighlight] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [switchingMode, setSwitchingMode] = useState(false);
   const [banner, setBanner] = useState("");
+  const [bannerError, setBannerError] = useState<string | null>(null);
 
   const activeSubjectId = mode === "SUBJECT_WISE" && subjectId ? subjectId : "";
 
@@ -64,6 +65,8 @@ export function AttendanceRegisterClient({
     if (!sectionId || !date) return;
     setLoading(true);
     setBanner("");
+    setBannerError(null);
+    setShowUnmarkedHighlight(false);
     const qs = new URLSearchParams({ sectionId, date });
     if (activeSubjectId) qs.set("subjectId", activeSubjectId);
     fetch(`/api/attendance?${qs.toString()}`)
@@ -75,12 +78,12 @@ export function AttendanceRegisterClient({
         setSessionStartDate(d.sessionStartDate ?? "");
         setIsHoliday(Boolean(d.isHoliday));
         setDateRangeError(d.dateRangeError ?? d.error ?? null);
-        setHadSavedRecords(rows.some((r) => r.isEligibleOnDate && r.status !== null));
         setLoading(false);
       });
   }, [sectionId, date, activeSubjectId, localToday]);
 
   function setStudentStatus(studentId: string, status: AttStatus) {
+    setBannerError(null);
     setRoster((prev) =>
       prev.map((row) =>
         row.studentId === studentId && row.isEligibleOnDate
@@ -105,6 +108,8 @@ export function AttendanceRegisterClient({
   }
 
   function markAllPresent() {
+    setBannerError(null);
+    setShowUnmarkedHighlight(false);
     setRoster((prev) =>
       prev.map((row) =>
         row.isEligibleOnDate ? { ...row, status: "PRESENT", lateMinutes: null } : row
@@ -113,6 +118,9 @@ export function AttendanceRegisterClient({
   }
 
   function markAllNotMarked() {
+    setBanner("");
+    setBannerError(null);
+    setShowUnmarkedHighlight(false);
     setRoster((prev) =>
       prev.map((row) =>
         row.isEligibleOnDate ? { ...row, status: null, lateMinutes: null } : row
@@ -122,24 +130,34 @@ export function AttendanceRegisterClient({
 
   async function handleSave() {
     if (dateRangeError) {
-      setBanner(dateRangeError);
+      setBannerError(dateRangeError);
       return;
     }
 
     const eligibleRows = roster.filter((r) => r.isEligibleOnDate);
     if (eligibleRows.length === 0) {
-      setBanner("No students were enrolled in this class on the selected date.");
+      setBannerError("No students were enrolled in this class on the selected date.");
       return;
     }
 
-    const markedCount = eligibleRows.filter((r) => r.status !== null).length;
-    if (markedCount === 0 && !hadSavedRecords) {
-      setBanner("Please mark at least one student (Present, Absent, or Late) before saving.");
+    const unmarkedRows = eligibleRows.filter((r) => r.status === null);
+    if (unmarkedRows.length > 0) {
+      setShowUnmarkedHighlight(true);
+      const previewNames = unmarkedRows
+        .slice(0, 3)
+        .map((r) => r.name)
+        .join(", ");
+      const extra = unmarkedRows.length > 3 ? ` +${unmarkedRows.length - 3} more` : "";
+      setBannerError(
+        `${unmarkedRows.length} student(s) are still Not Marked (${previewNames}${extra}). Please mark every student as Present, Absent, or Late before saving.`
+      );
       return;
     }
 
+    setShowUnmarkedHighlight(false);
     setSaving(true);
     setBanner("");
+    setBannerError(null);
     const res = await fetch("/api/attendance", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -157,10 +175,9 @@ export function AttendanceRegisterClient({
     const data = await res.json();
     setSaving(false);
     if (res.ok) {
-      setHadSavedRecords(markedCount > 0);
       setBanner(data.message);
     } else {
-      setBanner(data.error ?? "Failed to save attendance");
+      setBannerError(data.error ?? "Failed to save attendance");
     }
   }
 
@@ -318,6 +335,13 @@ export function AttendanceRegisterClient({
             </div>
           )}
 
+          {bannerError && (
+            <div className="flex items-center gap-2 rounded-lg bg-red-50 border border-red-200 px-4 py-2.5 text-xs font-semibold text-red-700">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              {bannerError}
+            </div>
+          )}
+
           {banner && (
             <div className="flex items-center gap-2 rounded-lg bg-blue-50 border border-blue-200 px-4 py-2.5 text-xs font-medium text-blue-800">
               <BellRing className="h-4 w-4 shrink-0" />
@@ -335,8 +359,12 @@ export function AttendanceRegisterClient({
                 <div
                   key={row.studentId}
                   className={cn(
-                    "flex flex-wrap items-center justify-between gap-3 py-3",
-                    !row.isEligibleOnDate && "opacity-65"
+                    "flex flex-wrap items-center justify-between gap-3 py-3 transition-colors",
+                    !row.isEligibleOnDate && "opacity-65",
+                    showUnmarkedHighlight &&
+                      row.isEligibleOnDate &&
+                      row.status === null &&
+                      "border-l-4 border-l-red-500 bg-red-50/40 pl-3 rounded-r-lg"
                   )}
                 >
                   <div className="flex items-center gap-3">
