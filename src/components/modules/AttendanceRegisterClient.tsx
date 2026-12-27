@@ -1,17 +1,27 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { BellRing, BookOpen, Calendar, CheckCheck, Clock, Save } from "lucide-react";
+import { AlertTriangle, BellRing, BookOpen, Calendar, CheckCheck, Clock, Lock, Save } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, Input, Select, Badge } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
 type AttStatus = "PRESENT" | "ABSENT" | "LATE" | null;
+
+function getLocalTodayStr(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 interface RosterRow {
   studentId: string;
   rollNumber: number;
   name: string;
   admissionNumber: string;
+  enrolledFrom: string;
+  isEligibleOnDate: boolean;
   status: AttStatus;
   lateMinutes: number | null;
   alertSentAt: string | null;
@@ -30,12 +40,16 @@ export function AttendanceRegisterClient({
   defaultMode?: "DAILY" | "SUBJECT_WISE";
   allowModeSwitch?: boolean;
 }) {
+  const localToday = getLocalTodayStr();
   const [sectionId, setSectionId] = useState(defaultSectionId ?? sections[0]?.id ?? "");
   const [mode, setMode] = useState<"DAILY" | "SUBJECT_WISE">(
     defaultMode === "SUBJECT_WISE" && subjects.length > 0 ? "SUBJECT_WISE" : "DAILY"
   );
   const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? "");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(localToday);
+  const [maxAllowedDate, setMaxAllowedDate] = useState(localToday);
+  const [sessionStartDate, setSessionStartDate] = useState("");
+  const [dateRangeError, setDateRangeError] = useState<string | null>(null);
   const [roster, setRoster] = useState<RosterRow[]>([]);
   const [hadSavedRecords, setHadSavedRecords] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -46,7 +60,7 @@ export function AttendanceRegisterClient({
   const activeSubjectId = mode === "SUBJECT_WISE" && subjectId ? subjectId : "";
 
   useEffect(() => {
-    if (!sectionId) return;
+    if (!sectionId || !date) return;
     setLoading(true);
     setBanner("");
     const qs = new URLSearchParams({ sectionId, date });
@@ -56,15 +70,18 @@ export function AttendanceRegisterClient({
       .then((d) => {
         const rows: RosterRow[] = d.roster ?? [];
         setRoster(rows);
-        setHadSavedRecords(rows.some((r) => r.status !== null));
+        setMaxAllowedDate(d.maxAllowedDate ?? localToday);
+        setSessionStartDate(d.sessionStartDate ?? "");
+        setDateRangeError(d.dateRangeError ?? d.error ?? null);
+        setHadSavedRecords(rows.some((r) => r.isEligibleOnDate && r.status !== null));
         setLoading(false);
       });
-  }, [sectionId, date, activeSubjectId]);
+  }, [sectionId, date, activeSubjectId, localToday]);
 
   function setStudentStatus(studentId: string, status: AttStatus) {
     setRoster((prev) =>
       prev.map((row) =>
-        row.studentId === studentId
+        row.studentId === studentId && row.isEligibleOnDate
           ? {
               ...row,
               status,
@@ -78,7 +95,7 @@ export function AttendanceRegisterClient({
   function setStudentLateMinutes(studentId: string, mins: number) {
     setRoster((prev) =>
       prev.map((row) =>
-        row.studentId === studentId
+        row.studentId === studentId && row.isEligibleOnDate
           ? { ...row, lateMinutes: Math.max(1, Math.min(300, mins)) }
           : row
       )
@@ -86,15 +103,34 @@ export function AttendanceRegisterClient({
   }
 
   function markAllPresent() {
-    setRoster((prev) => prev.map((row) => ({ ...row, status: "PRESENT", lateMinutes: null })));
+    setRoster((prev) =>
+      prev.map((row) =>
+        row.isEligibleOnDate ? { ...row, status: "PRESENT", lateMinutes: null } : row
+      )
+    );
   }
 
   function markAllNotMarked() {
-    setRoster((prev) => prev.map((row) => ({ ...row, status: null, lateMinutes: null })));
+    setRoster((prev) =>
+      prev.map((row) =>
+        row.isEligibleOnDate ? { ...row, status: null, lateMinutes: null } : row
+      )
+    );
   }
 
   async function handleSave() {
-    const markedCount = roster.filter((r) => r.status !== null).length;
+    if (dateRangeError) {
+      setBanner(dateRangeError);
+      return;
+    }
+
+    const eligibleRows = roster.filter((r) => r.isEligibleOnDate);
+    if (eligibleRows.length === 0) {
+      setBanner("No students were enrolled in this class on the selected date.");
+      return;
+    }
+
+    const markedCount = eligibleRows.filter((r) => r.status !== null).length;
     if (markedCount === 0 && !hadSavedRecords) {
       setBanner("Please mark at least one student (Present, Absent, or Late) before saving.");
       return;
@@ -109,7 +145,7 @@ export function AttendanceRegisterClient({
         sectionId,
         subjectId: activeSubjectId || null,
         date,
-        records: roster.map((r) => ({
+        records: eligibleRows.map((r) => ({
           studentId: r.studentId,
           status: r.status,
           lateMinutes: r.status === "LATE" ? r.lateMinutes ?? 15 : null,
@@ -145,10 +181,12 @@ export function AttendanceRegisterClient({
     }
   }
 
-  const notMarkedCount = roster.filter((r) => r.status === null).length;
-  const presentCount = roster.filter((r) => r.status === "PRESENT").length;
-  const absentCount = roster.filter((r) => r.status === "ABSENT").length;
-  const lateCount = roster.filter((r) => r.status === "LATE").length;
+  const eligibleRoster = roster.filter((r) => r.isEligibleOnDate);
+  const lockedCount = roster.length - eligibleRoster.length;
+  const notMarkedCount = eligibleRoster.filter((r) => r.status === null).length;
+  const presentCount = eligibleRoster.filter((r) => r.status === "PRESENT").length;
+  const absentCount = eligibleRoster.filter((r) => r.status === "ABSENT").length;
+  const lateCount = eligibleRoster.filter((r) => r.status === "LATE").length;
 
   return (
     <div className="space-y-4">
@@ -216,18 +254,34 @@ export function AttendanceRegisterClient({
             <Input
               type="date"
               value={date}
+              min={sessionStartDate || undefined}
+              max={maxAllowedDate || localToday}
               onChange={(e) => setDate(e.target.value)}
               className="w-40"
             />
           </div>
           <div className="flex flex-wrap items-center gap-2 ml-auto">
-            <Button variant="outline" size="sm" onClick={markAllNotMarked} disabled={roster.length === 0}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={markAllNotMarked}
+              disabled={Boolean(dateRangeError) || eligibleRoster.length === 0}
+            >
               Clear / Not Marked
             </Button>
-            <Button variant="outline" size="sm" onClick={markAllPresent} disabled={roster.length === 0}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={markAllPresent}
+              disabled={Boolean(dateRangeError) || eligibleRoster.length === 0}
+            >
               <CheckCheck className="h-4 w-4" /> All Present
             </Button>
-            <Button size="sm" onClick={handleSave} disabled={saving || roster.length === 0}>
+            <Button
+              size="sm"
+              onClick={handleSave}
+              disabled={saving || Boolean(dateRangeError) || eligibleRoster.length === 0}
+            >
               <Save className="h-4 w-4" /> {saving ? "Saving..." : "Save & Notify"}
             </Button>
           </div>
@@ -241,7 +295,19 @@ export function AttendanceRegisterClient({
             <Badge variant="success">Present: {presentCount}</Badge>
             <Badge variant="danger">Absent: {absentCount}</Badge>
             <Badge variant="warning">Late: {lateCount}</Badge>
+            {lockedCount > 0 && (
+              <Badge variant="outline" className="border-slate-300 text-slate-600">
+                <Lock className="h-3 w-3 mr-1" /> Not Yet Joined: {lockedCount}
+              </Badge>
+            )}
           </div>
+
+          {dateRangeError && (
+            <div className="flex items-center gap-2 rounded-lg bg-red-50 border border-red-200 px-4 py-2.5 text-xs font-semibold text-red-700">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              {dateRangeError}
+            </div>
+          )}
 
           {banner && (
             <div className="flex items-center gap-2 rounded-lg bg-blue-50 border border-blue-200 px-4 py-2.5 text-xs font-medium text-blue-800">
@@ -259,7 +325,10 @@ export function AttendanceRegisterClient({
               {roster.map((row) => (
                 <div
                   key={row.studentId}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  className={cn(
+                    "flex flex-wrap items-center justify-between gap-3 py-3",
+                    !row.isEligibleOnDate && "opacity-65"
+                  )}
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700">
@@ -267,49 +336,58 @@ export function AttendanceRegisterClient({
                     </span>
                     <div>
                       <p className="text-sm font-semibold text-slate-900">{row.name}</p>
-                      <p className="text-xs text-slate-400">{row.admissionNumber}</p>
+                      <p className="text-xs text-slate-400">
+                        {row.admissionNumber} · Joined {row.enrolledFrom}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                      [
-                        [null, "Not Marked", "bg-slate-700 text-white border-slate-700"],
-                        ["PRESENT", "Present", "bg-emerald-600 text-white border-emerald-600"],
-                        ["ABSENT", "Absent", "bg-red-600 text-white border-red-600"],
-                        ["LATE", "Late", "bg-amber-500 text-white border-amber-500"],
-                      ] as const
-                    ).map(([statusKey, label, activeClass]) => (
-                      <button
-                        key={label}
-                        type="button"
-                        onClick={() => setStudentStatus(row.studentId, statusKey)}
-                        className={cn(
-                          "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
-                          row.status === statusKey
-                            ? activeClass
-                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                        )}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                    {row.status === "LATE" && (
-                      <div className="flex items-center gap-1 ml-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1">
-                        <Clock className="h-3.5 w-3.5 text-amber-700" />
-                        <input
-                          type="number"
-                          min={1}
-                          max={300}
-                          value={row.lateMinutes ?? 15}
-                          onChange={(e) => setStudentLateMinutes(row.studentId, Number(e.target.value) || 1)}
-                          className="w-12 bg-transparent text-xs font-bold text-amber-900 focus:outline-none text-right"
-                          aria-label="Minutes late"
-                        />
-                        <span className="text-[11px] font-medium text-amber-800">min</span>
-                      </div>
-                    )}
-                  </div>
+                  {!row.isEligibleOnDate ? (
+                    <Badge variant="outline" className="border-slate-300 bg-slate-100 text-slate-600">
+                      <Lock className="h-3 w-3 mr-1" />
+                      {dateRangeError ? "Date Locked" : `Joined on ${row.enrolledFrom} · Locked`}
+                    </Badge>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          [null, "Not Marked", "bg-slate-700 text-white border-slate-700"],
+                          ["PRESENT", "Present", "bg-emerald-600 text-white border-emerald-600"],
+                          ["ABSENT", "Absent", "bg-red-600 text-white border-red-600"],
+                          ["LATE", "Late", "bg-amber-500 text-white border-amber-500"],
+                        ] as const
+                      ).map(([statusKey, label, activeClass]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => setStudentStatus(row.studentId, statusKey)}
+                          className={cn(
+                            "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                            row.status === statusKey
+                              ? activeClass
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          )}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                      {row.status === "LATE" && (
+                        <div className="flex items-center gap-1 ml-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1">
+                          <Clock className="h-3.5 w-3.5 text-amber-700" />
+                          <input
+                            type="number"
+                            min={1}
+                            max={300}
+                            value={row.lateMinutes ?? 15}
+                            onChange={(e) => setStudentLateMinutes(row.studentId, Number(e.target.value) || 1)}
+                            className="w-12 bg-transparent text-xs font-bold text-amber-900 focus:outline-none text-right"
+                            aria-label="Minutes late"
+                          />
+                          <span className="text-[11px] font-medium text-amber-800">min</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

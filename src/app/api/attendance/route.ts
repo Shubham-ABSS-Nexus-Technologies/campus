@@ -7,10 +7,16 @@ import { invalidateTenantCache } from "@/lib/tenant-cache";
 import { sendAbsentAlertEmail } from "@/lib/mail";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function toIstDateStr(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
+}
+
 const attendanceBatchSchema = z.object({
   sectionId: z.string().min(1),
   subjectId: z.string().nullable().optional(),
-  date: z.string().min(10),
+  date: z.string().regex(DATE_RE, "Date must be YYYY-MM-DD"),
   records: z.array(
     z.object({
       studentId: z.string().min(1),
@@ -28,10 +34,37 @@ export async function GET(req: NextRequest) {
     const sectionId = req.nextUrl.searchParams.get("sectionId");
     const rawSubjectId = req.nextUrl.searchParams.get("subjectId");
     const cleanSubjectId = rawSubjectId && rawSubjectId.trim() ? rawSubjectId.trim() : null;
-    const dateStr = req.nextUrl.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
+    const todayStr = toIstDateStr(new Date());
+    const dateStr = req.nextUrl.searchParams.get("date") ?? todayStr;
 
     if (!sectionId) {
       return NextResponse.json({ error: "sectionId is required" }, { status: 400 });
+    }
+    if (!DATE_RE.test(dateStr)) {
+      return NextResponse.json({ error: "Invalid date format" }, { status: 400 });
+    }
+
+    const section = await prisma.section.findFirst({
+      where: { id: sectionId, schoolId },
+      include: {
+        academicYear: { select: { startDate: true, endDate: true, name: true } },
+      },
+    });
+    if (!section) {
+      return NextResponse.json({ error: "Section not found" }, { status: 404 });
+    }
+
+    const sessionStartStr = section.academicYear.startDate.toISOString().slice(0, 10);
+    const sessionEndStr = section.academicYear.endDate.toISOString().slice(0, 10);
+    const maxAllowedDate = todayStr < sessionEndStr ? todayStr : sessionEndStr;
+
+    let dateRangeError: string | null = null;
+    if (dateStr > todayStr) {
+      dateRangeError = `Future attendance is not allowed. You can only mark attendance up to today (${todayStr}).`;
+    } else if (dateStr < sessionStartStr) {
+      dateRangeError = `Attendance cannot be marked before this class session started (${sessionStartStr}).`;
+    } else if (dateStr > sessionEndStr) {
+      dateRangeError = `Attendance cannot be marked after this academic session ended (${sessionEndStr}).`;
     }
 
     const targetDate = new Date(dateStr);
@@ -50,11 +83,16 @@ export async function GET(req: NextRequest) {
     const statusMap = new Map(existing.map((e) => [e.studentId, e]));
     const roster = students.map((s) => {
       const rec = statusMap.get(s.id);
+      const admDateStr = s.admissionDate.toISOString().slice(0, 10);
+      const enrolledFrom = admDateStr > sessionStartStr ? admDateStr : sessionStartStr;
+      const isEligibleOnDate = !dateRangeError && dateStr >= enrolledFrom && dateStr <= maxAllowedDate;
       return {
         studentId: s.id,
         rollNumber: s.rollNumber,
         name: `${s.firstName} ${s.lastName}`,
         admissionNumber: s.admissionNumber,
+        enrolledFrom,
+        isEligibleOnDate,
         status: rec?.status ?? null,
         lateMinutes: rec?.lateMinutes ?? null,
         remarks: rec?.remarks ?? "",
@@ -62,7 +100,15 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    return NextResponse.json({ roster, date: dateStr, subjectId: cleanSubjectId });
+    return NextResponse.json({
+      roster,
+      date: dateStr,
+      today: todayStr,
+      sessionStartDate: sessionStartStr,
+      maxAllowedDate,
+      dateRangeError,
+      subjectId: cleanSubjectId,
+    });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -79,11 +125,62 @@ export async function POST(req: NextRequest) {
 
     const { sectionId, subjectId, date, records } = parsed.data;
     const cleanSubjectId = subjectId && subjectId.trim() ? subjectId.trim() : null;
+    const todayStr = toIstDateStr(new Date());
+
+    if (date > todayStr) {
+      return NextResponse.json(
+        { error: `Future attendance is not allowed. Maximum allowed date is ${todayStr}.` },
+        { status: 400 }
+      );
+    }
+
     const section = await prisma.section.findFirst({
       where: { id: sectionId, schoolId },
+      include: { academicYear: { select: { startDate: true, endDate: true } } },
     });
     if (!section) {
       return NextResponse.json({ error: "Section not found" }, { status: 404 });
+    }
+
+    const sessionStartStr = section.academicYear.startDate.toISOString().slice(0, 10);
+    const sessionEndStr = section.academicYear.endDate.toISOString().slice(0, 10);
+
+    if (date < sessionStartStr) {
+      return NextResponse.json(
+        { error: `Attendance cannot be marked before the class session started (${sessionStartStr}).` },
+        { status: 400 }
+      );
+    }
+    if (date > sessionEndStr) {
+      return NextResponse.json(
+        { error: `Attendance cannot be marked after the academic session ended (${sessionEndStr}).` },
+        { status: 400 }
+      );
+    }
+
+    const studentIds = records.map((r) => r.studentId);
+    const studentsInSection = await prisma.studentProfile.findMany({
+      where: { id: { in: studentIds }, schoolId, sectionId },
+      select: { id: true, firstName: true, lastName: true, admissionDate: true },
+    });
+    const studentMap = new Map(studentsInSection.map((s) => [s.id, s]));
+
+    for (const r of records) {
+      if (r.status === null) continue;
+      const stu = studentMap.get(r.studentId);
+      if (!stu) {
+        return NextResponse.json({ error: "Invalid student for this class section." }, { status: 400 });
+      }
+      const admDateStr = stu.admissionDate.toISOString().slice(0, 10);
+      const enrolledFrom = admDateStr > sessionStartStr ? admDateStr : sessionStartStr;
+      if (date < enrolledFrom) {
+        return NextResponse.json(
+          {
+            error: `Cannot mark attendance for ${stu.firstName} ${stu.lastName} on ${date} — student joined on ${admDateStr}.`,
+          },
+          { status: 400 }
+        );
+      }
     }
 
     const targetDate = new Date(date);
