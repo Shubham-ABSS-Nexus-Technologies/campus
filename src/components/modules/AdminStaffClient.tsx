@@ -39,6 +39,8 @@ export function AdminStaffClient({
   const [staff, setStaff] = useState(initialStaff);
   const [leaves, setLeaves] = useState(initialLeaves);
   const [msg, setMsg] = useState("");
+  const [errMsg, setErrMsg] = useState("");
+  const [addingStaff, setAddingStaff] = useState(false);
   const [createdCreds, setCreatedCreds] = useState<{ email: string; password: string; roleCode: string } | null>(null);
   const [form, setForm] = useState({
     name: "",
@@ -59,29 +61,55 @@ export function AdminStaffClient({
 
   async function addStaff(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/hr/staff", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setCreatedCreds(data.credentials ?? null);
-      setMsg("Staff member created & role assigned in 1 click.");
-      setForm({
-        name: "",
-        email: "",
-        role: "TEACHER",
-        roleCode: "CLASS_TEACHER",
-        password: "",
-        employeeCode: "",
-        designation: "",
-        qualification: "",
-        basicSalary: "45000",
+    setMsg("");
+    setErrMsg("");
+    if (form.password.trim() && form.password.trim().length < 6) {
+      setErrMsg("Password must be at least 6 characters (or leave blank for Password@123).");
+      return;
+    }
+    setAddingStaff(true);
+    try {
+      const res = await fetch("/api/hr/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...form,
+          name: form.name.trim(),
+          email: form.email.trim(),
+          employeeCode: form.employeeCode.trim().toUpperCase(),
+          designation: form.designation.trim(),
+        }),
       });
-    } else {
-      const err = await res.json();
-      setMsg(err.error ?? "Failed to add staff");
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setCreatedCreds(data.credentials ?? null);
+        setMsg("Staff member created & role assigned in 1 click.");
+        if (data.staff) {
+          setStaff((prev) => [
+            ...prev,
+            {
+              ...data.staff,
+              todayStatus: "PRESENT",
+              allocations: [],
+            },
+          ]);
+        }
+        setForm({
+          name: "",
+          email: "",
+          role: "TEACHER",
+          roleCode: "CLASS_TEACHER",
+          password: "",
+          employeeCode: "",
+          designation: "",
+          qualification: "",
+          basicSalary: "45000",
+        });
+      } else {
+        setErrMsg(typeof data.error === "string" ? data.error : "Failed to add staff.");
+      }
+    } finally {
+      setAddingStaff(false);
     }
   }
 
@@ -137,6 +165,12 @@ export function AdminStaffClient({
         </div>
       )}
 
+      {errMsg && (
+        <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-xs font-semibold text-red-700">
+          {errMsg}
+        </div>
+      )}
+
       {createdCreds && (
         <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -165,7 +199,9 @@ export function AdminStaffClient({
               <Input placeholder="Designation (e.g. HR Manager)" required value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} />
               <Input type="password" placeholder="Password (default: Password@123)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
               <Input type="number" placeholder="Monthly Basic (INR)" required value={form.basicSalary} onChange={(e) => setForm({ ...form, basicSalary: e.target.value })} />
-              <Button type="submit" className="sm:col-span-2">Create Staff &amp; Assign Role</Button>
+              <Button type="submit" disabled={addingStaff} className="sm:col-span-2">
+                {addingStaff ? "Creating Staff..." : "Create Staff & Assign Role"}
+              </Button>
             </form>
           </CardContent>
         </Card>

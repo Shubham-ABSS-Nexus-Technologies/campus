@@ -1,25 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Role } from "@prisma/client";
+import { Prisma, Role } from "@prisma/client";
 import { z } from "zod";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { decryptField, encryptField } from "@/lib/crypto";
-import { recordAuditLog } from "@/lib/audit";
+import { logAudit } from "@/lib/audit";
 import { ROLE_PRESETS_25 } from "@/lib/role-presets";
 
 const createStaffSchema = z.object({
-  name: z.string().min(2),
-  email: z.string().email(),
+  name: z.string().trim().min(2, "Full Name must be at least 2 characters."),
+  email: z.string().trim().email("Please enter a valid email address."),
   phone: z.string().optional(),
   role: z.enum(["TEACHER", "ACCOUNTANT", "GATEKEEPER", "SCHOOL_ADMIN"]).default("TEACHER"),
   roleCode: z.string().optional(),
-  password: z.string().min(6).optional().or(z.literal("")),
-  employeeCode: z.string().min(2),
-  designation: z.string().min(2),
+  password: z.string().trim().min(6, "Password must be at least 6 characters.").optional().or(z.literal("")),
+  employeeCode: z.string().trim().min(2, "Employee Code must be at least 2 characters."),
+  designation: z.string().trim().min(2, "Designation must be at least 2 characters."),
   department: z.string().optional(),
   qualification: z.string().optional(),
-  basicSalary: z.coerce.number().min(0).default(45000),
+  basicSalary: z.coerce.number().min(0, "Basic salary cannot be negative.").default(45000),
 });
 
 function inferBaseRole(roleCode?: string, fallback: Role = Role.TEACHER): Role {
@@ -74,9 +74,47 @@ export async function POST(req: NextRequest) {
     }
     const schoolId = assertTenantId(session.schoolId);
     const parsed = createStaffSchema.safeParse(await req.json());
-    if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0]?.message ?? "Please complete all required staff fields.";
+      return NextResponse.json({ error: firstIssue }, { status: 400 });
+    }
 
     const d = parsed.data;
+    const normalizedEmail = d.email.toLowerCase();
+    const normalizedCode = d.employeeCode.toUpperCase();
+
+    const [existingUser, existingCode] = await Promise.all([
+      prisma.user.findUnique({
+        where: { email: normalizedEmail },
+        select: { id: true, schoolId: true, role: true },
+      }),
+      prisma.staffProfile.findUnique({
+        where: { schoolId_employeeCode: { schoolId, employeeCode: normalizedCode } },
+        select: { id: true },
+      }),
+    ]);
+
+    if (existingUser) {
+      return NextResponse.json(
+        {
+          error:
+            existingUser.schoolId === schoolId
+              ? `Email "${normalizedEmail}" is already registered in your school (${existingUser.role}). Please use a different email.`
+              : `Email "${normalizedEmail}" is already used by another CampusCore account. Please use a unique email address.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    if (existingCode) {
+      return NextResponse.json(
+        {
+          error: `Employee Code "${normalizedCode}" already exists in your school. Please use a new Employee Code.`,
+        },
+        { status: 409 }
+      );
+    }
+
     const plainPassword = d.password && d.password.trim().length >= 6 ? d.password.trim() : "Password@123";
     const passwordHash = await hashPassword(plainPassword);
     const resolvedBaseRole = inferBaseRole(d.roleCode, d.role as Role);
@@ -87,8 +125,8 @@ export async function POST(req: NextRequest) {
         data: {
           schoolId,
           name: d.name,
-          email: d.email.toLowerCase(),
-          phone: d.phone,
+          email: normalizedEmail,
+          phone: d.phone?.trim() || null,
           passwordHash,
           role: resolvedBaseRole,
         },
@@ -119,42 +157,77 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      return tx.staffProfile.create({
+      const staffProfile = await tx.staffProfile.create({
         data: {
           schoolId,
           userId: user.id,
-          employeeCode: d.employeeCode.toUpperCase(),
+          employeeCode: normalizedCode,
           designation: d.designation,
-          department: d.department,
-          qualification: d.qualification,
+          department: d.department?.trim() || null,
+          qualification: d.qualification?.trim() || null,
           joiningDate: new Date(),
           salaryEncrypted: encryptField(String(d.basicSalary)),
         },
       });
+
+      return { user, staffProfile };
     });
 
-    await recordAuditLog({
+    await logAudit({
       schoolId,
       userId: session.userId,
       action: "CREATE",
       entityType: "STAFF_PROFILE",
-      entityId: created.id,
-      newData: { employeeCode: d.employeeCode, designation: d.designation, role: resolvedBaseRole, roleCode: d.roleCode },
+      entityId: created.staffProfile.id,
+      newData: {
+        employeeCode: normalizedCode,
+        designation: d.designation,
+        role: resolvedBaseRole,
+        roleCode: d.roleCode,
+      },
     });
 
     return NextResponse.json(
       {
-        staff: created,
+        staff: {
+          id: created.staffProfile.id,
+          userId: created.user.id,
+          name: created.user.name,
+          email: created.user.email,
+          role: created.user.role,
+          isActive: created.user.isActive,
+          employeeCode: created.staffProfile.employeeCode,
+          designation: created.staffProfile.designation,
+          qualification: created.staffProfile.qualification ?? "",
+          basicSalary: Number(d.basicSalary),
+        },
         credentials: {
-          email: d.email.toLowerCase(),
+          email: normalizedEmail,
           password: plainPassword,
           roleCode: preset?.displayName ?? resolvedBaseRole,
         },
       },
       { status: 201 }
     );
-  } catch {
-    return NextResponse.json({ error: "Failed to add staff (check duplicate email/code)" }, { status: 400 });
+  } catch (err) {
+    console.error("POST /api/hr/staff error:", err);
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      const target = String(err.meta?.target ?? "");
+      if (target.includes("email")) {
+        return NextResponse.json(
+          { error: "This email address is already registered. Please use a unique email." },
+          { status: 409 }
+        );
+      }
+      if (target.includes("employee_code") || target.includes("employeeCode")) {
+        return NextResponse.json(
+          { error: "This Employee Code already exists in your school. Please use a unique code." },
+          { status: 409 }
+        );
+      }
+    }
+    const detail = err instanceof Error ? err.message : "Failed to add staff.";
+    return NextResponse.json({ error: detail }, { status: 400 });
   }
 }
 
