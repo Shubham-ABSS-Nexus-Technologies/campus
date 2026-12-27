@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Trash2, Plus, CheckCircle2, Wand2 } from "lucide-react";
+import { Trash2, Plus, CheckCircle2, Wand2, ShieldAlert, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 
 interface YearItem {
@@ -75,6 +75,13 @@ export function AcademicsManagerClient({
   const [slots, setSlots] = useState(initialSlots);
   const [msg, setMsg] = useState("");
 
+  // Secure Class/Section Delete Modal State (never 1-click)
+  const [deleteTarget, setDeleteTarget] = useState<SectionItem | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
   const currentYearId = years.find((y) => y.isCurrent)?.id ?? years[0]?.id ?? "";
 
   // Form states
@@ -141,9 +148,56 @@ export function AcademicsManagerClient({
     }
   }
 
-  async function deleteSection(id: string) {
-    await fetch(`/api/academics/sections?id=${id}`, { method: "DELETE" });
-    setSections((prev) => prev.filter((s) => s.id !== id));
+  function openDeleteSectionModal(section: SectionItem) {
+    setDeleteTarget(section);
+    setDeleteConfirmText("");
+    setDeletePassword("");
+    setDeleteError("");
+  }
+
+  async function confirmDeleteSection(e: React.FormEvent) {
+    e.preventDefault();
+    if (!deleteTarget) return;
+    setDeleteError("");
+
+    if (deleteTarget._count.students > 0) {
+      setDeleteError(
+        `Cannot delete "${deleteTarget.classLevel.name} - ${deleteTarget.name}" while ${deleteTarget._count.students} student(s) are enrolled.`
+      );
+      return;
+    }
+    if (deleteConfirmText.trim().toUpperCase() !== "DELETE") {
+      setDeleteError('Please type DELETE in the confirmation box.');
+      return;
+    }
+    if (!deletePassword) {
+      setDeleteError("Please enter your Admin account password.");
+      return;
+    }
+
+    setDeleteBusy(true);
+    try {
+      const res = await fetch("/api/academics/sections", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: deleteTarget.id,
+          confirmText: deleteConfirmText.trim(),
+          password: deletePassword,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDeleteError(data.error ?? "Failed to delete class section.");
+        return;
+      }
+      setSections((prev) => prev.filter((s) => s.id !== deleteTarget.id));
+      setMsg(`Deleted class section "${deleteTarget.classLevel.name} - ${deleteTarget.name}" (audit-logged).`);
+      setDeleteTarget(null);
+      setDeletePassword("");
+    } finally {
+      setDeleteBusy(false);
+    }
   }
 
   async function addSubject(e: React.FormEvent) {
@@ -162,8 +216,11 @@ export function AcademicsManagerClient({
   }
 
   async function deleteSubject(id: string) {
-    await fetch(`/api/academics/subjects?id=${id}`, { method: "DELETE" });
-    setSubjects((prev) => prev.filter((s) => s.id !== id));
+    if (!window.confirm("Are you sure you want to delete this subject?")) return;
+    const res = await fetch(`/api/academics/subjects?id=${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setSubjects((prev) => prev.filter((s) => s.id !== id));
+    }
   }
 
   async function addSlot(e: React.FormEvent) {
@@ -184,8 +241,11 @@ export function AcademicsManagerClient({
   }
 
   async function deleteSlot(id: string) {
-    await fetch(`/api/academics/timetable?id=${id}`, { method: "DELETE" });
-    setSlots((prev) => prev.filter((s) => s.id !== id));
+    if (!window.confirm("Are you sure you want to delete this timetable slot?")) return;
+    const res = await fetch(`/api/academics/timetable?id=${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setSlots((prev) => prev.filter((s) => s.id !== id));
+    }
   }
 
   const [quickLoading, setQuickLoading] = useState(false);
@@ -385,8 +445,10 @@ export function AcademicsManagerClient({
                       </td>
                       <td className="py-2.5 text-right">
                         <button
-                          onClick={() => deleteSection(s.id)}
+                          type="button"
+                          onClick={() => openDeleteSectionModal(s)}
                           className="text-slate-400 hover:text-red-600 cursor-pointer"
+                          title="Delete Class Section (Protected)"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -568,6 +630,104 @@ export function AcademicsManagerClient({
             </div>
           </CardContent>
         </Card>
+      )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600 border border-red-100">
+                  <ShieldAlert className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Delete Class &amp; Section</h3>
+                  <p className="text-xs text-slate-500">
+                    {deleteTarget.classLevel.name} - {deleteTarget.name} ({deleteTarget.academicYear.name})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {deleteTarget._count.students > 0 ? (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 space-y-2">
+                <p className="font-bold">Deletion Blocked: Students Enrolled</p>
+                <p>
+                  This class currently has <strong>{deleteTarget._count.students} student(s)</strong>. To prevent accidental data loss, a class with active students cannot be deleted. Please promote or transfer the students first.
+                </p>
+                <div className="pt-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setDeleteTarget(null)}>
+                    Close
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  Deleting this empty section will permanently remove its timetable slots and attendance/homework links. This action is audit-logged.
+                </div>
+
+                {deleteError && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                    {deleteError}
+                  </div>
+                )}
+
+                <form onSubmit={confirmDeleteSection} className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Type <span className="font-mono font-bold text-red-700">DELETE</span> to confirm *
+                    </label>
+                    <Input
+                      required
+                      value={deleteConfirmText}
+                      onChange={(e) => setDeleteConfirmText(e.target.value)}
+                      placeholder="Type DELETE"
+                      className="font-mono uppercase"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Admin Account Password *
+                    </label>
+                    <Input
+                      type="password"
+                      required
+                      value={deletePassword}
+                      onChange={(e) => setDeletePassword(e.target.value)}
+                      placeholder="Enter your login password"
+                    />
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => setDeleteTarget(null)}
+                      disabled={deleteBusy}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      className="flex-1 bg-red-600 hover:bg-red-700 text-white"
+                      disabled={deleteBusy}
+                    >
+                      {deleteBusy ? "Verifying..." : "Confirm Delete Class"}
+                    </Button>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
