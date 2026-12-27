@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, BellRing, BookOpen, Calendar, CheckCheck, Clock, Lock, Save } from "lucide-react";
+import { AlertTriangle, BellRing, BookOpen, Calendar, CheckCheck, Clock, Lock, Pencil, Save, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, Input, Select, Badge } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
@@ -52,6 +52,9 @@ export function AttendanceRegisterClient({
   const [isHoliday, setIsHoliday] = useState(false);
   const [dateRangeError, setDateRangeError] = useState<string | null>(null);
   const [roster, setRoster] = useState<RosterRow[]>([]);
+  const [savedSnapshot, setSavedSnapshot] = useState<RosterRow[]>([]);
+  const [isSaved, setIsSaved] = useState(false);
+  const [isEditing, setIsEditing] = useState(true);
   const [showUnmarkedHighlight, setShowUnmarkedHighlight] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -60,6 +63,7 @@ export function AttendanceRegisterClient({
   const [bannerError, setBannerError] = useState<string | null>(null);
 
   const activeSubjectId = mode === "SUBJECT_WISE" && subjectId ? subjectId : "";
+  const isLockedForReadOnly = isSaved && !isEditing;
 
   useEffect(() => {
     if (!sectionId || !date) return;
@@ -73,7 +77,11 @@ export function AttendanceRegisterClient({
       .then((r) => r.json())
       .then((d) => {
         const rows: RosterRow[] = d.roster ?? [];
+        const alreadySaved = rows.some((r) => r.isEligibleOnDate && r.status !== null);
         setRoster(rows);
+        setSavedSnapshot(rows);
+        setIsSaved(alreadySaved);
+        setIsEditing(!alreadySaved);
         setMaxAllowedDate(d.maxAllowedDate ?? localToday);
         setSessionStartDate(d.sessionStartDate ?? "");
         setIsHoliday(Boolean(d.isHoliday));
@@ -83,6 +91,7 @@ export function AttendanceRegisterClient({
   }, [sectionId, date, activeSubjectId, localToday]);
 
   function setStudentStatus(studentId: string, status: AttStatus) {
+    if (isLockedForReadOnly) return;
     setBannerError(null);
     setRoster((prev) =>
       prev.map((row) =>
@@ -98,6 +107,7 @@ export function AttendanceRegisterClient({
   }
 
   function setStudentLateMinutes(studentId: string, mins: number) {
+    if (isLockedForReadOnly) return;
     setRoster((prev) =>
       prev.map((row) =>
         row.studentId === studentId && row.isEligibleOnDate
@@ -108,6 +118,7 @@ export function AttendanceRegisterClient({
   }
 
   function markAllPresent() {
+    if (isLockedForReadOnly) return;
     setBannerError(null);
     setShowUnmarkedHighlight(false);
     setRoster((prev) =>
@@ -118,6 +129,7 @@ export function AttendanceRegisterClient({
   }
 
   function markAllNotMarked() {
+    if (isLockedForReadOnly) return;
     setBanner("");
     setBannerError(null);
     setShowUnmarkedHighlight(false);
@@ -128,7 +140,24 @@ export function AttendanceRegisterClient({
     );
   }
 
+  function startEditing() {
+    if (dateRangeError || eligibleRoster.length === 0) return;
+    setBanner("");
+    setBannerError(null);
+    setShowUnmarkedHighlight(false);
+    setIsEditing(true);
+  }
+
+  function cancelEditing() {
+    setRoster(savedSnapshot);
+    setIsEditing(false);
+    setBanner("");
+    setBannerError(null);
+    setShowUnmarkedHighlight(false);
+  }
+
   async function handleSave() {
+    if (isLockedForReadOnly) return;
     if (dateRangeError) {
       setBannerError(dateRangeError);
       return;
@@ -175,6 +204,9 @@ export function AttendanceRegisterClient({
     const data = await res.json();
     setSaving(false);
     if (res.ok) {
+      setSavedSnapshot(roster);
+      setIsSaved(true);
+      setIsEditing(false);
       setBanner(data.message);
     } else {
       setBannerError(data.error ?? "Failed to save attendance");
@@ -280,29 +312,48 @@ export function AttendanceRegisterClient({
             />
           </div>
           <div className="flex flex-wrap items-center gap-2 ml-auto">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={markAllNotMarked}
-              disabled={Boolean(dateRangeError) || eligibleRoster.length === 0}
-            >
-              Clear / Not Marked
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={markAllPresent}
-              disabled={Boolean(dateRangeError) || eligibleRoster.length === 0}
-            >
-              <CheckCheck className="h-4 w-4" /> All Present
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleSave}
-              disabled={saving || Boolean(dateRangeError) || eligibleRoster.length === 0}
-            >
-              <Save className="h-4 w-4" /> {saving ? "Saving..." : "Save & Notify"}
-            </Button>
+            {isLockedForReadOnly ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={startEditing}
+                disabled={Boolean(dateRangeError) || eligibleRoster.length === 0}
+                className="border-red-200 text-red-700 hover:bg-red-50"
+              >
+                <Pencil className="h-4 w-4" /> Edit Attendance
+              </Button>
+            ) : (
+              <>
+                {isSaved && (
+                  <Button variant="outline" size="sm" onClick={cancelEditing} disabled={saving}>
+                    <X className="h-4 w-4" /> Cancel
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={markAllNotMarked}
+                  disabled={Boolean(dateRangeError) || eligibleRoster.length === 0}
+                >
+                  Clear / Not Marked
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={markAllPresent}
+                  disabled={Boolean(dateRangeError) || eligibleRoster.length === 0}
+                >
+                  <CheckCheck className="h-4 w-4" /> All Present
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleSave}
+                  disabled={saving || Boolean(dateRangeError) || eligibleRoster.length === 0}
+                >
+                  <Save className="h-4 w-4" /> {saving ? "Saving..." : isSaved ? "Update & Notify" : "Save & Notify"}
+                </Button>
+              </>
+            )}
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -310,6 +361,11 @@ export function AttendanceRegisterClient({
             <Badge variant="outline">
               Mode: {mode === "SUBJECT_WISE" ? subjects.find((s) => s.id === activeSubjectId)?.name ?? "Subject" : "Daily Roll Call"}
             </Badge>
+            {isLockedForReadOnly && (
+              <Badge variant="success">
+                <Lock className="h-3 w-3 mr-1" /> Saved · Click Edit to Update
+              </Badge>
+            )}
             <Badge variant="outline">Not Marked: {notMarkedCount}</Badge>
             <Badge variant="success">Present: {presentCount}</Badge>
             <Badge variant="danger">Absent: {absentCount}</Badge>
@@ -401,9 +457,11 @@ export function AttendanceRegisterClient({
                         <button
                           key={label}
                           type="button"
+                          disabled={isLockedForReadOnly}
                           onClick={() => setStudentStatus(row.studentId, statusKey)}
                           className={cn(
-                            "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                            "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors",
+                            isLockedForReadOnly ? "cursor-not-allowed opacity-85" : "cursor-pointer",
                             row.status === statusKey
                               ? activeClass
                               : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -419,9 +477,10 @@ export function AttendanceRegisterClient({
                             type="number"
                             min={1}
                             max={300}
+                            disabled={isLockedForReadOnly}
                             value={row.lateMinutes ?? 15}
                             onChange={(e) => setStudentLateMinutes(row.studentId, Number(e.target.value) || 1)}
-                            className="w-12 bg-transparent text-xs font-bold text-amber-900 focus:outline-none text-right"
+                            className="w-12 bg-transparent text-xs font-bold text-amber-900 focus:outline-none text-right disabled:cursor-not-allowed"
                             aria-label="Minutes late"
                           />
                           <span className="text-[11px] font-medium text-amber-800">min</span>
