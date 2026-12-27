@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  KeyRound,
   Loader2,
   Upload,
   X,
@@ -21,11 +22,20 @@ interface FailureRow {
   rowData: Record<string, string>;
 }
 
+interface CredentialRow {
+  fullName: string;
+  email: string;
+  role: string;
+  identifier: string;
+  temporaryPassword: string;
+}
+
 interface ImportReport {
   total: number;
   inserted: number;
   failed: number;
   failures: FailureRow[];
+  credentials?: CredentialRow[];
 }
 
 const LABELS: Record<BulkImportType, string> = {
@@ -103,6 +113,21 @@ export function BulkExcelImport({ type }: { type: BulkImportType }) {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Failed Rows");
     XLSX.writeFile(wb, `${type}_failed_rows_report.xlsx`);
+  }
+
+  function downloadCredentialsReport() {
+    if (!report?.credentials || report.credentials.length === 0) return;
+    const rows = report.credentials.map((c) => ({
+      "Full Name": c.fullName,
+      Role: c.role,
+      "Admission / Emp Code": c.identifier,
+      "Login Email": c.email,
+      "Temporary Password": c.temporaryPassword,
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Login Credentials");
+    XLSX.writeFile(wb, `${type}_login_credentials.xlsx`);
   }
 
   function getRowIdentifier(rowData: Record<string, string>): string {
@@ -234,6 +259,58 @@ export function BulkExcelImport({ type }: { type: BulkImportType }) {
                       <p className="mt-1 text-xl font-bold text-red-700">{report.failed}</p>
                     </div>
                   </div>
+
+                  {report.credentials && report.credentials.length > 0 && (
+                    <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <KeyRound className="h-4 w-4 text-emerald-700" />
+                          <div>
+                            <p className="text-xs font-bold text-emerald-950">
+                              Generated Login Credentials ({report.credentials.length})
+                            </p>
+                            <p className="text-[11px] text-emerald-800">
+                              Download this Excel sheet now to share login IDs &amp; temporary passwords.
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={downloadCredentialsReport}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Download Credentials (.xlsx)
+                        </Button>
+                      </div>
+
+                      <div className="max-h-52 overflow-y-auto rounded-lg border border-emerald-200 bg-white">
+                        <table className="w-full text-left text-xs">
+                          <thead className="sticky top-0 bg-emerald-100/80 text-emerald-900">
+                            <tr>
+                              <th className="px-3 py-2 font-semibold">Name</th>
+                              <th className="px-3 py-2 font-semibold">Code</th>
+                              <th className="px-3 py-2 font-semibold">Login Email</th>
+                              <th className="px-3 py-2 font-semibold">Temp Password</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {report.credentials.map((c, idx) => (
+                              <tr key={`${c.email}-${idx}`}>
+                                <td className="px-3 py-2 font-medium text-slate-900">{c.fullName}</td>
+                                <td className="px-3 py-2 font-mono text-slate-600">{c.identifier}</td>
+                                <td className="px-3 py-2 font-mono text-slate-700">{c.email}</td>
+                                <td className="px-3 py-2 font-mono font-bold text-emerald-700">
+                                  {c.temporaryPassword}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
 
                   {report.failures.length > 0 && (
                     <div className="space-y-2">

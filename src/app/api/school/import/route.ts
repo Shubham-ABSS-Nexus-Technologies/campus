@@ -148,6 +148,13 @@ async function handleExcelMultipartImport(
 
   const rows: ParsedExcelRow[] = parsedSheet.rows;
   const failures: ImportFailureItem[] = [];
+  const credentials: Array<{
+    fullName: string;
+    email: string;
+    role: string;
+    identifier: string;
+    temporaryPassword: string;
+  }> = [];
   let inserted = 0;
 
   // Shared context for students/classes/fees
@@ -254,7 +261,8 @@ async function handleExcelMultipartImport(
         const genderRaw = (d.gender ?? "OTHER").toUpperCase();
         const gender =
           genderRaw === "MALE" || genderRaw === "FEMALE" ? (genderRaw as Gender) : Gender.OTHER;
-        const passwordHash = await hashPassword(generateTempPassword());
+        const tempPassword = generateTempPassword();
+        const passwordHash = await hashPassword(tempPassword);
         const rollNumber = d.rollNumber ?? studentSeq;
         studentSeq++;
 
@@ -284,6 +292,13 @@ async function handleExcelMultipartImport(
               gender,
             },
           });
+        });
+        credentials.push({
+          fullName: d.fullName.trim(),
+          email: d.email,
+          role: "STUDENT",
+          identifier: admNo,
+          temporaryPassword: tempPassword,
         });
         inserted++;
       } else if (typeRaw === "staff") {
@@ -334,7 +349,8 @@ async function handleExcelMultipartImport(
         }
         staffSeq++;
 
-        const passwordHash = await hashPassword(generateTempPassword());
+        const tempPassword = generateTempPassword();
+        const passwordHash = await hashPassword(tempPassword);
         await prisma.$transaction(async (tx) => {
           const user = await tx.user.create({
             data: {
@@ -358,6 +374,13 @@ async function handleExcelMultipartImport(
               salaryEncrypted: encryptField("40000"),
             },
           });
+        });
+        credentials.push({
+          fullName: d.fullName.trim(),
+          email: d.email,
+          role: rawRole,
+          identifier: empCode,
+          temporaryPassword: tempPassword,
         });
         inserted++;
       } else if (typeRaw === "classes") {
@@ -594,6 +617,7 @@ async function handleExcelMultipartImport(
     inserted,
     failed: failures.length,
     failures,
+    credentials,
   });
 }
 
