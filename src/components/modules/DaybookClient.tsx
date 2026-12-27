@@ -34,9 +34,20 @@ export function DaybookClient({
   const [errorMsg, setErrorMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const selectedInvoice = pendingInvoices.find((i) => i.id === invoiceId);
+
   async function recordCounterPay(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg("");
+    const numAmt = Number(amount);
+    if (!Number.isFinite(numAmt) || numAmt <= 0) {
+      setErrorMsg("Please enter a valid payment amount greater than ₹0.");
+      return;
+    }
+    if (selectedInvoice && numAmt > selectedInvoice.balance) {
+      setErrorMsg(`Amount cannot exceed the remaining due balance (₹${selectedInvoice.balance}).`);
+      return;
+    }
     if (paymentMode === "UPI_COUNTER" && referenceNumber.trim().length < 6) {
       setErrorMsg("UPI payment ke liye valid UTR / Transaction Number (min 6 chars) darj karein.");
       return;
@@ -97,7 +108,16 @@ export function DaybookClient({
                   <option key={i.id} value={i.id}>{i.label} (Due ₹{i.balance})</option>
                 ))}
               </Select>
-              <Input type="number" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount" />
+              <Input
+                type="number"
+                required
+                min="1"
+                step="0.01"
+                max={selectedInvoice?.balance ?? undefined}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="Amount"
+              />
               <Select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>
                 <option value="CASH">Cash</option>
                 <option value="CHEQUE">Cheque</option>

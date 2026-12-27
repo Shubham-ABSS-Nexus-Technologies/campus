@@ -109,16 +109,13 @@ export async function POST(req: NextRequest) {
 
       for (const inv of invoices) {
         if (remainingBudget <= 0) break;
+        if (inv.status === InvoiceStatus.PAID || inv.status === InvoiceStatus.WAIVED) continue;
         const total = Number(inv.totalAmount);
         const alreadyPaid = Number(inv.paidAmount);
-        const balance = Math.max(total - alreadyPaid, 0);
-        if (balance <= 0 && invoices.length > 1) continue;
+        const balance = Math.max(Math.round((total - alreadyPaid) * 100) / 100, 0);
+        if (balance <= 0) continue;
 
-        const payAmt =
-          invoices.length === 1
-            ? Math.min(remainingBudget, balance > 0 ? balance : remainingBudget)
-            : Math.min(remainingBudget, balance);
-
+        const payAmt = Math.min(remainingBudget, balance);
         if (payAmt <= 0) continue;
 
         seqOffset++;

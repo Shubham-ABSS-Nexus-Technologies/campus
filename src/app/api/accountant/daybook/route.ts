@@ -27,9 +27,33 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invoice not found." }, { status: 404 });
     }
 
-    const payAmt = Number(amount);
+    if (invoice.status === InvoiceStatus.PAID || invoice.status === InvoiceStatus.WAIVED) {
+      return NextResponse.json(
+        { error: "This invoice is already PAID or WAIVED and cannot accept further payment." },
+        { status: 400 }
+      );
+    }
+
+    const total = Number(invoice.totalAmount);
+    const remainingBalance = Math.max(0, Math.round((total - Number(invoice.paidAmount)) * 100) / 100);
+    if (remainingBalance <= 0) {
+      return NextResponse.json(
+        { error: "No remaining due balance on this invoice." },
+        { status: 400 }
+      );
+    }
+
+    const payAmt = Math.round(Number(amount) * 100) / 100;
     if (!Number.isFinite(payAmt) || payAmt <= 0) {
       return NextResponse.json({ error: "Valid payment amount required." }, { status: 400 });
+    }
+    if (payAmt > remainingBalance) {
+      return NextResponse.json(
+        {
+          error: `Overpayment blocked: ₹${payAmt.toLocaleString("en-IN")} exceeds the remaining due balance of ₹${remainingBalance.toLocaleString("en-IN")}.`,
+        },
+        { status: 400 }
+      );
     }
 
     const methodMap: Record<string, PaymentMethod> = {
@@ -65,11 +89,24 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const receiptNumber = `CTR-${Date.now().toString().slice(-6)}`;
-    const newPaid = Number(invoice.paidAmount) + payAmt;
-    const total = Number(invoice.totalAmount);
+    const receiptNumber = `CTR-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 
     const payment = await prisma.$transaction(async (tx) => {
+      const freshInv = await tx.feeInvoice.findUnique({
+        where: { id: invoice.id },
+        select: { status: true, totalAmount: true, paidAmount: true },
+      });
+      if (!freshInv || freshInv.status === InvoiceStatus.PAID || freshInv.status === InvoiceStatus.WAIVED) {
+        throw new Error("INVOICE_SETTLED");
+      }
+      const freshBalance = Math.max(
+        0,
+        Math.round((Number(freshInv.totalAmount) - Number(freshInv.paidAmount)) * 100) / 100
+      );
+      if (payAmt > freshBalance) {
+        throw new Error(`OVERPAYMENT:${freshBalance}`);
+      }
+
       if (method === PaymentMethod.UPI && normalizedRef) {
         const dupTx = await tx.feePayment.findFirst({
           where: {
@@ -80,6 +117,8 @@ export async function POST(req: NextRequest) {
         });
         if (dupTx) throw new Error(`DUPLICATE_UTR:${dupTx.receiptNumber}`);
       }
+
+      const newPaid = Math.round((Number(freshInv.paidAmount) + payAmt) * 100) / 100;
       const p = await tx.feePayment.create({
         data: {
           schoolId,
@@ -98,7 +137,7 @@ export async function POST(req: NextRequest) {
         where: { id: invoice.id },
         data: {
           paidAmount: newPaid,
-          status: newPaid >= total ? InvoiceStatus.PAID : InvoiceStatus.PARTIAL,
+          status: newPaid >= Number(freshInv.totalAmount) ? InvoiceStatus.PAID : InvoiceStatus.PARTIAL,
         },
       });
       return p;
@@ -128,6 +167,18 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ payment }, { status: 201 });
   } catch (err) {
+    if (err instanceof Error && err.message === "INVOICE_SETTLED") {
+      return NextResponse.json(
+        { error: "This invoice is already PAID or WAIVED." },
+        { status: 400 }
+      );
+    }
+    if (err instanceof Error && err.message.startsWith("OVERPAYMENT:")) {
+      return NextResponse.json(
+        { error: `Overpayment blocked. Remaining due balance is ₹${err.message.split(":")[1]}.` },
+        { status: 400 }
+      );
+    }
     if (err instanceof Error && err.message.startsWith("DUPLICATE_UTR:")) {
       return NextResponse.json(
         { error: `Security Alert: Duplicate UTR already used on ${err.message.split(":")[1]}.` },

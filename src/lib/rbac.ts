@@ -204,7 +204,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Expense Ledger", href: "/accountant/expenses", icon: "Receipt" },
     { label: "Fee Concessions", href: "/accountant/concessions", icon: "Award" },
     { label: "Counter & Day-Book", href: "/accountant/daybook", icon: "IndianRupee" },
-    { label: "Asset Inventory", href: "/admin/inventory", icon: "Briefcase" },
+    { label: "Asset Inventory", href: "/accountant/inventory", icon: "Briefcase" },
     { label: "Tally & Integrations", href: "/accountant/integrations", icon: "Download" },
   ],
   GATEKEEPER: [
