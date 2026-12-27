@@ -180,6 +180,14 @@ export function AccountantFeesClient({
   const [adjustLateAmt, setAdjustLateAmt] = useState("0");
   const [adjustLateReason, setAdjustLateReason] = useState("");
 
+  // Secure Fee Waiver Authorization Modal State (never 1-click)
+  const [waiveInv, setWaiveInv] = useState<InvoiceRow | null>(null);
+  const [waiveReason, setWaiveReason] = useState("");
+  const [waiveConfirmText, setWaiveConfirmText] = useState("");
+  const [waivePassword, setWaivePassword] = useState("");
+  const [waiveError, setWaiveError] = useState("");
+  const [waiveBusy, setWaiveBusy] = useState(false);
+
   // Printable Receipt Modal
   const [activeReceipt, setActiveReceipt] = useState<ReceiptData | null>(null);
 
@@ -654,16 +662,57 @@ export function AccountantFeesClient({
     setAdjustLateInv(null);
   }
 
-  async function waiveInvoice(inv: InvoiceRow) {
+  function openWaiveModal(inv: InvoiceRow) {
     setErrMsg("");
-    const res = await fetch("/api/fees/invoices", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId: inv.id, action: "WAIVE", reason: "Fee Desk / Principal approved waiver" }),
-    });
-    if (res.ok) {
-      setMsg(`Invoice ${inv.invoiceNumber} waived & audit-logged.`);
-      setInvoices((prev) => prev.map((x) => (x.id === inv.id ? { ...x, status: "WAIVED" } : x)));
+    setWaiveInv(inv);
+    setWaiveReason("");
+    setWaiveConfirmText("");
+    setWaivePassword("");
+    setWaiveError("");
+  }
+
+  async function handleConfirmWaive(e: React.FormEvent) {
+    e.preventDefault();
+    if (!waiveInv) return;
+    setWaiveError("");
+
+    if (waiveReason.trim().length < 5) {
+      setWaiveError("Please enter a valid waiver reason (at least 5 characters).");
+      return;
+    }
+    if (waiveConfirmText.trim().toUpperCase() !== "WAIVE") {
+      setWaiveError('Please type WAIVE in the confirmation box.');
+      return;
+    }
+    if (!waivePassword) {
+      setWaiveError("Please enter your account password to authorize this waiver.");
+      return;
+    }
+
+    setWaiveBusy(true);
+    try {
+      const res = await fetch("/api/fees/invoices", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          invoiceId: waiveInv.id,
+          action: "WAIVE",
+          reason: waiveReason.trim(),
+          confirmText: waiveConfirmText.trim(),
+          password: waivePassword,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setWaiveError(data.error ?? "Unable to waive invoice.");
+        return;
+      }
+      setMsg(`Invoice ${waiveInv.invoiceNumber} waived & audit-logged (${waiveReason.trim()}).`);
+      setInvoices((prev) => prev.map((x) => (x.id === waiveInv.id ? { ...x, status: "WAIVED" } : x)));
+      setWaiveInv(null);
+      setWaivePassword("");
+    } finally {
+      setWaiveBusy(false);
     }
   }
 
@@ -1164,7 +1213,7 @@ export function AccountantFeesClient({
                                     >
                                       <Gavel className="h-3.5 w-3.5 text-amber-600" /> Fine
                                     </Button>
-                                    <Button size="sm" variant="ghost" onClick={() => waiveInvoice(inv)}>
+                                    <Button size="sm" variant="ghost" onClick={() => openWaiveModal(inv)}>
                                       Waive
                                     </Button>
                                   </>
@@ -1743,7 +1792,7 @@ export function AccountantFeesClient({
                             <Button size="sm" onClick={() => openSingleCollectModal(inv)}>
                               Collect
                             </Button>
-                            <Button size="sm" variant="ghost" onClick={() => waiveInvoice(inv)}>
+                            <Button size="sm" variant="ghost" onClick={() => openWaiveModal(inv)}>
                               Waive
                             </Button>
                           </>
@@ -2166,6 +2215,110 @@ export function AccountantFeesClient({
                   onClick={() => setAdjustLateAmt("0")}
                 >
                   Set ₹0 (No Fine)
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* SECURE FEE WAIVER CONFIRMATION MODAL (Password + Reason Required)   */}
+      {/* =================================================================== */}
+      {waiveInv && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600 border border-red-100">
+                  <ShieldAlert className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Authorize Fee Waiver</h3>
+                  <p className="text-xs text-slate-500">
+                    {waiveInv.invoiceNumber} · {waiveInv.studentName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaiveInv(null)}
+                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-1">
+              <p className="font-semibold">
+                Pending Balance to Waive: {formatCurrencyINR(Math.max(0, waiveInv.totalAmount - waiveInv.paidAmount))}
+              </p>
+              <p>
+                Once marked WAIVED, this invoice will be removed from pending dues and permanently recorded in the compliance audit log.
+              </p>
+            </div>
+
+            {waiveError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                {waiveError}
+              </div>
+            )}
+
+            <form onSubmit={handleConfirmWaive} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Waiver Reason * (min 5 chars)
+                </label>
+                <Input
+                  required
+                  value={waiveReason}
+                  onChange={(e) => setWaiveReason(e.target.value)}
+                  placeholder="e.g. Principal approved 100% hardship waiver / Duplicate bill"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Type <span className="font-mono font-bold text-red-700">WAIVE</span> to confirm *
+                </label>
+                <Input
+                  required
+                  value={waiveConfirmText}
+                  onChange={(e) => setWaiveConfirmText(e.target.value)}
+                  placeholder="Type WAIVE"
+                  className="font-mono uppercase"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Your Account Password * (Security Verification)
+                </label>
+                <Input
+                  type="password"
+                  required
+                  value={waivePassword}
+                  onChange={(e) => setWaivePassword(e.target.value)}
+                  placeholder="Enter your login password"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => setWaiveInv(null)}
+                  disabled={waiveBusy}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  className="flex-1 bg-red-600 hover:bg-red-700 text-white"
+                  disabled={waiveBusy}
+                >
+                  {waiveBusy ? "Verifying..." : "Confirm Fee Waiver"}
                 </Button>
               </div>
             </form>

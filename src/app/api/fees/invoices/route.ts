@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { InvoiceStatus, Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
+import { verifyPassword } from "@/lib/password";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 
@@ -152,7 +153,7 @@ export async function PATCH(req: NextRequest) {
   try {
     const session = await requireAuth([Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
-    const { invoiceId, action, reason } = await req.json();
+    const { invoiceId, action, reason, confirmText, password } = await req.json();
 
     const existing = await prisma.feeInvoice.findFirst({
       where: { id: invoiceId, schoolId },
@@ -162,6 +163,51 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (action === "WAIVE") {
+      if (existing.status === InvoiceStatus.PAID || existing.status === InvoiceStatus.WAIVED) {
+        return NextResponse.json(
+          { error: "Paid or already waived invoices cannot be waived." },
+          { status: 400 }
+        );
+      }
+
+      const trimmedReason = typeof reason === "string" ? reason.trim() : "";
+      if (trimmedReason.length < 5) {
+        return NextResponse.json(
+          { error: "Please enter a clear waiver reason (at least 5 characters)." },
+          { status: 400 }
+        );
+      }
+
+      if (typeof confirmText !== "string" || confirmText.trim().toUpperCase() !== "WAIVE") {
+        return NextResponse.json(
+          { error: 'Please type "WAIVE" to confirm this fee waiver.' },
+          { status: 400 }
+        );
+      }
+
+      if (typeof password !== "string" || password.length === 0) {
+        return NextResponse.json(
+          { error: "Your account password is required to authorize a fee waiver." },
+          { status: 400 }
+        );
+      }
+
+      const actor = await prisma.user.findUnique({
+        where: { id: session.userId },
+        select: { id: true, email: true, passwordHash: true, isActive: true },
+      });
+      if (!actor || !actor.isActive) {
+        return NextResponse.json({ error: "Account is inactive or not found." }, { status: 403 });
+      }
+
+      const passwordOk = await verifyPassword(password, actor.passwordHash);
+      if (!passwordOk) {
+        return NextResponse.json(
+          { error: "Incorrect account password. Fee waiver authorization denied." },
+          { status: 403 }
+        );
+      }
+
       const updated = await prisma.feeInvoice.update({
         where: { id: existing.id },
         data: { status: InvoiceStatus.WAIVED },
@@ -173,9 +219,13 @@ export async function PATCH(req: NextRequest) {
         action: "OVERRIDE",
         entityType: "FEE_INVOICE",
         entityId: existing.id,
-        previousData: { status: existing.status },
-        newData: { status: InvoiceStatus.WAIVED },
-        reason: reason ?? "Manual fee waiver",
+        previousData: { status: existing.status, paidAmount: existing.paidAmount },
+        newData: {
+          status: InvoiceStatus.WAIVED,
+          authorizedBy: actor.email,
+          waivedBalance: Number(existing.totalAmount) - Number(existing.paidAmount),
+        },
+        reason: trimmedReason,
       });
 
       return NextResponse.json({ invoice: updated });
