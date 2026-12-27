@@ -22,7 +22,10 @@ export default async function AdminStaffPage() {
       },
       orderBy: { employeeCode: "asc" },
     }),
-    prisma.classLevel.findMany({ where: { schoolId }, orderBy: { displayOrder: "asc" } }),
+    prisma.classLevel.findMany({
+      where: { schoolId, sections: { some: {} } },
+      orderBy: { displayOrder: "asc" },
+    }),
     prisma.subject.findMany({ where: { schoolId }, orderBy: { name: "asc" } }),
     prisma.staffAttendance.findMany({ where: { schoolId, date: today } }),
     prisma.leaveApplication.findMany({

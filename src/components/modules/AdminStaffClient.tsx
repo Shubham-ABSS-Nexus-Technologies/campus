@@ -137,14 +137,23 @@ export function AdminStaffClient({
 
   async function assignSubject(e: React.FormEvent) {
     e.preventDefault();
+    setMsg("");
+    setErrMsg("");
+    if (!alloc.staffId || !alloc.classLevelId || !alloc.subjectId) {
+      setErrMsg("Please select a teacher, active class, and subject.");
+      return;
+    }
     const res = await fetch("/api/hr/staff", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "ASSIGN_SUBJECT", ...alloc }),
     });
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
       setMsg("Subject allocated to teacher.");
       window.location.reload();
+    } else {
+      setErrMsg(typeof data.error === "string" ? data.error : "Failed to assign subject.");
     }
   }
 
@@ -211,15 +220,33 @@ export function AdminStaffClient({
           <CardContent>
             <form onSubmit={assignSubject} className="grid gap-2.5 sm:grid-cols-3">
               <Select value={alloc.staffId} onChange={(e) => setAlloc({ ...alloc, staffId: e.target.value })}>
-                {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {staff.length === 0 ? (
+                  <option value="">No staff yet</option>
+                ) : (
+                  staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)
+                )}
               </Select>
               <Select value={alloc.classLevelId} onChange={(e) => setAlloc({ ...alloc, classLevelId: e.target.value })}>
-                {classLevels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {classLevels.length === 0 ? (
+                  <option value="">No active classes</option>
+                ) : (
+                  classLevels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)
+                )}
               </Select>
               <Select value={alloc.subjectId} onChange={(e) => setAlloc({ ...alloc, subjectId: e.target.value })}>
-                {subjects.map((sub) => <option key={sub.id} value={sub.id}>{sub.name}</option>)}
+                {subjects.length === 0 ? (
+                  <option value="">No subjects yet</option>
+                ) : (
+                  subjects.map((sub) => <option key={sub.id} value={sub.id}>{sub.name}</option>)
+                )}
               </Select>
-              <Button type="submit" className="sm:col-span-3">Assign Subject to Teacher</Button>
+              <Button
+                type="submit"
+                disabled={!alloc.staffId || !alloc.classLevelId || !alloc.subjectId}
+                className="sm:col-span-3"
+              >
+                Assign Subject to Teacher
+              </Button>
             </form>
           </CardContent>
         </Card>

@@ -246,20 +246,44 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (body.action === "ASSIGN_SUBJECT") {
+      const staffId = String(body.staffId ?? "");
+      const classLevelId = String(body.classLevelId ?? "");
+      const subjectId = String(body.subjectId ?? "");
+      if (!staffId || !classLevelId || !subjectId) {
+        return NextResponse.json({ error: "Please select teacher, class, and subject." }, { status: 400 });
+      }
+      const [validClass, validStaff, validSubject] = await Promise.all([
+        prisma.classLevel.findFirst({
+          where: { id: classLevelId, schoolId, sections: { some: {} } },
+          select: { id: true },
+        }),
+        prisma.staffProfile.findFirst({ where: { id: staffId, schoolId }, select: { id: true } }),
+        prisma.subject.findFirst({ where: { id: subjectId, schoolId }, select: { id: true } }),
+      ]);
+      if (!validClass) {
+        return NextResponse.json(
+          { error: "Selected class does not have any active section in your school." },
+          { status: 400 }
+        );
+      }
+      if (!validStaff || !validSubject) {
+        return NextResponse.json({ error: "Invalid teacher or subject for this school." }, { status: 400 });
+      }
+
       await prisma.classSubject.upsert({
         where: {
           schoolId_classLevelId_subjectId: {
             schoolId,
-            classLevelId: body.classLevelId,
-            subjectId: body.subjectId,
+            classLevelId,
+            subjectId,
           },
         },
-        update: { teacherId: body.staffId },
+        update: { teacherId: staffId },
         create: {
           schoolId,
-          classLevelId: body.classLevelId,
-          subjectId: body.subjectId,
-          teacherId: body.staffId,
+          classLevelId,
+          subjectId,
+          teacherId: staffId,
         },
       });
       return NextResponse.json({ ok: true });
