@@ -13,7 +13,7 @@ const attendanceBatchSchema = z.object({
   records: z.array(
     z.object({
       studentId: z.string().min(1),
-      status: z.nativeEnum(AttendanceStatus),
+      status: z.nativeEnum(AttendanceStatus).nullable(),
       lateMinutes: z.coerce.number().int().min(1).max(300).nullable().optional(),
       remarks: z.string().optional(),
     })
@@ -54,7 +54,7 @@ export async function GET(req: NextRequest) {
         rollNumber: s.rollNumber,
         name: `${s.firstName} ${s.lastName}`,
         admissionNumber: s.admissionNumber,
-        status: rec?.status ?? AttendanceStatus.PRESENT,
+        status: rec?.status ?? null,
         lateMinutes: rec?.lateMinutes ?? null,
         remarks: rec?.remarks ?? "",
         alertSentAt: rec?.alertSentAt ?? null,
@@ -90,11 +90,11 @@ export async function POST(req: NextRequest) {
     const now = new Date();
 
     const absentAlerts: string[] = [];
+    let savedCount = 0;
+    let notMarkedCount = 0;
 
     await prisma.$transaction(async (tx) => {
       for (const r of records) {
-        const isAbsent = r.status === AttendanceStatus.ABSENT;
-        const lateMins = r.status === AttendanceStatus.LATE ? (r.lateMinutes ?? null) : null;
         const existingRec = await tx.attendanceRecord.findFirst({
           where: {
             schoolId,
@@ -104,6 +104,18 @@ export async function POST(req: NextRequest) {
           },
           select: { id: true },
         });
+
+        if (r.status === null) {
+          notMarkedCount++;
+          if (existingRec) {
+            await tx.attendanceRecord.delete({ where: { id: existingRec.id } });
+          }
+          continue;
+        }
+
+        savedCount++;
+        const isAbsent = r.status === AttendanceStatus.ABSENT;
+        const lateMins = r.status === AttendanceStatus.LATE ? (r.lateMinutes ?? null) : null;
 
         if (existingRec) {
           await tx.attendanceRecord.update({
@@ -179,12 +191,17 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({
-      savedCount: records.length,
+      savedCount,
+      notMarkedCount,
       absentAlertCount: absentAlerts.length,
       message:
         absentAlerts.length > 0
-          ? `Attendance saved. Instant absent alerts dispatched to ${absentAlerts.length} parent(s).`
-          : "Attendance saved for all students.",
+          ? `Attendance saved for ${savedCount} student(s). Instant absent alerts dispatched to ${absentAlerts.length} parent(s).`
+          : savedCount === 0
+            ? "Attendance cleared (all students set to Not Marked)."
+            : notMarkedCount > 0
+              ? `Attendance saved for ${savedCount} student(s). ${notMarkedCount} student(s) remain Not Marked.`
+              : `Attendance saved for all ${savedCount} students.`,
     });
   } catch (err) {
     console.error("Attendance POST error:", err);

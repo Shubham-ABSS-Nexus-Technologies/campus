@@ -5,7 +5,7 @@ import { BellRing, BookOpen, Calendar, CheckCheck, Clock, Save } from "lucide-re
 import { Button, Card, CardContent, CardHeader, Input, Select, Badge } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
-type AttStatus = "PRESENT" | "ABSENT" | "LATE";
+type AttStatus = "PRESENT" | "ABSENT" | "LATE" | null;
 
 interface RosterRow {
   studentId: string;
@@ -35,6 +35,7 @@ export function AttendanceRegisterClient({
   const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? "");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [roster, setRoster] = useState<RosterRow[]>([]);
+  const [hadSavedRecords, setHadSavedRecords] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState("");
@@ -44,12 +45,15 @@ export function AttendanceRegisterClient({
   useEffect(() => {
     if (!sectionId) return;
     setLoading(true);
+    setBanner("");
     const qs = new URLSearchParams({ sectionId, date });
     if (activeSubjectId) qs.set("subjectId", activeSubjectId);
     fetch(`/api/attendance?${qs.toString()}`)
       .then((r) => r.json())
       .then((d) => {
-        setRoster(d.roster ?? []);
+        const rows: RosterRow[] = d.roster ?? [];
+        setRoster(rows);
+        setHadSavedRecords(rows.some((r) => r.status !== null));
         setLoading(false);
       });
   }, [sectionId, date, activeSubjectId]);
@@ -82,7 +86,17 @@ export function AttendanceRegisterClient({
     setRoster((prev) => prev.map((row) => ({ ...row, status: "PRESENT", lateMinutes: null })));
   }
 
+  function markAllNotMarked() {
+    setRoster((prev) => prev.map((row) => ({ ...row, status: null, lateMinutes: null })));
+  }
+
   async function handleSave() {
+    const markedCount = roster.filter((r) => r.status !== null).length;
+    if (markedCount === 0 && !hadSavedRecords) {
+      setBanner("Please mark at least one student (Present, Absent, or Late) before saving.");
+      return;
+    }
+
     setSaving(true);
     setBanner("");
     const res = await fetch("/api/attendance", {
@@ -102,12 +116,14 @@ export function AttendanceRegisterClient({
     const data = await res.json();
     setSaving(false);
     if (res.ok) {
+      setHadSavedRecords(markedCount > 0);
       setBanner(data.message);
     } else {
       setBanner(data.error ?? "Failed to save attendance");
     }
   }
 
+  const notMarkedCount = roster.filter((r) => r.status === null).length;
   const presentCount = roster.filter((r) => r.status === "PRESENT").length;
   const absentCount = roster.filter((r) => r.status === "ABSENT").length;
   const lateCount = roster.filter((r) => r.status === "LATE").length;
@@ -179,8 +195,11 @@ export function AttendanceRegisterClient({
               className="w-40"
             />
           </div>
-          <div className="flex items-center gap-2 ml-auto">
-            <Button variant="outline" size="sm" onClick={markAllPresent}>
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            <Button variant="outline" size="sm" onClick={markAllNotMarked} disabled={roster.length === 0}>
+              Clear / Not Marked
+            </Button>
+            <Button variant="outline" size="sm" onClick={markAllPresent} disabled={roster.length === 0}>
               <CheckCheck className="h-4 w-4" /> All Present
             </Button>
             <Button size="sm" onClick={handleSave} disabled={saving || roster.length === 0}>
@@ -193,6 +212,7 @@ export function AttendanceRegisterClient({
             <Badge variant="outline">
               Mode: {mode === "SUBJECT_WISE" ? subjects.find((s) => s.id === activeSubjectId)?.name ?? "Subject" : "Daily Roll Call"}
             </Badge>
+            <Badge variant="outline">Not Marked: {notMarkedCount}</Badge>
             <Badge variant="success">Present: {presentCount}</Badge>
             <Badge variant="danger">Absent: {absentCount}</Badge>
             <Badge variant="warning">Late: {lateCount}</Badge>
@@ -229,13 +249,14 @@ export function AttendanceRegisterClient({
                   <div className="flex flex-wrap items-center gap-1.5">
                     {(
                       [
+                        [null, "Not Marked", "bg-slate-700 text-white border-slate-700"],
                         ["PRESENT", "Present", "bg-emerald-600 text-white border-emerald-600"],
                         ["ABSENT", "Absent", "bg-red-600 text-white border-red-600"],
                         ["LATE", "Late", "bg-amber-500 text-white border-amber-500"],
                       ] as const
                     ).map(([statusKey, label, activeClass]) => (
                       <button
-                        key={statusKey}
+                        key={label}
                         type="button"
                         onClick={() => setStudentStatus(row.studentId, statusKey)}
                         className={cn(
