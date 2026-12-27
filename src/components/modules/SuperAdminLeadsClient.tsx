@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Briefcase,
   Check,
@@ -8,6 +8,7 @@ import {
   ExternalLink,
   MessageCircle,
   Plus,
+  RefreshCw,
   Rocket,
   Search,
   Trash2,
@@ -88,10 +89,47 @@ export function SuperAdminLeadsClient({
     summary: "",
   });
   const [savingJob, setSavingJob] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [sourceFilter, setSourceFilter] = useState<"" | "LIVE_DEMO" | "FREE_DEMO">("");
   const [statusFilter, setStatusFilter] = useState("");
   const [search, setSearch] = useState("");
   const [msg, setMsg] = useState("");
   const [errMsg, setErrMsg] = useState("");
+
+  useEffect(() => {
+    setLeads(initialLeads);
+  }, [initialLeads]);
+
+  async function refreshLeads() {
+    setRefreshing(true);
+    setErrMsg("");
+    try {
+      const res = await fetch("/api/leads", { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.leads)) {
+        setLeads(
+          data.leads.map((l: LeadRow) => ({
+            ...l,
+            notes: l.notes ?? "",
+            createdAt: new Date(l.createdAt).toLocaleString("en-IN", {
+              timeZone: "Asia/Kolkata",
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
+          }))
+        );
+      } else {
+        setErrMsg(data.error ?? "Unable to refresh leads.");
+      }
+    } catch {
+      setErrMsg("Network error while refreshing leads.");
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   // Conversion review modal state
   const [convertingLead, setConvertingLead] = useState<LeadRow | null>(null);
@@ -107,14 +145,21 @@ export function SuperAdminLeadsClient({
   const appDomain = getAppDomain();
   const displayDomain = appDomain === "localhost" ? "campuscore.website" : appDomain;
 
+  const isLiveDemoLead = (l: LeadRow) =>
+    l.designation === "Live Sandbox Visitor" ||
+    l.email.endsWith("@demo-visitor.campuscore.website");
+
   const filtered = leads.filter((l) => {
+    const matchSource =
+      !sourceFilter ||
+      (sourceFilter === "LIVE_DEMO" ? isLiveDemoLead(l) : !isLiveDemoLead(l));
     const matchStatus = !statusFilter || l.status === statusFilter;
     const matchSearch =
       !search ||
-      `${l.schoolName} ${l.contactName} ${l.city} ${l.email}`
+      `${l.schoolName} ${l.contactName} ${l.phone} ${l.city} ${l.email}`
         .toLowerCase()
         .includes(search.toLowerCase());
-    return matchStatus && matchSearch;
+    return matchSource && matchStatus && matchSearch;
   });
 
   async function updateLead(id: string, status: string, notes?: string) {
@@ -468,12 +513,21 @@ export function SuperAdminLeadsClient({
             <div className="relative">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
               <Input
-                placeholder="Search school or city..."
+                placeholder="Search school, name, phone..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-8 w-52"
               />
             </div>
+            <Select
+              value={sourceFilter}
+              onChange={(e) => setSourceFilter(e.target.value as "" | "LIVE_DEMO" | "FREE_DEMO")}
+              className="w-44"
+            >
+              <option value="">All Sources</option>
+              <option value="LIVE_DEMO">Live Demo Unlock</option>
+              <option value="FREE_DEMO">Free Demo Request</option>
+            </Select>
             <Select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -486,6 +540,16 @@ export function SuperAdminLeadsClient({
               <option value="CONVERTED">Converted</option>
               <option value="LOST">Lost</option>
             </Select>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={refreshLeads}
+              disabled={refreshing}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+              {refreshing ? "Refreshing..." : "Refresh"}
+            </Button>
           </div>
         </CardHeader>
         <CardContent>
@@ -504,8 +568,13 @@ export function SuperAdminLeadsClient({
                 {filtered.map((l) => (
                   <tr key={l.id}>
                     <td className="py-3 pr-4">
-                      <div className="font-semibold text-slate-900">{l.schoolName}</div>
-                      <div className="text-xs text-slate-500">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-slate-900">{l.schoolName}</span>
+                        <Badge variant={isLiveDemoLead(l) ? "warning" : "default"}>
+                          {isLiveDemoLead(l) ? "Live Demo" : "Free Demo"}
+                        </Badge>
+                      </div>
+                      <div className="text-xs text-slate-500 mt-0.5">
                         {l.city} · {l.board} · {l.createdAt}
                       </div>
                       {l.notes && (

@@ -107,7 +107,8 @@ export async function POST(req: NextRequest) {
     });
 
     return res;
-  } catch {
+  } catch (err) {
+    console.error("demo-unlock POST error:", err);
     return NextResponse.json(
       { error: "Unable to unlock sandbox right now. Please try again." },
       { status: 500 }

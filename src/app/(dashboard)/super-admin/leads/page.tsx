@@ -4,6 +4,8 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { SuperAdminLeadsClient } from "@/components/modules/SuperAdminLeadsClient";
 
+export const dynamic = "force-dynamic";
+
 export default async function SuperAdminLeadsPage() {
   const session = await getSession();
   if (!session || session.role !== Role.SUPER_ADMIN) redirect("/login");
@@ -22,7 +24,7 @@ export default async function SuperAdminLeadsPage() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Demo Lead &amp; Careers CRM</h1>
         <p className="text-sm text-slate-500">
-          Track inbound school demo requests, convert qualified leads into live tenants, and manage open jobs on jobs.campuscore.website.
+          Track Live Demo Sandbox unlocks, Book Free Demo submissions, convert qualified leads into live tenants, and manage open jobs on jobs.campuscore.website.
         </p>
       </div>
       <SuperAdminLeadsClient
@@ -38,7 +40,14 @@ export default async function SuperAdminLeadsPage() {
           studentCount: l.studentCount,
           status: l.status,
           notes: l.notes ?? "",
-          createdAt: l.createdAt.toISOString().slice(0, 10),
+          createdAt: new Date(l.createdAt).toLocaleString("en-IN", {
+            timeZone: "Asia/Kolkata",
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
         }))}
         initialJobs={jobs.map((j) => ({
           id: j.id,
