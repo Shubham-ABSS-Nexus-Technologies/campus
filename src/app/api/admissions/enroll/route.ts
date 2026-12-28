@@ -7,7 +7,7 @@ import { hashPassword } from "@/lib/password";
 import { encryptField } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
 import { checkStudentSeatLimit } from "@/lib/plan-limits";
-import { createFullYearInvoiceForStudent } from "@/lib/fee-billing";
+import { generateScheduleInvoices } from "@/lib/fee-billing";
 
 const enrollSchema = z.object({
   enquiryId: z.string().optional(),
@@ -16,6 +16,7 @@ const enrollSchema = z.object({
   lastName: z.string().min(1),
   email: z.string().email(),
   dob: z.string(),
+  admissionDate: z.string().optional(),
   gender: z.nativeEnum(Gender),
   bloodGroup: z.string().optional(),
   aadhaar: z.string().optional(),
@@ -78,6 +79,7 @@ export async function POST(req: NextRequest) {
           firstName: d.firstName,
           lastName: d.lastName,
           dob: new Date(d.dob),
+          admissionDate: d.admissionDate ? new Date(d.admissionDate) : new Date(),
           gender: d.gender,
           bloodGroup: d.bloodGroup,
           aadhaarEncrypted: encryptField(d.aadhaar),
@@ -96,9 +98,17 @@ export async function POST(req: NextRequest) {
     });
 
     try {
-      await createFullYearInvoiceForStudent(schoolId, student.id);
+      await generateScheduleInvoices({
+        schoolId,
+        academicYearId: student.academicYearId,
+        studentId: student.id,
+        billingCycle: "MONTHLY_12",
+        includeTransport: true,
+        applyScholarships: true,
+        includeAnnualOnJoinMonth: true,
+      });
     } catch (billErr) {
-      console.error("Non-blocking annual fee invoice generation error:", billErr);
+      console.error("Non-blocking monthly fee schedule generation error:", billErr);
     }
 
     await recordAuditLog({

@@ -55,6 +55,7 @@ export function AdmissionsDirectoryClient({
     lastName: "",
     email: "",
     dob: "2014-06-15",
+    admissionDate: new Date().toISOString().slice(0, 10),
     gender: "MALE",
     bloodGroup: "B+",
     aadhaar: "",
@@ -207,12 +208,26 @@ export function AdmissionsDirectoryClient({
                   value={enrollForm.email}
                   onChange={(e) => setEnrollForm({ ...enrollForm, email: e.target.value })}
                 />
-                <Input
-                  type="date"
-                  required
-                  value={enrollForm.dob}
-                  onChange={(e) => setEnrollForm({ ...enrollForm, dob: e.target.value })}
-                />
+                <div>
+                  <label className="text-[11px] font-medium text-slate-500 block mb-0.5">Date of Birth</label>
+                  <Input
+                    type="date"
+                    required
+                    value={enrollForm.dob}
+                    onChange={(e) => setEnrollForm({ ...enrollForm, dob: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-medium text-slate-500 block mb-0.5">
+                    Joining / Admission Date (Fee Starts From Month)
+                  </label>
+                  <Input
+                    type="date"
+                    required
+                    value={enrollForm.admissionDate}
+                    onChange={(e) => setEnrollForm({ ...enrollForm, admissionDate: e.target.value })}
+                  />
+                </div>
                 <Select
                   value={enrollForm.gender}
                   onChange={(e) => setEnrollForm({ ...enrollForm, gender: e.target.value })}

@@ -89,6 +89,10 @@ export async function createFullYearInvoiceForStudent(
       const mult =
         s.frequency === FeeFrequency.MONTHLY
           ? activeMonthCount
+          : s.frequency === FeeFrequency.QUARTERLY
+          ? Math.max(1, Math.ceil(activeMonthCount / 3))
+          : s.frequency === FeeFrequency.HALF_YEARLY
+          ? Math.max(1, Math.ceil(activeMonthCount / 6))
           : ANNUAL_MULTIPLIER[s.frequency] ?? 1;
       return {
         feeHeadId: s.feeHeadId,
