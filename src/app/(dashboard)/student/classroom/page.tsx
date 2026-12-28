@@ -1,6 +1,8 @@
+import { redirect } from "next/navigation";
+import { BookOpen } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getStudentContext } from "@/lib/student-context";
-import { StudentClassroomClient } from "@/components/student/StudentClassroomClient";
+import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 
 export default async function StudentClassroomPage({
   searchParams,
@@ -8,53 +10,19 @@ export default async function StudentClassroomPage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const params = await searchParams;
-  const { session, schoolId, student, flags } = await getStudentContext();
+  if (params.tab === "timetable") redirect("/student/timetable");
+  if (params.tab === "attendance") redirect("/student/attendance");
+  if (params.tab === "resources") redirect("/student/academics");
+  if (params.tab === "homework" || params.tab === "assignments") redirect("/student/homework");
 
-  const [schoolBell, slots, attendance, courses, homeworks, subjects, syllabusTopics] = await Promise.all([
-    prisma.school.findUnique({
-      where: { id: schoolId },
-      select: {
-        timetablePeriodsPerDay: true,
-        timetableStartTime: true,
-        timetablePeriodMinutes: true,
-        lunchAfterPeriod: true,
-        lunchDurationMinutes: true,
-      },
+  const { schoolId, student, flags } = await getStudentContext();
+
+  const [subjects, syllabusTopics] = await Promise.all([
+    prisma.subject.findMany({
+      where: { schoolId },
+      select: { id: true, name: true, code: true },
+      orderBy: { name: "asc" },
     }),
-    student
-      ? prisma.timetableSlot.findMany({
-          where: { schoolId, sectionId: student.sectionId },
-          include: { subject: true, teacher: { include: { user: { select: { name: true } } } } },
-          orderBy: { periodNumber: "asc" },
-        })
-      : [],
-    student
-      ? prisma.attendanceRecord.findMany({
-          where: { schoolId, studentId: student.id },
-          include: { subject: { select: { name: true } } },
-          orderBy: { date: "desc" },
-          take: 60,
-        })
-      : [],
-    student
-      ? prisma.lmsCourse.findMany({
-          where: { schoolId, classLevelId: student.section.classLevelId },
-          include: {
-            chapters: { include: { lessons: true }, orderBy: { orderIndex: "asc" } },
-          },
-        })
-      : [],
-    student
-      ? prisma.homework.findMany({
-          where: { schoolId, sectionId: student.sectionId },
-          include: {
-            subject: true,
-            submissions: { where: { studentId: student.id } },
-          },
-          orderBy: { dueDate: "desc" },
-        })
-      : [],
-    prisma.subject.findMany({ where: { schoolId }, select: { id: true, name: true, code: true }, orderBy: { name: "asc" } }),
     student
       ? prisma.syllabusTopic.findMany({
           where: { schoolId, sectionId: student.sectionId },
@@ -63,70 +31,82 @@ export default async function StudentClassroomPage({
       : [],
   ]);
 
-  const subjectMap = new Map(subjects.map((s) => [s.id, s.name]));
-
-  const initialTab = params.tab ?? "academics";
+  const classLabel = student ? `${student.section.classLevel.name} - ${student.section.name}` : "Student Class";
 
   return (
-    <StudentClassroomClient
-      key={`${session.userId}-${initialTab}`}
-      isCollege={flags.institutionType === "COLLEGE"}
-      initialTab={initialTab}
-      classLabel={student ? `${student.section.classLevel.name} - ${student.section.name}` : "Student Class"}
-      bellConfig={{
-        periodsPerDay: schoolBell?.timetablePeriodsPerDay ?? 7,
-        startTime: schoolBell?.timetableStartTime ?? "08:00",
-        periodMinutes: schoolBell?.timetablePeriodMinutes ?? 45,
-        lunchAfterPeriod: schoolBell?.lunchAfterPeriod ?? 4,
-        lunchDurationMinutes: schoolBell?.lunchDurationMinutes ?? 45,
-      }}
-      syllabusTopics={syllabusTopics.map((t) => ({
-        id: t.id,
-        subjectName: t.subjectName,
-        title: t.title,
-        isCompleted: t.isCompleted,
-      }))}
-      subjects={subjects.map((s) => ({ id: s.id, name: s.name, code: s.code }))}
-      slots={slots.map((s) => ({
-        id: s.id,
-        dayOfWeek: s.dayOfWeek,
-        periodNumber: s.periodNumber,
-        startTime: s.startTime,
-        endTime: s.endTime,
-        subjectName: s.subject.name,
-        teacherName: s.teacher?.user.name ?? "",
-      }))}
-      attendance={attendance.map((a) => ({
-        id: a.id,
-        date: a.date.toISOString(),
-        status: a.status,
-        lateMinutes: a.lateMinutes ?? null,
-        subjectName: a.subject?.name ?? null,
-        remarks: a.remarks,
-      }))}
-      courses={courses.map((c) => ({
-        id: c.id,
-        title: c.title,
-        subjectName: subjectMap.get(c.subjectId) ?? "Course",
-        lessons: c.chapters.flatMap((ch) =>
-          ch.lessons.map((l) => ({
-            id: l.id,
-            title: l.title,
-            type: l.contentType,
-            url: l.contentUrl,
-          }))
-        ),
-      }))}
-      homeworks={homeworks.map((h) => ({
-        id: h.id,
-        title: h.title,
-        description: h.description,
-        subjectName: h.subject.name,
-        dueDate: h.dueDate.toISOString(),
-        submitted: h.submissions.length > 0,
-        submissionStatus: h.submissions[0]?.status,
-        attachmentUrl: h.submissions[0]?.attachmentUrls?.[0] ?? null,
-      }))}
-    />
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Academics &amp; Syllabus</h1>
+          <p className="text-sm text-slate-500">
+            {flags.institutionType === "COLLEGE"
+              ? "Program subjects and chapter-wise syllabus completion tracker."
+              : "Enrolled class subjects and live syllabus progress from your teachers."}
+          </p>
+        </div>
+        <Badge variant="outline">{classLabel}</Badge>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <BookOpen className="h-5 w-5 text-red-600" />
+            Subjects &amp; Live Syllabus Tracker ({subjects.length})
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {subjects.length > 0 ? (
+            subjects.map((sub) => {
+              const subTopics = syllabusTopics.filter(
+                (t) => t.subjectName.trim().toLowerCase() === sub.name.trim().toLowerCase()
+              );
+              const doneCount = subTopics.filter((t) => t.isCompleted).length;
+              const pct = subTopics.length > 0 ? Math.round((doneCount / subTopics.length) * 100) : 0;
+              return (
+                <div key={sub.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-slate-900">{sub.name}</span>
+                    <Badge variant="outline">{sub.code}</Badge>
+                  </div>
+                  {subTopics.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-[11px] text-slate-600">
+                        <span>Syllabus Progress</span>
+                        <span className="font-semibold text-emerald-700">
+                          {doneCount}/{subTopics.length} units ({pct}%)
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                        <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                      </div>
+                      <div className="space-y-1 pt-1">
+                        {subTopics.slice(0, 5).map((t) => (
+                          <div key={t.id} className="flex items-center justify-between text-[11px]">
+                            <span className={t.isCompleted ? "line-through text-slate-400" : "text-slate-700"}>
+                              {t.title}
+                            </span>
+                            <Badge variant={t.isCompleted ? "success" : "warning"}>
+                              {t.isCompleted ? "Done" : "Active"}
+                            </Badge>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500">
+                      No syllabus units added by subject teacher yet.
+                    </p>
+                  )}
+                </div>
+              );
+            })
+          ) : (
+            <p className="text-sm text-slate-500 sm:col-span-3">
+              Subjects and syllabus units will appear once configured by your school.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }

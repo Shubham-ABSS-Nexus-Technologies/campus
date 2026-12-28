@@ -112,7 +112,7 @@ export default async function StudentDashboard() {
             href="/student/classroom"
             className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
           >
-            <BookOpen className="h-3.5 w-3.5" /> Open Classroom
+            <BookOpen className="h-3.5 w-3.5" /> Academics &amp; Syllabus
           </Link>
           <Link
             href="/student/profile"
@@ -313,7 +313,7 @@ export default async function StudentDashboard() {
               <Calendar className="h-5 w-5 text-red-600" />
               {isCollege ? "Today's Lecture Schedule" : "Today's Timetable"}
             </CardTitle>
-            <Link href="/student/classroom" className="text-xs font-semibold text-red-600 hover:underline flex items-center gap-1">
+            <Link href="/student/timetable" className="text-xs font-semibold text-red-600 hover:underline flex items-center gap-1">
               Full Timetable <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </CardHeader>
@@ -395,7 +395,7 @@ export default async function StudentDashboard() {
                 <BookOpen className="h-5 w-5 text-red-600" />
                 Daily Homework
               </CardTitle>
-              <Link href="/student/classroom?tab=homework" className="text-xs font-semibold text-red-600 hover:underline">
+              <Link href="/student/homework" className="text-xs font-semibold text-red-600 hover:underline">
                 View All
               </Link>
             </CardHeader>

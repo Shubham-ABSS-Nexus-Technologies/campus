@@ -1,59 +1,34 @@
-import { redirect } from "next/navigation";
-import { Role } from "@prisma/client";
-import { getSession } from "@/lib/auth";
-import { assertTenantId, prisma } from "@/lib/prisma";
-import { StudentParentHubClient } from "@/components/modules/StudentParentHubClient";
+import { prisma } from "@/lib/prisma";
+import { getStudentContext } from "@/lib/student-context";
+import { StudentHomeworkClient } from "@/components/student/StudentHomeworkClient";
 
 export default async function StudentHomeworkPage() {
-  const session = await getSession();
-  if (!session || session.role !== Role.STUDENT) redirect("/login");
-  const schoolId = assertTenantId(session.schoolId);
+  const { schoolId, student, flags } = await getStudentContext();
 
-  const student = await prisma.studentProfile.findFirst({
-    where: { schoolId, userId: session.userId },
-  });
-
-  const [homeworks, notices, leaves] = await Promise.all([
-    student
-      ? prisma.homework.findMany({
-          where: { schoolId, sectionId: student.sectionId },
-          include: { subject: true },
-          orderBy: { dueDate: "asc" },
-        })
-      : [],
-    prisma.notice.findMany({ where: { schoolId }, orderBy: { publishedAt: "desc" }, take: 10 }),
-    prisma.leaveApplication.findMany({
-      where: { schoolId, applicantUserId: session.userId },
-      orderBy: { createdAt: "desc" },
-    }),
-  ]);
+  const homeworks = student
+    ? await prisma.homework.findMany({
+        where: { schoolId, sectionId: student.sectionId },
+        include: {
+          subject: true,
+          submissions: { where: { studentId: student.id } },
+        },
+        orderBy: { dueDate: "desc" },
+      })
+    : [];
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-slate-900">Homework, Notices &amp; Leave</h1>
-      <StudentParentHubClient
-        homeworks={homeworks.map((h) => ({
-          id: h.id,
-          title: h.title,
-          description: h.description,
-          dueDate: h.dueDate.toISOString().slice(0, 10),
-          subjectName: h.subject.name,
-        }))}
-        notices={notices.map((n) => ({
-          id: n.id,
-          title: n.title,
-          content: n.content,
-          publishedAt: n.publishedAt.toISOString().slice(0, 10),
-        }))}
-        initialLeaves={leaves.map((l) => ({
-          id: l.id,
-          fromDate: l.fromDate.toISOString().slice(0, 10),
-          toDate: l.toDate.toISOString().slice(0, 10),
-          reason: l.reason,
-          status: l.status,
-        }))}
-        studentId={student?.id}
-      />
-    </div>
+    <StudentHomeworkClient
+      isCollege={flags.institutionType === "COLLEGE"}
+      initialHomeworks={homeworks.map((h) => ({
+        id: h.id,
+        title: h.title,
+        description: h.description,
+        subjectName: h.subject.name,
+        dueDate: h.dueDate.toISOString(),
+        submitted: h.submissions.length > 0,
+        submissionStatus: h.submissions[0]?.status,
+        attachmentUrl: h.submissions[0]?.attachmentUrls?.[0] ?? null,
+      }))}
+    />
   );
 }
