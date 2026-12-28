@@ -13,14 +13,27 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     if (body.action === "ADD_BOOK") {
-      const copies = Number(body.totalCopies) || 1;
+      const isbn = String(body.isbn ?? "").trim();
+      const title = String(body.title ?? "").trim();
+      const author = String(body.author ?? "").trim();
+      if (!isbn || !title || !author) {
+        return NextResponse.json({ error: "ISBN, Title, and Author are required." }, { status: 400 });
+      }
+      const existing = await prisma.libraryBook.findUnique({
+        where: { schoolId_isbn: { schoolId, isbn } },
+      });
+      if (existing) {
+        return NextResponse.json({ error: `Book with ISBN ${isbn} already exists in catalog.` }, { status: 409 });
+      }
+
+      const copies = Math.max(1, Number(body.totalCopies) || 1);
       const book = await prisma.libraryBook.create({
         data: {
           schoolId,
-          isbn: body.isbn,
-          title: body.title,
-          author: body.author,
-          category: body.category ?? "General",
+          isbn,
+          title,
+          author,
+          category: String(body.category ?? "General").trim() || "General",
           totalCopies: copies,
           availableCopies: copies,
         },
@@ -30,12 +43,33 @@ export async function POST(req: NextRequest) {
 
     if (body.action === "ISSUE_BOOK") {
       const book = await prisma.libraryBook.findFirst({
-        where: { id: body.bookId, schoolId },
+        where: { id: String(body.bookId ?? ""), schoolId },
       });
       if (!book || book.availableCopies < 1) {
-        return NextResponse.json({ error: "No copies available" }, { status: 400 });
+        return NextResponse.json({ error: "No copies available for this book." }, { status: 400 });
       }
-      const dueDate = new Date(Date.now() + 14 * 86400000);
+      const borrowerUserId = String(body.borrowerUserId ?? "");
+      if (!borrowerUserId) {
+        return NextResponse.json({ error: "Borrower is required." }, { status: 400 });
+      }
+
+      const alreadyIssued = await prisma.libraryIssue.findFirst({
+        where: {
+          schoolId,
+          bookId: book.id,
+          borrowerUserId,
+          status: LibraryIssueStatus.ISSUED,
+        },
+      });
+      if (alreadyIssued) {
+        return NextResponse.json(
+          { error: "This borrower already has an active copy of this book issued." },
+          { status: 400 }
+        );
+      }
+
+      const loanDays = Math.min(60, Math.max(1, Number(body.loanDays) || 14));
+      const dueDate = new Date(Date.now() + loanDays * 86400000);
       const issue = await prisma.$transaction(async (tx) => {
         await tx.libraryBook.update({
           where: { id: book.id },
@@ -45,9 +79,10 @@ export async function POST(req: NextRequest) {
           data: {
             schoolId,
             bookId: book.id,
-            borrowerUserId: body.borrowerUserId,
+            borrowerUserId,
             dueDate,
           },
+          include: { book: true, borrower: { select: { name: true, role: true } } },
         });
       });
       return NextResponse.json({ issue }, { status: 201 });
@@ -55,16 +90,16 @@ export async function POST(req: NextRequest) {
 
     if (body.action === "RETURN_BOOK") {
       const issue = await prisma.libraryIssue.findFirst({
-        where: { id: body.issueId, schoolId, status: LibraryIssueStatus.ISSUED },
+        where: { id: String(body.issueId ?? ""), schoolId, status: LibraryIssueStatus.ISSUED },
       });
-      if (!issue) return NextResponse.json({ error: "Issue record not found" }, { status: 404 });
+      if (!issue) return NextResponse.json({ error: "Active issue record not found" }, { status: 404 });
 
       const now = new Date();
       const overdueDays = Math.max(
         0,
         Math.floor((now.getTime() - new Date(issue.dueDate).getTime()) / 86400000)
       );
-      const fineAmount = overdueDays * 10; // ₹10 per overdue day
+      const fineAmount = body.waiveFine ? 0 : overdueDays * 10;
 
       await prisma.$transaction([
         prisma.libraryIssue.update({
@@ -77,11 +112,97 @@ export async function POST(req: NextRequest) {
         }),
       ]);
 
-      return NextResponse.json({ ok: true, fineAmount });
+      return NextResponse.json({ ok: true, fineAmount, returnedAt: now.toISOString() });
     }
 
     return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
   } catch {
     return NextResponse.json({ error: "Library operation failed" }, { status: 400 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const session = await requireAuth();
+    if (!hasActivePermission(session, "library.manage")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const schoolId = assertTenantId(session.schoolId);
+    const body = await req.json();
+
+    if (body.action === "RENEW_ISSUE") {
+      const issue = await prisma.libraryIssue.findFirst({
+        where: { id: String(body.issueId ?? ""), schoolId, status: LibraryIssueStatus.ISSUED },
+      });
+      if (!issue) return NextResponse.json({ error: "Active issue not found" }, { status: 404 });
+      const extraDays = Math.min(30, Math.max(1, Number(body.extraDays) || 7));
+      const baseTime = Math.max(Date.now(), new Date(issue.dueDate).getTime());
+      const nextDueDate = new Date(baseTime + extraDays * 86400000);
+      const updated = await prisma.libraryIssue.update({
+        where: { id: issue.id },
+        data: { dueDate: nextDueDate },
+      });
+      return NextResponse.json({ ok: true, dueDate: updated.dueDate.toISOString().slice(0, 10) });
+    }
+
+    if (body.action === "EDIT_BOOK") {
+      const book = await prisma.libraryBook.findFirst({
+        where: { id: String(body.id ?? ""), schoolId },
+      });
+      if (!book) return NextResponse.json({ error: "Book not found" }, { status: 404 });
+
+      const activeIssued = book.totalCopies - book.availableCopies;
+      const requestedTotal = Math.max(1, Number(body.totalCopies) || book.totalCopies);
+      if (requestedTotal < activeIssued) {
+        return NextResponse.json(
+          { error: `Cannot set total copies below currently issued count (${activeIssued}).` },
+          { status: 400 }
+        );
+      }
+
+      const updated = await prisma.libraryBook.update({
+        where: { id: book.id },
+        data: {
+          title: String(body.title ?? book.title).trim(),
+          author: String(body.author ?? book.author).trim(),
+          isbn: String(body.isbn ?? book.isbn).trim(),
+          category: String(body.category ?? book.category).trim() || "General",
+          totalCopies: requestedTotal,
+          availableCopies: requestedTotal - activeIssued,
+        },
+      });
+      return NextResponse.json({ book: updated });
+    }
+
+    return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
+  } catch {
+    return NextResponse.json({ error: "Failed to update library record" }, { status: 400 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await requireAuth();
+    if (!hasActivePermission(session, "library.manage")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const schoolId = assertTenantId(session.schoolId);
+    const id = req.nextUrl.searchParams.get("id") ?? "";
+    if (!id) return NextResponse.json({ error: "Missing book id" }, { status: 400 });
+
+    const activeCount = await prisma.libraryIssue.count({
+      where: { schoolId, bookId: id, status: LibraryIssueStatus.ISSUED },
+    });
+    if (activeCount > 0) {
+      return NextResponse.json(
+        { error: `Return ${activeCount} issued copy/copies before deleting this book.` },
+        { status: 400 }
+      );
+    }
+
+    await prisma.libraryBook.deleteMany({ where: { id, schoolId } });
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Failed to delete book" }, { status: 400 });
   }
 }

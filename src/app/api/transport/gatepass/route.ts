@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GatePassStatus, GatePassType, Role } from "@prisma/client";
 import { z } from "zod";
-import { requireAuth } from "@/lib/auth";
+import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 
 const createPassSchema = z.object({
+  type: z.enum(["EARLY_LEAVE", "VISITOR", "HOSTEL_OUTPASS"]).optional().default("EARLY_LEAVE"),
   studentId: z.string().optional(),
+  visitorName: z.string().optional(),
+  visitorPhone: z.string().optional(),
   purpose: z.string().min(3),
-  validHours: z.coerce.number().int().min(1).max(24).default(4),
+  validHours: z.coerce.number().int().min(1).max(72).default(4),
 });
 
 export async function GET() {
@@ -28,6 +31,7 @@ export async function GET() {
         requestedBy: { select: { name: true } },
       },
       orderBy: { createdAt: "desc" },
+      take: 60,
     });
 
     return NextResponse.json({ passes });
@@ -38,12 +42,25 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.SCHOOL_ADMIN]);
+    const session = await requireAuth();
+    const canGate =
+      session.role === Role.PARENT ||
+      session.role === Role.STUDENT ||
+      session.role === Role.GATEKEEPER ||
+      session.role === Role.SCHOOL_ADMIN ||
+      hasActivePermission(session, "gatepass.verify");
+
+    if (!canGate) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const schoolId = assertTenantId(session.schoolId);
     const parsed = createPassSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
+    const passType = parsed.data.type as GatePassType;
     let resolvedStudentId = parsed.data.studentId;
+
     if (session.role === Role.STUDENT) {
       const stu = await prisma.studentProfile.findFirst({
         where: { schoolId, userId: session.userId },
@@ -54,24 +71,34 @@ export async function POST(req: NextRequest) {
       }
       resolvedStudentId = stu.id;
     }
-    if (!resolvedStudentId) {
-      return NextResponse.json({ error: "studentId is required" }, { status: 400 });
+
+    if (passType !== GatePassType.VISITOR && !resolvedStudentId) {
+      return NextResponse.json({ error: "studentId is required for student passes" }, { status: 400 });
+    }
+    if (passType === GatePassType.VISITOR && !parsed.data.visitorName?.trim()) {
+      return NextResponse.json({ error: "Visitor name is required" }, { status: 400 });
     }
 
-    const passCode = `GP-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    const passCode = `${passType === GatePassType.VISITOR ? "VP" : "GP"}-${Math.random()
+      .toString(36)
+      .substring(2, 8)
+      .toUpperCase()}`;
     const validUntil = new Date(Date.now() + parsed.data.validHours * 3600 * 1000);
 
     const gatePass = await prisma.gatePass.create({
       data: {
         schoolId,
         passCode,
-        type: GatePassType.EARLY_LEAVE,
-        studentId: resolvedStudentId,
+        type: passType,
+        studentId: passType === GatePassType.VISITOR ? null : resolvedStudentId,
+        visitorName: parsed.data.visitorName?.trim() || null,
+        visitorPhone: parsed.data.visitorPhone?.trim() || null,
         purpose: parsed.data.purpose,
         requestedById: session.userId,
         validUntil,
         status: session.role === Role.STUDENT ? GatePassStatus.PENDING : GatePassStatus.APPROVED,
       },
+      include: { student: { include: { section: { include: { classLevel: true } } } } },
     });
 
     try {
@@ -79,11 +106,11 @@ export async function POST(req: NextRequest) {
         prisma.user.findUnique({ where: { id: session.userId }, select: { phone: true } }),
         prisma.school.findUnique({ where: { id: schoolId }, select: { name: true, whatsappEnabled: true } }),
       ]);
-      if (reqUser?.phone && school) {
+      if (reqUser?.phone && school && passType !== GatePassType.VISITOR) {
         void sendWhatsAppMessage({
           toPhone: reqUser.phone,
           templateName: "gatepass_approved",
-          bodyText: `${school.name}: Early-leave Gate Pass ${passCode} approved. Show QR at school gate.`,
+          bodyText: `${school.name}: Gate Pass ${passCode} generated. Show QR at school gate.`,
           schoolWhatsappEnabled: school.whatsappEnabled,
         });
       }
@@ -99,22 +126,47 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.GATEKEEPER, Role.SCHOOL_ADMIN]);
+    const session = await requireAuth();
+    const canGate =
+      session.role === Role.GATEKEEPER ||
+      session.role === Role.SCHOOL_ADMIN ||
+      hasActivePermission(session, "gatepass.verify");
+    if (!canGate) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const schoolId = assertTenantId(session.schoolId);
-    const { passCode } = await req.json();
+    const body = await req.json();
 
+    if (body.action === "APPROVE" || body.action === "REJECT") {
+      const id = String(body.id ?? "");
+      const nextStatus = body.action === "APPROVE" ? GatePassStatus.APPROVED : GatePassStatus.REJECTED;
+      await prisma.gatePass.updateMany({
+        where: { id, schoolId },
+        data: { status: nextStatus, verifiedById: session.userId },
+      });
+      return NextResponse.json({ ok: true, status: nextStatus });
+    }
+
+    const rawCode = String(body.passCode ?? "").trim().toUpperCase();
     const pass = await prisma.gatePass.findFirst({
-      where: { schoolId, passCode: String(passCode).trim().toUpperCase() },
+      where: { schoolId, passCode: rawCode },
       include: { student: { include: { section: { include: { classLevel: true } } } } },
     });
 
     if (!pass) {
       return NextResponse.json({ error: "Invalid QR Gate Pass code" }, { status: 404 });
     }
+    if (pass.status === GatePassStatus.REJECTED) {
+      return NextResponse.json({ error: "Gate Pass was rejected!" }, { status: 400 });
+    }
+    if (pass.status === GatePassStatus.PENDING) {
+      return NextResponse.json({ error: "Gate Pass is still PENDING approval!" }, { status: 400 });
+    }
     if (pass.status === GatePassStatus.USED) {
       return NextResponse.json({ error: "Gate Pass already used!" }, { status: 400 });
     }
     if (new Date(pass.validUntil) < new Date()) {
+      await prisma.gatePass.update({ where: { id: pass.id }, data: { status: GatePassStatus.EXPIRED } });
       return NextResponse.json({ error: "Gate Pass expired!" }, { status: 400 });
     }
 
@@ -133,7 +185,7 @@ export async function PATCH(req: NextRequest) {
       studentName: pass.student ? `${pass.student.firstName} ${pass.student.lastName}` : pass.visitorName,
       className: pass.student
         ? `${pass.student.section.classLevel.name}-${pass.student.section.name}`
-        : "Visitor",
+        : `Visitor (${pass.visitorPhone || "Walk-in"})`,
     });
   } catch {
     return NextResponse.json({ error: "Verification failed" }, { status: 400 });

@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
-import { Minus, Package, Plus, Search, Trash2 } from "lucide-react";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
+import React, { useMemo, useState } from "react";
+import { AlertTriangle, Download, Edit3, Layers, Minus, Package, Plus, Search, Trash2, X } from "lucide-react";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
 
 export interface InventoryRow {
   id: string;
@@ -16,22 +16,34 @@ export interface InventoryRow {
 export function AdminInventoryClient({ initialItems }: { initialItems: InventoryRow[] }) {
   const [items, setItems] = useState(initialItems);
   const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [onlyLow, setOnlyLow] = useState(false);
 
   const [name, setName] = useState("");
   const [category, setCategory] = useState("IT Assets");
   const [quantity, setQuantity] = useState("10");
+  const [editing, setEditing] = useState<InventoryRow | null>(null);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
 
-  const filtered = items.filter((item) => {
-    const isLow = item.status === "LOW_STOCK" || item.quantity <= 5;
-    if (onlyLow && !isLow) return false;
-    if (!search.trim()) return true;
-    return `${item.name} ${item.category}`.toLowerCase().includes(search.toLowerCase());
-  });
+  const categories = useMemo(
+    () => ["ALL", ...Array.from(new Set(items.map((i) => i.category)))],
+    [items]
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((item) => {
+      const isLow = item.status === "LOW_STOCK" || item.quantity <= 5;
+      if (onlyLow && !isLow) return false;
+      if (categoryFilter !== "ALL" && item.category !== categoryFilter) return false;
+      if (!q) return true;
+      return `${item.name} ${item.category}`.toLowerCase().includes(q);
+    });
+  }, [items, search, categoryFilter, onlyLow]);
 
   const lowStockCount = items.filter((i) => i.status === "LOW_STOCK" || i.quantity <= 5).length;
+  const totalUnits = items.reduce((s, i) => s + i.quantity, 0);
 
   async function addItem(e: React.FormEvent) {
     e.preventDefault();
@@ -60,6 +72,32 @@ export function AdminInventoryClient({ initialItems }: { initialItems: Inventory
     }
   }
 
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/campus-hub", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editing.id,
+          name: editing.name,
+          category: editing.category,
+          quantity: Number(editing.quantity),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.item) {
+        setItems((prev) => prev.map((it) => (it.id === editing.id ? data.item : it)));
+        setEditing(null);
+        setMsg(`Updated "${data.item.name}".`);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function adjustQty(id: string, delta: number) {
     const res = await fetch("/api/campus-hub", {
       method: "PATCH",
@@ -76,7 +114,29 @@ export function AdminInventoryClient({ initialItems }: { initialItems: Inventory
     const res = await fetch(`/api/campus-hub?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     if (res.ok) {
       setItems((prev) => prev.filter((it) => it.id !== id));
+      setMsg("Asset deleted from register.");
     }
+  }
+
+  function exportCsv() {
+    const rows = [
+      ["Asset Name", "Category", "Quantity", "Status", "Last Updated"],
+      ...filtered.map((i) => [
+        i.name,
+        i.category,
+        i.quantity,
+        i.quantity <= 5 ? "LOW_STOCK" : i.status,
+        new Date(i.updatedAt).toLocaleDateString("en-IN"),
+      ]),
+    ];
+    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Campus_Inventory_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -85,11 +145,77 @@ export function AdminInventoryClient({ initialItems }: { initialItems: Inventory
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Campus Inventory &amp; Asset Manager</h1>
           <p className="text-sm text-slate-500">
-            Track lab equipment, IT assets, furniture &amp; stock levels ({lowStockCount} low stock).
+            Track lab equipment, IT assets, furniture &amp; stock levels with low-stock reorder alerts.
           </p>
         </div>
         {msg && <Badge variant="success">{msg}</Badge>}
       </div>
+
+      {/* KPI Strip */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card>
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-slate-500">Total Asset SKUs</p>
+              <p className="text-2xl font-bold text-slate-900">{items.length}</p>
+            </div>
+            <Package className="h-7 w-7 text-indigo-600" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-slate-500">Total Units in Stock</p>
+              <p className="text-2xl font-bold text-emerald-700">{totalUnits}</p>
+            </div>
+            <Layers className="h-7 w-7 text-emerald-600" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-slate-500">Low Stock Alerts (&le; 5)</p>
+              <p className="text-2xl font-bold text-red-700">{lowStockCount}</p>
+            </div>
+            <AlertTriangle className="h-7 w-7 text-red-600" />
+          </CardContent>
+        </Card>
+      </div>
+
+      {editing && (
+        <Card className="border-2 border-indigo-200 bg-indigo-50/40">
+          <CardHeader className="flex-row items-center justify-between">
+            <CardTitle className="text-base">Edit Asset: {editing.name}</CardTitle>
+            <button type="button" onClick={() => setEditing(null)} className="text-slate-500">
+              <X className="h-4 w-4" />
+            </button>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={saveEdit} className="grid gap-3 sm:grid-cols-4">
+              <Input
+                required
+                value={editing.name}
+                onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+              />
+              <Input
+                required
+                value={editing.category}
+                onChange={(e) => setEditing({ ...editing, category: e.target.value })}
+              />
+              <Input
+                type="number"
+                min={0}
+                required
+                value={editing.quantity}
+                onChange={(e) => setEditing({ ...editing, quantity: Number(e.target.value) || 0 })}
+              />
+              <Button type="submit" disabled={saving}>
+                Save Changes
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -105,9 +231,16 @@ export function AdminInventoryClient({ initialItems }: { initialItems: Inventory
                   placeholder="Search asset or category..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="pl-8 w-48"
+                  className="pl-8 w-44"
                 />
               </div>
+              <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="w-36">
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c === "ALL" ? "All Categories" : c}
+                  </option>
+                ))}
+              </Select>
               <Button
                 type="button"
                 size="sm"
@@ -115,6 +248,9 @@ export function AdminInventoryClient({ initialItems }: { initialItems: Inventory
                 onClick={() => setOnlyLow((v) => !v)}
               >
                 Low Stock ({lowStockCount})
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={exportCsv}>
+                <Download className="h-3.5 w-3.5" /> CSV
               </Button>
             </div>
           </CardHeader>
@@ -157,9 +293,20 @@ export function AdminInventoryClient({ initialItems }: { initialItems: Inventory
                           <Plus className="h-3.5 w-3.5" />
                         </button>
                       </div>
+                      <Button size="sm" variant="outline" onClick={() => adjustQty(item.id, 5)} title="Quick Restock +5">
+                        +5
+                      </Button>
                       <Badge variant={isLow ? "danger" : "success"}>
                         {isLow ? "LOW STOCK" : "IN STOCK"}
                       </Badge>
+                      <button
+                        type="button"
+                        onClick={() => setEditing(item)}
+                        className="p-1.5 text-slate-400 hover:text-indigo-600 cursor-pointer"
+                        title="Edit Asset"
+                      >
+                        <Edit3 className="h-4 w-4" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => deleteItem(item.id)}

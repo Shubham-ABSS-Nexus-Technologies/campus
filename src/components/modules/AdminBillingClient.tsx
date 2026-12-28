@@ -1,44 +1,131 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, CreditCard, Sparkles } from "lucide-react";
+import { Check, CreditCard, Printer, Receipt, ShieldCheck, Sparkles, X } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 import { SAAS_PLANS } from "@/lib/plan-limits";
+import { formatCurrencyINR } from "@/lib/utils";
+
+interface BillingHistoryRow {
+  id: string;
+  invoiceRef: string;
+  planTier: string;
+  billingCycle: string;
+  totalPayable: number;
+  paymentRef: string;
+  createdAt: string;
+}
 
 export function AdminBillingClient({
+  schoolName,
+  schoolEmail,
+  schoolPhone,
   currentPlan,
   activeStudents,
   maxStudents,
   expiresAt,
+  history,
 }: {
+  schoolName: string;
+  schoolEmail: string;
+  schoolPhone: string;
   currentPlan: string;
   activeStudents: number;
   maxStudents: number;
   expiresAt: string | null;
+  history: BillingHistoryRow[];
 }) {
   const [busyPlan, setBusyPlan] = useState<string | null>(null);
   const [cycle, setCycle] = useState<"MONTHLY" | "ANNUAL">("MONTHLY");
-  const [msg, setMsg] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{
+    planCode: string;
+    planName: string;
+    baseAmount: number;
+    gstAmount: number;
+    totalPayable: number;
+  } | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [printInvoice, setPrintInvoice] = useState<BillingHistoryRow | null>(null);
 
   const pct = maxStudents > 0 ? Math.min(100, Math.round((activeStudents / maxStudents) * 100)) : 0;
   const plans = [SAAS_PLANS.STARTER, SAAS_PLANS.PRO, SAAS_PLANS.ENTERPRISE];
 
-  async function handleUpgrade(planCode: string) {
+  async function initiateUpgrade(planCode: string, planName: string) {
     setBusyPlan(planCode);
-    setMsg("");
+    setMsg(null);
+    setTermsAccepted(false);
     try {
       const res = await fetch("/api/admin/billing/upgrade", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planTier: planCode, billingCycle: cycle }),
+        body: JSON.stringify({ action: "CREATE_ORDER", planTier: planCode, billingCycle: cycle }),
       });
-      if (res.ok) {
-        setMsg(`Subscription updated to ${planCode} (${cycle}). Refreshing...`);
-        window.location.reload();
-      } else {
-        const d = await res.json().catch(() => ({}));
-        setMsg(d.error ?? "Failed to update subscription.");
+      const data = await res.json();
+      if (!res.ok) {
+        setMsg({ ok: false, text: data.error ?? "Could not start subscription checkout." });
+        return;
       }
+
+      if (data.mode === "RAZORPAY" && typeof window !== "undefined" && (window as unknown as { Razorpay?: unknown }).Razorpay) {
+        const Rzp = (window as unknown as { Razorpay: new (opts: Record<string, unknown>) => { open: () => void } }).Razorpay;
+        const rzp = new Rzp({
+          key: data.keyId,
+          amount: data.amountInPaise,
+          currency: "INR",
+          name: "CampusCore",
+          description: `${planName} (${cycle}) Subscription`,
+          order_id: data.orderId,
+          prefill: { name: schoolName, email: schoolEmail, contact: schoolPhone },
+          handler: async (resp: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+            await completeUpgrade(planCode, {
+              razorpayOrderId: resp.razorpay_order_id,
+              razorpayPaymentId: resp.razorpay_payment_id,
+              razorpaySignature: resp.razorpay_signature,
+            });
+          },
+        });
+        rzp.open();
+        return;
+      }
+
+      setConfirmModal({
+        planCode,
+        planName,
+        baseAmount: data.baseAmount,
+        gstAmount: data.gstAmount,
+        totalPayable: data.totalPayable,
+      });
+    } finally {
+      setBusyPlan(null);
+    }
+  }
+
+  async function completeUpgrade(
+    planCode: string,
+    rzpData?: { razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string }
+  ) {
+    setBusyPlan(planCode);
+    try {
+      const res = await fetch("/api/admin/billing/upgrade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "CONFIRM_UPGRADE",
+          planTier: planCode,
+          billingCycle: cycle,
+          confirmed: true,
+          ...rzpData,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMsg({ ok: false, text: data.error ?? "Activation failed." });
+        return;
+      }
+      setConfirmModal(null);
+      setMsg({ ok: true, text: `Activated ${planCode} (${cycle}). Invoice #${data.invoiceRef} generated.` });
+      window.location.reload();
     } finally {
       setBusyPlan(null);
     }
@@ -47,11 +134,16 @@ export function AdminBillingClient({
   return (
     <div className="space-y-6">
       {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
-          {msg}
+        <div
+          className={`rounded-lg border px-4 py-2.5 text-xs font-semibold ${
+            msg.ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-700"
+          }`}
+        >
+          {msg.text}
         </div>
       )}
 
+      {/* Current Seat Usage */}
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -80,6 +172,7 @@ export function AdminBillingClient({
         </CardContent>
       </Card>
 
+      {/* Billing Cycle */}
       <div className="flex items-center gap-2">
         <Button size="sm" variant={cycle === "MONTHLY" ? "default" : "outline"} onClick={() => setCycle("MONTHLY")}>
           Monthly Billing
@@ -89,9 +182,11 @@ export function AdminBillingClient({
         </Button>
       </div>
 
+      {/* Plan Cards */}
       <div className="grid gap-5 md:grid-cols-3">
         {plans.map((p) => {
-          const isCurrent = currentPlan.toUpperCase() === p.code || (currentPlan.toUpperCase() === "GROWTH" && p.code === "PRO");
+          const isCurrent =
+            currentPlan.toUpperCase() === p.code || (currentPlan.toUpperCase() === "GROWTH" && p.code === "PRO");
           const price = cycle === "ANNUAL" ? Math.round(p.priceMonthlyInr * 12 * 0.85) : p.priceMonthlyInr;
           return (
             <Card key={p.code} className={isCurrent ? "border-2 border-red-600" : ""}>
@@ -104,7 +199,9 @@ export function AdminBillingClient({
                 </div>
                 <p className="text-2xl font-extrabold text-slate-900 mt-2">
                   ₹{price.toLocaleString("en-IN")}
-                  <span className="text-xs font-normal text-slate-500">/{cycle === "ANNUAL" ? "yr" : "mo"}</span>
+                  <span className="text-xs font-normal text-slate-500">
+                    /{cycle === "ANNUAL" ? "yr" : "mo"} + 18% GST
+                  </span>
                 </p>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -119,16 +216,158 @@ export function AdminBillingClient({
                   className="w-full"
                   variant={isCurrent ? "outline" : "default"}
                   disabled={busyPlan !== null}
-                  onClick={() => handleUpgrade(p.code)}
+                  onClick={() => initiateUpgrade(p.code, p.name)}
                 >
                   <CreditCard className="h-4 w-4" />
-                  {busyPlan === p.code ? "Processing..." : isCurrent ? "Renew Plan" : `Upgrade to ${p.name}`}
+                  {busyPlan === p.code ? "Preparing..." : isCurrent ? "Renew Plan" : `Upgrade to ${p.name}`}
                 </Button>
               </CardContent>
             </Card>
           );
         })}
       </div>
+
+      {/* Confirmation & GST Modal */}
+      {confirmModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-red-600" />
+                <h3 className="text-base font-bold text-slate-900">
+                  Confirm Plan Activation: {confirmModal.planName}
+                </h3>
+              </div>
+              <button type="button" onClick={() => setConfirmModal(null)} className="text-slate-400">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-4 space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Billing Cycle</span>
+                <span className="font-semibold">{cycle}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Base Plan Fee</span>
+                <span>{formatCurrencyINR(confirmModal.baseAmount)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">GST (18%)</span>
+                <span>{formatCurrencyINR(confirmModal.gstAmount)}</span>
+              </div>
+              <div className="flex justify-between border-t border-slate-200 pt-2 font-bold text-slate-900">
+                <span>Total Invoice Value</span>
+                <span>{formatCurrencyINR(confirmModal.totalPayable)}</span>
+              </div>
+            </div>
+            <label className="flex items-start gap-2 text-xs text-slate-600">
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+                className="mt-0.5"
+              />
+              I authorize activating the {confirmModal.planName} ({cycle}) subscription for {schoolName} and recording a tax invoice entry.
+            </label>
+            <div className="flex gap-2">
+              <Button
+                className="flex-1"
+                disabled={!termsAccepted || busyPlan !== null}
+                onClick={() => completeUpgrade(confirmModal.planCode)}
+              >
+                {busyPlan ? "Activating..." : "Confirm & Activate Plan"}
+              </Button>
+              <Button variant="outline" onClick={() => setConfirmModal(null)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Printable Subscription Tax Invoice Modal */}
+      {printInvoice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between border-b border-slate-200 pb-3">
+              <div>
+                <p className="text-xs font-bold uppercase text-red-600">CampusCore Tax Invoice</p>
+                <h3 className="text-lg font-extrabold text-slate-900">{printInvoice.invoiceRef}</h3>
+              </div>
+              <button type="button" onClick={() => setPrintInvoice(null)} className="text-slate-400 print:hidden">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Billed To</span>
+                <span className="font-semibold text-slate-900">{schoolName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Plan &amp; Cycle</span>
+                <span>
+                  {printInvoice.planTier} ({printInvoice.billingCycle})
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Payment Ref</span>
+                <span className="font-mono text-xs">{printInvoice.paymentRef}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Date</span>
+                <span>{new Date(printInvoice.createdAt).toLocaleDateString("en-IN")}</span>
+              </div>
+              <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
+                <span>Total (Incl. 18% GST)</span>
+                <span>{formatCurrencyINR(printInvoice.totalPayable)}</span>
+              </div>
+            </div>
+            <div className="flex gap-2 print:hidden">
+              <Button className="flex-1" onClick={() => window.print()}>
+                <Printer className="h-4 w-4" /> Print Invoice
+              </Button>
+              <Button variant="outline" onClick={() => setPrintInvoice(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Subscription Invoice History */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Receipt className="h-4 w-4 text-indigo-600" /> Subscription Invoice History ({history.length})
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="divide-y divide-slate-100">
+          {history.length === 0 ? (
+            <p className="py-4 text-xs text-slate-500">No subscription upgrades recorded yet.</p>
+          ) : (
+            history.map((h) => (
+              <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                <div>
+                  <p className="font-semibold text-slate-900">
+                    {h.invoiceRef} · {h.planTier} ({h.billingCycle})
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {new Date(h.createdAt).toLocaleString("en-IN")} · Ref: {h.paymentRef}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-slate-900">
+                    {h.totalPayable > 0 ? formatCurrencyINR(h.totalPayable) : "Active"}
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => setPrintInvoice(h)}>
+                    <Printer className="h-3.5 w-3.5" /> Invoice
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
