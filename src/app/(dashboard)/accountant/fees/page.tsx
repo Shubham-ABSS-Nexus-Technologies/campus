@@ -22,6 +22,7 @@ export default async function AccountantFeesPage() {
       where: { id: schoolId },
       select: {
         name: true,
+        institutionType: true,
         logoUrl: true,
         address: true,
         phone: true,
@@ -97,6 +98,7 @@ export default async function AccountantFeesPage() {
       </div>
 
       <AccountantFeesClient
+        isCollege={school?.institutionType === "COLLEGE"}
         schoolName={school?.name ?? session.schoolName ?? "CampusCore School"}
         billFormat={{
           templateUrl: school?.receiptTemplateUrl ?? null,
@@ -125,7 +127,12 @@ export default async function AccountantFeesPage() {
           isOptional: f.isOptional,
         }))}
         classLevels={classLevels.map((c) => ({ id: c.id, name: c.name }))}
-        years={years.map((y) => ({ id: y.id, name: y.name, isCurrent: y.isCurrent }))}
+        years={years.map((y) => ({
+          id: y.id,
+          name: y.name,
+          isCurrent: y.isCurrent,
+          startDate: y.startDate.toISOString(),
+        }))}
         students={students.map((st) => ({
           id: st.id,
           label: `${st.firstName} ${st.lastName} (${st.section.classLevel.name}-${st.section.name}) · ${st.admissionNumber}`,
@@ -134,6 +141,7 @@ export default async function AccountantFeesPage() {
           rollNumber: st.rollNumber,
           classLevelId: st.section.classLevelId,
           className: `${st.section.classLevel.name}-${st.section.name}`,
+          admissionDate: st.admissionDate.toISOString(),
           phone: st.user.phone || st.user.email,
           isHostelResident: st.hostelAllocations.length > 0,
           transportRouteName: st.hostelAllocations.length === 0 ? st.transport?.route?.routeName ?? null : null,

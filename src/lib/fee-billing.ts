@@ -1,5 +1,6 @@
 import { FeeFrequency, InvoiceStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { listAcademicYearMonths, toMonthKey } from "@/lib/fee-schedule";
 
 const ANNUAL_MULTIPLIER: Record<FeeFrequency, number> = {
   MONTHLY: 12,
@@ -23,22 +24,35 @@ export async function createFullYearInvoiceForStudent(
     where: { id: studentId, schoolId },
     include: {
       section: { select: { classLevelId: true, classLevel: { select: { name: true } } } },
-      academicYear: { select: { id: true, name: true, endDate: true } },
+      academicYear: { select: { id: true, name: true, startDate: true, endDate: true } },
       hostelAllocations: { select: { id: true }, take: 1 },
       transport: { include: { route: { select: { isActive: true, monthlyFee: true } } } },
     },
   });
   if (!student) return { created: false as const, reason: "Student not found" };
 
+  // Prorate monthly fees based on joining month (admissionDate) inside academic year
+  const sessionMonths = listAcademicYearMonths(student.academicYear.startDate, 12);
+  const startKey = sessionMonths[0].monthKey;
+  const rawJoinKey = toMonthKey(student.admissionDate);
+  const effectiveJoinKey = rawJoinKey < startKey ? startKey : rawJoinKey;
+  const activeMonthCount = Math.max(
+    1,
+    sessionMonths.filter((m) => m.monthKey >= effectiveJoinKey).length
+  );
+
   const isHostelResident = student.hostelAllocations.length > 0;
   const studentAnnualTransport =
     !isHostelResident && student.transport?.route?.isActive
-      ? Math.round(Number(student.transport.monthlyFee ?? student.transport.route.monthlyFee ?? 0) * 12 * 100) / 100
+      ? Math.round(
+          Number(student.transport.monthlyFee ?? student.transport.route.monthlyFee ?? 0) *
+            activeMonthCount *
+            100
+        ) / 100
       : 0;
-  const effectiveTransportAnnual =
-    isHostelResident
-      ? 0
-      : options?.transportAnnualAmount ?? studentAnnualTransport;
+  const effectiveTransportAnnual = isHostelResident
+    ? 0
+    : options?.transportAnnualAmount ?? studentAnnualTransport;
 
   const title = options?.title?.trim() || `Full Academic Year Fee (${student.academicYear.name})`;
   const existing = await prisma.feeInvoice.findFirst({
@@ -72,7 +86,10 @@ export async function createFullYearInvoiceForStudent(
   const items: Array<{ feeHeadId: string; amount: number }> = structures
     .filter((s) => !(isHostelResident && s.feeHead.name.toLowerCase().includes("transport")))
     .map((s) => {
-      const mult = ANNUAL_MULTIPLIER[s.frequency] ?? 1;
+      const mult =
+        s.frequency === FeeFrequency.MONTHLY
+          ? activeMonthCount
+          : ANNUAL_MULTIPLIER[s.frequency] ?? 1;
       return {
         feeHeadId: s.feeHeadId,
         amount: Math.round(Number(s.amount) * mult * 100) / 100,
@@ -136,4 +153,191 @@ export async function createFullYearInvoiceForStudent(
   });
 
   return { created: true as const, invoice };
+}
+
+export async function generateScheduleInvoices(params: {
+  schoolId: string;
+  academicYearId: string;
+  classLevelId?: string; // "ALL" or specific id
+  studentId?: string;
+  billingCycle: "MONTHLY_12" | "SEMESTER_6";
+  semesterHalf?: 1 | 2;
+  includeTransport?: boolean;
+  applyScholarships?: boolean;
+  includeAnnualOnJoinMonth?: boolean;
+}) {
+  const academicYear = await prisma.academicYear.findFirst({
+    where: { id: params.academicYearId, schoolId: params.schoolId },
+  });
+  if (!academicYear) {
+    throw new Error("Academic year not found.");
+  }
+
+  const allMonths = listAcademicYearMonths(academicYear.startDate, 12);
+  const startKey = allMonths[0].monthKey;
+  const targetMonths =
+    params.billingCycle === "SEMESTER_6"
+      ? allMonths.slice(params.semesterHalf === 2 ? 6 : 0, params.semesterHalf === 2 ? 12 : 6)
+      : allMonths;
+
+  const [students, structures, concessions, existingInvoices, transportFeeHead] = await Promise.all([
+    prisma.studentProfile.findMany({
+      where: {
+        schoolId: params.schoolId,
+        status: "ACTIVE",
+        ...(params.studentId ? { id: params.studentId } : {}),
+        ...(params.classLevelId && params.classLevelId !== "ALL"
+          ? { section: { classLevelId: params.classLevelId } }
+          : {}),
+      },
+      include: {
+        section: { select: { classLevelId: true } },
+        hostelAllocations: { select: { id: true }, take: 1 },
+        transport: { include: { route: { select: { isActive: true, monthlyFee: true } } } },
+      },
+    }),
+    prisma.feeStructure.findMany({
+      where: { schoolId: params.schoolId, academicYearId: academicYear.id },
+      include: { feeHead: true },
+    }),
+    params.applyScholarships !== false
+      ? prisma.feeConcession.findMany({ where: { schoolId: params.schoolId } })
+      : Promise.resolve([]),
+    prisma.feeInvoice.findMany({
+      where: {
+        schoolId: params.schoolId,
+        ...(params.studentId ? { studentId: params.studentId } : {}),
+      },
+      select: { studentId: true, title: true, dueDate: true },
+    }),
+    params.includeTransport !== false
+      ? prisma.feeHead.upsert({
+          where: { schoolId_name: { schoolId: params.schoolId, name: "Transport Fee" } },
+          update: {},
+          create: { schoolId: params.schoolId, name: "Transport Fee", description: "School bus route fee" },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  const existingByStudentMonth = new Set<string>();
+  for (const inv of existingInvoices) {
+    const mKey = inv.dueDate.toISOString().slice(0, 7);
+    existingByStudentMonth.add(`${inv.studentId}::${mKey}`);
+    existingByStudentMonth.add(`${inv.studentId}::TITLE::${inv.title.toLowerCase()}`);
+  }
+
+  let invoiceSeq = await prisma.feeInvoice.count({ where: { schoolId: params.schoolId } });
+  let createdCount = 0;
+  let skippedPreAdmission = 0;
+  let skippedExisting = 0;
+  let totalBilled = 0;
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  await prisma.$transaction(async (tx) => {
+    for (const stu of students) {
+      const stuStructures = structures.filter((s) => s.classLevelId === stu.section.classLevelId);
+      const isHostel = stu.hostelAllocations.length > 0;
+      const rawJoinKey = toMonthKey(stu.admissionDate);
+      const joinKey = rawJoinKey < startKey ? startKey : rawJoinKey;
+      const stuConcessions = concessions.filter((c) => c.studentId === stu.id);
+
+      const transportMonthly =
+        !isHostel && params.includeTransport !== false && stu.transport?.route?.isActive
+          ? Number(stu.transport.monthlyFee ?? stu.transport.route.monthlyFee ?? 0)
+          : 0;
+
+      for (const m of targetMonths) {
+        if (m.monthKey < joinKey) {
+          skippedPreAdmission++;
+          continue;
+        }
+
+        const expectedTitle = `Monthly Fee — ${m.shortLabel}`;
+        if (
+          existingByStudentMonth.has(`${stu.id}::${m.monthKey}`) ||
+          existingByStudentMonth.has(`${stu.id}::TITLE::${expectedTitle.toLowerCase()}`)
+        ) {
+          skippedExisting++;
+          continue;
+        }
+
+        const items: Array<{ feeHeadId: string; amount: number }> = [];
+        for (const fs of stuStructures) {
+          if (isHostel && fs.feeHead.name.toLowerCase().includes("transport")) continue;
+          if (fs.frequency === FeeFrequency.MONTHLY) {
+            items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
+          } else if (fs.frequency === FeeFrequency.QUARTERLY && m.monthIndex % 3 === 0) {
+            items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
+          } else if (fs.frequency === FeeFrequency.HALF_YEARLY && m.monthIndex % 6 === 0) {
+            items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
+          } else if (
+            params.includeAnnualOnJoinMonth &&
+            (fs.frequency === FeeFrequency.ANNUAL || fs.frequency === FeeFrequency.ONE_TIME) &&
+            m.monthKey === joinKey
+          ) {
+            items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
+          }
+        }
+
+        if (
+          transportFeeHead &&
+          transportMonthly > 0 &&
+          !items.some((i) => i.feeHeadId === transportFeeHead.id)
+        ) {
+          items.push({ feeHeadId: transportFeeHead.id, amount: transportMonthly });
+        }
+
+        const baseAmount = Math.round(items.reduce((s, i) => s + i.amount, 0) * 100) / 100;
+        if (baseAmount <= 0 || items.length === 0) continue;
+
+        let discountAmount = 0;
+        for (const c of stuConcessions) {
+          if (c.discountType === "PERCENTAGE") {
+            discountAmount += (baseAmount * Math.min(100, Math.max(0, c.discountValue))) / 100;
+          } else {
+            discountAmount += Math.max(0, c.discountValue);
+          }
+        }
+        discountAmount = Math.min(baseAmount, Math.round(discountAmount * 100) / 100);
+        const totalAmount = Math.max(0, Math.round((baseAmount - discountAmount) * 100) / 100);
+
+        invoiceSeq++;
+        const invoiceNumber = `INV-${new Date().getFullYear()}-${String(invoiceSeq).padStart(5, "0")}`;
+        const status =
+          totalAmount === 0
+            ? InvoiceStatus.PAID
+            : m.defaultDueDate < todayStr
+            ? InvoiceStatus.OVERDUE
+            : InvoiceStatus.PENDING;
+
+        await tx.feeInvoice.create({
+          data: {
+            schoolId: params.schoolId,
+            academicYearId: academicYear.id,
+            studentId: stu.id,
+            invoiceNumber,
+            title: expectedTitle,
+            dueDate: new Date(m.defaultDueDate),
+            baseAmount,
+            discountAmount,
+            totalAmount,
+            status,
+            paidAmount: 0,
+            items: {
+              create: items.map((it) => ({
+                schoolId: params.schoolId,
+                feeHeadId: it.feeHeadId,
+                amount: it.amount,
+              })),
+            },
+          },
+        });
+
+        createdCount++;
+        totalBilled += totalAmount;
+      }
+    }
+  });
+
+  return { createdCount, skippedPreAdmission, skippedExisting, totalBilled };
 }

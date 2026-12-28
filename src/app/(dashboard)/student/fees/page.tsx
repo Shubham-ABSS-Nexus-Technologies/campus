@@ -1,3 +1,4 @@
+import { FeeFrequency } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getStudentContext } from "@/lib/student-context";
 import { StudentFeesClient } from "@/components/student/StudentFeesClient";
@@ -5,7 +6,7 @@ import { StudentFeesClient } from "@/components/student/StudentFeesClient";
 export default async function StudentFeesPage() {
   const { schoolId, school, student, flags } = await getStudentContext();
 
-  const [schoolBillMeta, invoices, payments] = await Promise.all([
+  const [schoolBillMeta, invoices, payments, structures, concessions] = await Promise.all([
     prisma.school.findUnique({
       where: { id: schoolId },
       select: {
@@ -43,7 +44,39 @@ export default async function StudentFeesPage() {
           orderBy: { paidAt: "desc" },
         })
       : [],
+    student
+      ? prisma.feeStructure.findMany({
+          where: {
+            schoolId,
+            academicYearId: student.academicYearId,
+            classLevelId: student.section.classLevelId,
+          },
+          include: { feeHead: { select: { name: true } } },
+        })
+      : [],
+    student
+      ? prisma.feeConcession.findMany({ where: { schoolId, studentId: student.id } })
+      : [],
   ]);
+
+  const isHostel = (student?.hostelAllocations?.length ?? 0) > 0;
+  const monthlyStructures = structures
+    .filter((s) => s.frequency === FeeFrequency.MONTHLY && !(isHostel && s.feeHead.name.toLowerCase().includes("transport")))
+    .reduce((sum, s) => sum + Number(s.amount), 0);
+  const transportMonthly =
+    !isHostel && student?.transport?.route?.isActive
+      ? Number(student.transport.monthlyFee ?? student.transport.route.monthlyFee ?? 0)
+      : 0;
+  const grossMonthly = monthlyStructures + transportMonthly;
+  let monthlyDiscount = 0;
+  for (const c of concessions) {
+    if (c.discountType === "PERCENTAGE") {
+      monthlyDiscount += (grossMonthly * Math.min(100, Math.max(0, c.discountValue))) / 100;
+    } else {
+      monthlyDiscount += Math.max(0, c.discountValue);
+    }
+  }
+  const expectedMonthlyFee = Math.max(0, Math.round((grossMonthly - monthlyDiscount) * 100) / 100);
 
   return (
     <StudentFeesClient
@@ -52,6 +85,10 @@ export default async function StudentFeesPage() {
       studentName={student ? `${student.firstName} ${student.lastName}` : "Student"}
       admissionNumber={student?.admissionNumber ?? "N/A"}
       className={student ? `${student.section.classLevel.name}-${student.section.name}` : "N/A"}
+      academicYearName={student?.section.academicYear.name ?? "2026-2027"}
+      academicYearStart={(student?.section.academicYear.startDate ?? new Date("2026-04-01")).toISOString()}
+      admissionDate={(student?.admissionDate ?? new Date("2026-04-01")).toISOString()}
+      expectedMonthlyFee={expectedMonthlyFee}
       billFormat={{
         templateUrl: schoolBillMeta?.receiptTemplateUrl ?? null,
         headerText: schoolBillMeta?.receiptHeaderText ?? null,

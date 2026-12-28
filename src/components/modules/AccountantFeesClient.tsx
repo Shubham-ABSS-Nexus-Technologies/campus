@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
+import { MonthlyFeeCalendar } from "@/components/fees/MonthlyFeeCalendar";
 import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
 import { formatCurrencyINR, formatDateShort } from "@/lib/utils";
 
@@ -50,6 +51,7 @@ interface StudentRow {
   rollNumber: number;
   classLevelId: string;
   className: string;
+  admissionDate: string;
   phone: string;
   isHostelResident: boolean;
   transportRouteName: string | null;
@@ -113,6 +115,7 @@ const FREQ_MULTIPLIER: Record<string, number> = {
 };
 
 export function AccountantFeesClient({
+  isCollege = false,
   schoolName,
   billFormat: initialBillFormat,
   structures: initialStructures,
@@ -124,12 +127,13 @@ export function AccountantFeesClient({
   initialInvoices,
   initialPayments,
 }: {
+  isCollege?: boolean;
   schoolName: string;
   billFormat: SchoolBillFormatProps;
   structures: StructureRow[];
   feeHeads: FeeHeadRow[];
   classLevels: Array<{ id: string; name: string }>;
-  years: Array<{ id: string; name: string; isCurrent: boolean }>;
+  years: Array<{ id: string; name: string; isCurrent: boolean; startDate?: string }>;
   students: StudentRow[];
   initialConcessions: ConcessionRow[];
   initialInvoices: InvoiceRow[];
@@ -230,8 +234,13 @@ export function AccountantFeesClient({
     autoApplyScholarship: true,
   });
 
-  // Full Year Generation Busy
+  // Full Year & Schedule Generation Busy
   const [fullYearBusy, setFullYearBusy] = useState(false);
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [classScheduleCycle, setClassScheduleCycle] = useState<"MONTHLY_12" | "SEMESTER_6">(
+    isCollege ? "SEMESTER_6" : "MONTHLY_12"
+  );
+  const [classSemesterHalf, setClassSemesterHalf] = useState<1 | 2>(1);
 
   // Scholarship Form
   const [schForm, setSchForm] = useState({
@@ -344,6 +353,33 @@ export function AccountantFeesClient({
     discount = Math.min(gross, Math.round(discount * 100) / 100);
     const net = Math.max(0, gross - discount);
     return { gross, net, discount, items };
+  }, [selectedStudent, structures, selectedStudentConcessions]);
+
+  const currentYearObj = years.find((y) => y.isCurrent) ?? years[0];
+  const selectedStudentExpectedMonthly = useMemo(() => {
+    if (!selectedStudent) return 0;
+    const baseMonthly = structures
+      .filter(
+        (s) =>
+          s.classLevelId === selectedStudent.classLevelId &&
+          s.frequency === "MONTHLY" &&
+          !(selectedStudent.isHostelResident && s.feeHeadName.toLowerCase().includes("transport"))
+      )
+      .reduce((sum, s) => sum + s.amount, 0);
+    const trans =
+      !selectedStudent.isHostelResident && selectedStudent.transportMonthlyFee > 0
+        ? selectedStudent.transportMonthlyFee
+        : 0;
+    const gross = baseMonthly + trans;
+    let discount = 0;
+    for (const c of selectedStudentConcessions) {
+      if (c.discountType === "PERCENTAGE") {
+        discount += (gross * Math.min(100, Math.max(0, c.discountValue))) / 100;
+      } else {
+        discount += Math.max(0, c.discountValue);
+      }
+    }
+    return Math.max(0, Math.round((gross - discount) * 100) / 100);
   }, [selectedStudent, structures, selectedStudentConcessions]);
 
   const structuresByClass = useMemo(() => {
@@ -570,6 +606,72 @@ export function AccountantFeesClient({
       window.location.reload();
     } finally {
       setFullYearBusy(false);
+    }
+  }
+
+  async function handleGenerateStudentSchedule(cycle: 6 | 12, semesterHalf: 1 | 2) {
+    if (!selectedStudent || !currentYearObj) return;
+    setScheduleBusy(true);
+    setErrMsg("");
+    setMsg("");
+    try {
+      const res = await fetch("/api/fees/invoices/generate-schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          academicYearId: currentYearObj.id,
+          studentId: selectedStudent.id,
+          billingCycle: cycle === 6 ? "SEMESTER_6" : "MONTHLY_12",
+          semesterHalf,
+          includeTransport: true,
+          applyScholarships: true,
+          includeAnnualOnJoinMonth: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrMsg(data.error ?? "Failed to generate monthly bills.");
+        return;
+      }
+      setMsg(
+        `Generated ${data.createdCount} monthly invoice(s) from joining month (${data.skippedPreAdmission} pre-admission skipped, ${data.skippedExisting} already billed). Reloading...`
+      );
+      window.location.reload();
+    } finally {
+      setScheduleBusy(false);
+    }
+  }
+
+  async function handleBulkGenerateSchedule() {
+    if (!bulkForm.academicYearId) return;
+    setScheduleBusy(true);
+    setErrMsg("");
+    setMsg("");
+    try {
+      const res = await fetch("/api/fees/invoices/generate-schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          academicYearId: bulkForm.academicYearId,
+          classLevelId: bulkForm.classLevelId,
+          billingCycle: classScheduleCycle,
+          semesterHalf: classSemesterHalf,
+          includeTransport: bulkForm.includeTransport,
+          applyScholarships: bulkForm.applyScholarships,
+          includeAnnualOnJoinMonth: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrMsg(data.error ?? "Failed to generate class monthly schedule.");
+        return;
+      }
+      setMsg(
+        `Class Schedule Generated: ${data.createdCount} monthly invoice(s) created (${formatCurrencyINR(data.totalBilled)}), ${data.skippedPreAdmission} pre-admission month(s) skipped.`
+      );
+      window.location.reload();
+    } finally {
+      setScheduleBusy(false);
     }
   }
 
@@ -1146,6 +1248,31 @@ export function AccountantFeesClient({
                   </CardContent>
                 </Card>
 
+                {/* Month-by-Month 12M (School) / 6M or 12M (College) Fee Tracker */}
+                <MonthlyFeeCalendar
+                  isCollege={isCollege}
+                  academicYearName={currentYearObj?.name ?? "2026-2027"}
+                  academicYearStart={currentYearObj?.startDate ?? "2026-04-01T00:00:00.000Z"}
+                  admissionDate={selectedStudent.admissionDate}
+                  expectedMonthlyFee={selectedStudentExpectedMonthly}
+                  invoices={selectedStudentInvoices.map((i) => ({
+                    id: i.id,
+                    invoiceNumber: i.invoiceNumber,
+                    title: i.title,
+                    dueDate: i.dueDate,
+                    totalAmount: i.totalAmount,
+                    paidAmount: i.paidAmount,
+                    status: i.status,
+                  }))}
+                  mode="ACCOUNTANT"
+                  generating={scheduleBusy}
+                  onGenerateSchedule={handleGenerateStudentSchedule}
+                  onCollectInvoice={(invId) => {
+                    const inv = selectedStudentInvoices.find((x) => x.id === invId);
+                    if (inv) openSingleCollectModal(inv);
+                  }}
+                />
+
                 {/* Student Fee Invoices (Pending + Paid + Late Fine Controls) */}
                 <Card>
                   <CardHeader>
@@ -1603,10 +1730,63 @@ export function AccountantFeesClient({
                   </label>
                 </div>
 
-                <Button type="submit" disabled={bulkBusy}>
-                  {bulkBusy ? "Generating Class Bills..." : "Generate Invoices for Selected Class"}
-                </Button>
+                <div className="flex flex-wrap gap-3">
+                  <Button type="submit" disabled={bulkBusy}>
+                    {bulkBusy ? "Generating Class Bills..." : "Generate Single Cycle Invoices for Class"}
+                  </Button>
+                </div>
               </form>
+
+              <div className="mt-6 rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase text-indigo-900">
+                      Auto-Generate Full Monthly Schedule (Prorated by Each Student&apos;s Joining Month)
+                    </p>
+                    <p className="text-xs text-indigo-700 mt-0.5">
+                      {isCollege
+                        ? "College supports 6-Month Semester or 12-Month schedules. Pre-admission months are skipped automatically."
+                        : "Generates all 12 monthly bills (Apr–Mar) starting from each student's admission month. Already billed months are skipped."}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isCollege && (
+                      <>
+                        <Select
+                          value={classScheduleCycle}
+                          onChange={(e) => setClassScheduleCycle(e.target.value as "MONTHLY_12" | "SEMESTER_6")}
+                          className="w-40 h-8 text-xs bg-white"
+                        >
+                          <option value="SEMESTER_6">6 Months (Semester)</option>
+                          <option value="MONTHLY_12">12 Months (Annual)</option>
+                        </Select>
+                        {classScheduleCycle === "SEMESTER_6" && (
+                          <Select
+                            value={String(classSemesterHalf)}
+                            onChange={(e) => setClassSemesterHalf(e.target.value === "2" ? 2 : 1)}
+                            className="w-32 h-8 text-xs bg-white"
+                          >
+                            <option value="1">Sem 1 (M1–M6)</option>
+                            <option value="2">Sem 2 (M7–M12)</option>
+                          </Select>
+                        )}
+                      </>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={scheduleBusy}
+                      onClick={handleBulkGenerateSchedule}
+                    >
+                      {scheduleBusy
+                        ? "Generating Schedule..."
+                        : isCollege
+                        ? `Generate ${classScheduleCycle === "SEMESTER_6" ? "6-Month" : "12-Month"} Class Schedule`
+                        : "Generate 12-Month Class Schedule"}
+                    </Button>
+                  </div>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>

@@ -3,11 +3,13 @@
 import React, { useState } from "react";
 import { CreditCard, Download, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui/primitives";
+import { MonthlyFeeCalendar } from "@/components/fees/MonthlyFeeCalendar";
 import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
 import { formatCurrencyINR, formatDateShort } from "@/lib/utils";
 
 interface ParentInvoice {
   id: string;
+  studentId: string;
   invoiceNumber: string;
   title: string;
   dueDate: string;
@@ -25,6 +27,15 @@ interface ParentInvoice {
     transactionRef: string | null;
     paidAt: string;
   }>;
+}
+
+interface ChildScheduleMeta {
+  studentId: string;
+  studentLabel: string;
+  academicYearName: string;
+  academicYearStart: string;
+  admissionDate: string;
+  expectedMonthlyFee: number;
 }
 
 declare global {
@@ -46,11 +57,15 @@ function loadRazorpayScript(): Promise<boolean> {
 }
 
 export function ParentFeesClient({
+  isCollege = false,
   schoolName,
+  childSchedules = [],
   billFormat,
   initialInvoices,
 }: {
+  isCollege?: boolean;
   schoolName: string;
+  childSchedules?: ChildScheduleMeta[];
   billFormat?: SchoolBillFormatProps;
   initialInvoices: ParentInvoice[];
 }) {
@@ -115,74 +130,107 @@ export function ParentFeesClient({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {gatewayNotice && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800">
           {gatewayNotice}
         </div>
       )}
-      <div className="grid gap-4 md:grid-cols-2">
-        {invoices.map((inv) => {
-          const balance = Math.max(inv.totalAmount - inv.paidAmount, 0);
-          return (
-            <Card key={inv.id}>
-              <CardHeader>
-                <div>
-                  <CardTitle>{inv.title}</CardTitle>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {inv.studentName} ({inv.className}) · Due {formatDateShort(inv.dueDate)}
-                  </p>
-                </div>
-                <Badge variant={inv.status === "PAID" ? "success" : "warning"}>{inv.status}</Badge>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center justify-between text-sm bg-slate-50 rounded-lg p-3">
-                  <div>
-                    <p className="text-xs text-slate-500">Total Fee</p>
-                    <p className="font-bold text-slate-900">{formatCurrencyINR(inv.totalAmount)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-slate-500">Balance Due</p>
-                    <p className="font-bold text-red-600">{formatCurrencyINR(balance)}</p>
-                  </div>
-                </div>
 
-                <div className="flex flex-wrap gap-2">
-                  {balance > 0 && inv.status !== "WAIVED" && (
-                    <Button size="sm" disabled={paying} onClick={() => initiatePayment(inv)}>
-                      <CreditCard className="h-4 w-4" /> Pay {formatCurrencyINR(balance)} Online
-                    </Button>
-                  )}
-                  {inv.payments.length > 0 && inv.paidAmount > 0 && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setReceipt({
-                          schoolName,
-                          receiptNumber: inv.payments[0].receiptNumber,
-                          invoiceNumber: inv.invoiceNumber,
-                          title: inv.title,
-                          studentName: inv.studentName,
-                          admissionNumber: inv.admissionNumber,
-                          className: inv.className,
-                          paidAt: inv.payments[0].paidAt,
-                          paymentMethod: inv.payments[0].paymentMethod,
-                          transactionRef: inv.payments[0].transactionRef,
-                          amount: inv.payments[0].amount,
-                          items: inv.items,
-                          billFormat,
-                        })
-                      }
-                    >
-                      <Download className="h-4 w-4" /> Download Paid Receipt
-                    </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
+      {childSchedules.map((child) => {
+        const childInvoices = invoices.filter((inv) => inv.studentId === child.studentId);
+        return (
+          <MonthlyFeeCalendar
+            key={child.studentId}
+            isCollege={isCollege}
+            studentLabel={child.studentLabel}
+            academicYearName={child.academicYearName}
+            academicYearStart={child.academicYearStart}
+            admissionDate={child.admissionDate}
+            expectedMonthlyFee={child.expectedMonthlyFee}
+            invoices={childInvoices.map((i) => ({
+              id: i.id,
+              invoiceNumber: i.invoiceNumber,
+              title: i.title,
+              dueDate: i.dueDate,
+              totalAmount: i.totalAmount,
+              paidAmount: i.paidAmount,
+              status: i.status,
+            }))}
+            mode="PARENT"
+            onPayInvoice={(invId) => {
+              const target = childInvoices.find((i) => i.id === invId);
+              if (target) void initiatePayment(target);
+            }}
+          />
+        );
+      })}
+
+      <div>
+        <h2 className="text-lg font-bold text-slate-900 mb-3">All Issued Invoices &amp; Paid Receipts</h2>
+        <div className="grid gap-4 md:grid-cols-2">
+          {invoices.map((inv) => {
+            const balance = Math.max(inv.totalAmount - inv.paidAmount, 0);
+            return (
+              <Card key={inv.id}>
+                <CardHeader>
+                  <div>
+                    <CardTitle>{inv.title}</CardTitle>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {inv.studentName} ({inv.className}) · Due {formatDateShort(inv.dueDate)}
+                    </p>
+                  </div>
+                  <Badge variant={inv.status === "PAID" ? "success" : "warning"}>{inv.status}</Badge>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="flex items-center justify-between text-sm bg-slate-50 rounded-lg p-3">
+                    <div>
+                      <p className="text-xs text-slate-500">Total Fee</p>
+                      <p className="font-bold text-slate-900">{formatCurrencyINR(inv.totalAmount)}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Balance Due</p>
+                      <p className="font-bold text-red-600">{formatCurrencyINR(balance)}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {balance > 0 && inv.status !== "WAIVED" && (
+                      <Button size="sm" disabled={paying} onClick={() => initiatePayment(inv)}>
+                        <CreditCard className="h-4 w-4" /> Pay {formatCurrencyINR(balance)} Online
+                      </Button>
+                    )}
+                    {inv.payments.length > 0 && inv.paidAmount > 0 && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setReceipt({
+                            schoolName,
+                            receiptNumber: inv.payments[0].receiptNumber,
+                            invoiceNumber: inv.invoiceNumber,
+                            title: inv.title,
+                            studentName: inv.studentName,
+                            admissionNumber: inv.admissionNumber,
+                            className: inv.className,
+                            paidAt: inv.payments[0].paidAt,
+                            paymentMethod: inv.payments[0].paymentMethod,
+                            transactionRef: inv.payments[0].transactionRef,
+                            amount: inv.payments[0].amount,
+                            items: inv.items,
+                            billFormat,
+                          })
+                        }
+                      >
+                        <Download className="h-4 w-4" /> Download Paid Receipt
+                      </Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
       </div>
 
       {/* Payment Gateway Pending Notice Modal */}

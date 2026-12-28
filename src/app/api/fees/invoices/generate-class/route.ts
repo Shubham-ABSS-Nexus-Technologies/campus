@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
+import { toMonthKey } from "@/lib/fee-schedule";
 
 const bulkGenerateSchema = z.object({
   academicYearId: z.string().min(1),
@@ -110,6 +111,11 @@ export async function POST(req: NextRequest) {
     await prisma.$transaction(async (tx) => {
       for (const stu of students) {
         if (existingStudentSet.has(stu.id)) {
+          skippedCount++;
+          continue;
+        }
+        // Respect student joining month: do not bill a month before admissionDate
+        if (toMonthKey(parsedDueDate) < toMonthKey(stu.admissionDate)) {
           skippedCount++;
           continue;
         }

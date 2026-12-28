@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { CreditCard, Wallet, Receipt, Download, CheckCircle2, AlertCircle } from "lucide-react";
 import { StudentTabs } from "./StudentTabs";
+import { MonthlyFeeCalendar } from "@/components/fees/MonthlyFeeCalendar";
 import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 
@@ -48,6 +49,10 @@ export function StudentFeesClient({
   studentName = "Student",
   admissionNumber = "N/A",
   className = "N/A",
+  academicYearName = "2026-2027",
+  academicYearStart = "2026-04-01T00:00:00.000Z",
+  admissionDate = "2026-04-01T00:00:00.000Z",
+  expectedMonthlyFee = 0,
   billFormat,
   invoices: initialInvoices,
   payments: initialPayments,
@@ -57,11 +62,15 @@ export function StudentFeesClient({
   studentName?: string;
   admissionNumber?: string;
   className?: string;
+  academicYearName?: string;
+  academicYearStart?: string;
+  admissionDate?: string;
+  expectedMonthlyFee?: number;
   billFormat?: SchoolBillFormatProps;
   invoices: InvoiceRow[];
   payments: PaymentRow[];
 }) {
-  const [activeTab, setActiveTab] = useState("pay");
+  const [activeTab, setActiveTab] = useState("schedule");
   const [invoices, setInvoices] = useState(initialInvoices);
   const [payments] = useState(initialPayments);
   const [payingId, setPayingId] = useState<string | null>(null);
@@ -73,7 +82,8 @@ export function StudentFeesClient({
   const totalDue = pendingInvoices.reduce((s, i) => s + Math.max(0, i.totalAmount - i.paidAmount), 0);
 
   const tabs = [
-    { id: "pay", label: "Pending Dues", badge: pendingInvoices.length || undefined },
+    { id: "schedule", label: isCollege ? "Monthly / Semester Fees" : "12-Month Fee Tracker" },
+    { id: "pay", label: "Pending Invoices", badge: pendingInvoices.length || undefined },
     { id: "wallet", label: "Fee Summary" },
     { id: "receipts", label: "Paid Receipts", badge: payments.length || undefined },
   ];
@@ -153,8 +163,8 @@ export function StudentFeesClient({
         <h1 className="text-2xl font-bold text-slate-900">Fees &amp; Payments</h1>
         <p className="text-sm text-slate-500">
           {isCollege
-            ? "Semester tuition, hostel/mess dues, campus wallet, and downloadable receipts."
-            : "School fee payment, pending dues, and downloadable fee receipts."}
+            ? "Choose 6-Month Semester or 12-Month Annual view, track paid/unpaid months from your joining month, and download receipts."
+            : "Month-by-month 12-month fee tracker from your joining month — view all paid & unpaid months and download receipts."}
         </p>
       </div>
 
@@ -171,6 +181,30 @@ export function StudentFeesClient({
           <AlertCircle className="h-4 w-4" />
           {errorMessage}
         </div>
+      )}
+
+      {activeTab === "schedule" && (
+        <MonthlyFeeCalendar
+          isCollege={isCollege}
+          academicYearName={academicYearName}
+          academicYearStart={academicYearStart}
+          admissionDate={admissionDate}
+          expectedMonthlyFee={expectedMonthlyFee}
+          invoices={invoices.map((i) => ({
+            id: i.id,
+            invoiceNumber: i.invoiceNo,
+            title: i.title,
+            dueDate: i.dueDate,
+            totalAmount: i.totalAmount,
+            paidAmount: i.paidAmount,
+            status: i.status,
+          }))}
+          mode="STUDENT"
+          onPayInvoice={(invId) => {
+            const target = invoices.find((i) => i.id === invId);
+            if (target) void handlePayNow(target);
+          }}
+        />
       )}
 
       {activeTab === "pay" && (
@@ -208,7 +242,7 @@ export function StudentFeesClient({
           ) : (
             <Card>
               <CardContent className="p-6 text-sm text-emerald-700 font-medium">
-                All fee dues are cleared for this session!
+                All billed fee dues are cleared for this session!
               </CardContent>
             </Card>
           )}
@@ -233,7 +267,7 @@ export function StudentFeesClient({
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Total Outstanding Dues</CardTitle>
+              <CardTitle>Total Outstanding Billed Dues</CardTitle>
             </CardHeader>
             <CardContent>
               <p className="text-3xl font-bold text-red-600">₹{totalDue.toLocaleString("en-IN")}</p>

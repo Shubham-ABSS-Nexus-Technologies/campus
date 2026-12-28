@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Role } from "@prisma/client";
+import { FeeFrequency, Role } from "@prisma/client";
 import { getSession } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { ParentFeesClient } from "@/components/modules/ParentFeesClient";
@@ -11,15 +11,29 @@ export default async function ParentFeesPage() {
 
   const parent = await prisma.parentProfile.findFirst({
     where: { schoolId, userId: session.userId },
-    include: { children: true },
+    include: {
+      children: {
+        include: {
+          student: {
+            include: {
+              academicYear: true,
+              section: { include: { classLevel: true } },
+              hostelAllocations: { select: { id: true }, take: 1 },
+              transport: { include: { route: { select: { isActive: true, monthlyFee: true } } } },
+            },
+          },
+        },
+      },
+    },
   });
   const childIds = parent?.children.map((c) => c.studentId) ?? [];
 
-  const [school, invoices] = await Promise.all([
+  const [school, invoices, structures, concessions] = await Promise.all([
     prisma.school.findUnique({
       where: { id: schoolId },
       select: {
         name: true,
+        institutionType: true,
         logoUrl: true,
         address: true,
         phone: true,
@@ -39,18 +53,62 @@ export default async function ParentFeesPage() {
       },
       orderBy: { createdAt: "desc" },
     }),
+    prisma.feeStructure.findMany({
+      where: { schoolId, frequency: FeeFrequency.MONTHLY },
+      include: { feeHead: { select: { name: true } } },
+    }),
+    prisma.feeConcession.findMany({
+      where: { schoolId, studentId: { in: childIds } },
+    }),
   ]);
+
+  const childSchedules = (parent?.children ?? []).map(({ student }) => {
+    const isHostel = student.hostelAllocations.length > 0;
+    const baseMonthly = structures
+      .filter(
+        (s) =>
+          s.academicYearId === student.academicYearId &&
+          s.classLevelId === student.section.classLevelId &&
+          !(isHostel && s.feeHead.name.toLowerCase().includes("transport"))
+      )
+      .reduce((sum, s) => sum + Number(s.amount), 0);
+    const transMonthly =
+      !isHostel && student.transport?.route?.isActive
+        ? Number(student.transport.monthlyFee ?? student.transport.route.monthlyFee ?? 0)
+        : 0;
+    const grossMonthly = baseMonthly + transMonthly;
+    let discount = 0;
+    for (const c of concessions.filter((x) => x.studentId === student.id)) {
+      if (c.discountType === "PERCENTAGE") {
+        discount += (grossMonthly * Math.min(100, Math.max(0, c.discountValue))) / 100;
+      } else {
+        discount += Math.max(0, c.discountValue);
+      }
+    }
+    const expectedMonthlyFee = Math.max(0, Math.round((grossMonthly - discount) * 100) / 100);
+
+    return {
+      studentId: student.id,
+      studentLabel: `${student.firstName} ${student.lastName} (${student.section.classLevel.name}-${student.section.name})`,
+      academicYearName: student.academicYear.name,
+      academicYearStart: student.academicYear.startDate.toISOString(),
+      admissionDate: student.admissionDate.toISOString(),
+      expectedMonthlyFee,
+    };
+  });
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Fee Payment &amp; Official Receipts</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Fee Payment &amp; Monthly Fee Schedule</h1>
         <p className="text-sm text-slate-500">
-          Pay pending school fees via UPI/Card and download printable PDF receipts (only paid receipts can be printed).
+          Track month-by-month paid &amp; unpaid fees from your ward&apos;s joining month and download official paid receipts.
         </p>
       </div>
       <ParentFeesClient
+        isCollege={school?.institutionType === "COLLEGE"}
         schoolName={school?.name ?? session.schoolName ?? "CampusCore School"}
+        childSchedules={childSchedules}
         billFormat={{
           templateUrl: school?.receiptTemplateUrl ?? null,
           headerText: school?.receiptHeaderText ?? null,
@@ -63,6 +121,7 @@ export default async function ParentFeesPage() {
         }}
         initialInvoices={invoices.map((inv) => ({
           id: inv.id,
+          studentId: inv.studentId,
           invoiceNumber: inv.invoiceNumber,
           title: inv.title,
           dueDate: inv.dueDate.toISOString().slice(0, 10),
