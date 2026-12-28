@@ -692,6 +692,55 @@ export function AccountantFeesClient({
     }
   }
 
+  async function handleCollectSelectedMonths(slots: MonthlyFeeSlot[]) {
+    if (!selectedStudent || slots.length === 0) return;
+    setErrMsg("");
+    setMsg("");
+    setBusyMonthKey("SELECTED");
+    try {
+      const res = await fetch("/api/fees/invoices/ensure-month", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "SELECTED_MONTHS",
+          studentId: selectedStudent.id,
+          monthKeys: slots.map((s) => s.monthKey),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.invoices)) {
+        setErrMsg(data.error ?? "Could not prepare selected month bills.");
+        return;
+      }
+      const createdList: InvoiceRow[] = data.invoices;
+      setInvoices((prev) => {
+        const map = new Map(prev.map((x) => [x.id, x]));
+        for (const item of createdList) map.set(item.id, item);
+        return Array.from(map.values());
+      });
+      if (createdList.length > 0) {
+        const totalBal = createdList.reduce((s, i) => s + Math.max(0, i.totalAmount - i.paidAmount), 0);
+        setCollectingTarget({
+          mode: "ALL_PENDING",
+          invoices: createdList,
+          studentName: selectedStudent.fullName,
+          admissionNumber: selectedStudent.admissionNumber,
+          className: selectedStudent.className,
+          title: `Selected ${createdList.length} Months (${slots.map((s) => s.shortLabel).join(", ")})`,
+          totalBalance: totalBal,
+        });
+        setPayAmount(String(totalBal));
+        setPayMethod("CASH");
+        setTxnRef("");
+        setChequeNo("");
+        setChequeBank("");
+        setPayRemarks("");
+      }
+    } finally {
+      setBusyMonthKey(null);
+    }
+  }
+
   async function handleCollectAllDueMonths(cycle: 6 | 12, semesterHalf: 1 | 2) {
     if (!selectedStudent) return;
     setErrMsg("");
@@ -1369,6 +1418,7 @@ export function AccountantFeesClient({
                   busyMonthKey={busyMonthKey}
                   onGenerateSchedule={handleGenerateStudentSchedule}
                   onCollectMonth={handleCollectDueMonth}
+                  onCollectSelected={handleCollectSelectedMonths}
                   onCollectAllDue={handleCollectAllDueMonths}
                 />
 

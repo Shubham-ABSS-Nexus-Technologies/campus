@@ -91,17 +91,19 @@ export function StudentFeesClient({
     { id: "receipts", label: "Paid Receipts", badge: payments.length || undefined },
   ];
 
-  async function handlePayNow(inv: InvoiceRow) {
-    const balance = Math.max(0, inv.totalAmount - inv.paidAmount);
-    if (balance <= 0) return;
-    setPayingId(inv.id);
+  async function handlePayBatch(targetInvoices: InvoiceRow[]) {
+    const payable = targetInvoices.filter((i) => i.totalAmount - i.paidAmount > 0 && i.status !== "WAIVED");
+    const totalBalance = Math.round(payable.reduce((s, i) => s + Math.max(0, i.totalAmount - i.paidAmount), 0) * 100) / 100;
+    if (payable.length === 0 || totalBalance <= 0) return;
+
+    setPayingId(payable.length === 1 ? payable[0].id : "BATCH");
     setPaidMessage("");
     setErrorMessage("");
     try {
       const orderRes = await fetch("/api/fees/razorpay/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ invoiceId: inv.id }),
+        body: JSON.stringify({ invoiceIds: payable.map((i) => i.id) }),
       });
       const orderData = await orderRes.json();
       if (!orderRes.ok) {
@@ -109,11 +111,17 @@ export function StudentFeesClient({
         return;
       }
 
+      const combinedTitle =
+        payable.length === 1
+          ? payable[0].title
+          : `${payable.length} Monthly Fees (${payable.map((p) => p.title.replace("Monthly Fee — ", "")).join(", ")})`;
+      const combinedInvNo = payable.map((p) => p.invoiceNo).join(", ");
+
       if (orderData.mode === "MOCK" || !process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID) {
         setCounterModal({
-          title: inv.title,
-          invoiceNo: inv.invoiceNo,
-          amount: balance,
+          title: combinedTitle,
+          invoiceNo: combinedInvNo,
+          amount: totalBalance,
         });
         return;
       }
@@ -129,26 +137,27 @@ export function StudentFeesClient({
         amount: orderData.amountInPaise,
         currency: orderData.currency ?? "INR",
         name: "CampusCore ERP",
-        description: inv.title,
+        description: combinedTitle,
         order_id: orderData.orderId,
         handler: async (resp: Record<string, string>) => {
           const verifyRes = await fetch("/api/fees/razorpay/verify", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              invoiceId: inv.id,
+              invoiceIds: payable.map((p) => p.id),
               razorpay_order_id: resp.razorpay_order_id,
               razorpay_payment_id: resp.razorpay_payment_id,
               razorpay_signature: resp.razorpay_signature,
             }),
           });
           if (verifyRes.ok) {
+            const paidIds = new Set(payable.map((p) => p.id));
             setInvoices((prev) =>
               prev.map((row) =>
-                row.id === inv.id ? { ...row, paidAmount: row.totalAmount, status: "PAID" } : row
+                paidIds.has(row.id) ? { ...row, paidAmount: row.totalAmount, status: "PAID" } : row
               )
             );
-            setPaidMessage(`Payment verified for ${inv.invoiceNo}!`);
+            setPaidMessage(`Payment verified for ${payable.length} fee bill(s) (${combinedInvNo})!`);
           } else {
             setErrorMessage("Payment verification failed.");
           }
@@ -171,7 +180,7 @@ export function StudentFeesClient({
     if (existing) {
       const found = invoices.find((i) => i.id === existing.id);
       if (found) {
-        await handlePayNow(found);
+        await handlePayBatch([found]);
         return;
       }
     }
@@ -198,7 +207,48 @@ export function StudentFeesClient({
         dueDate: data.invoice.dueDate,
       };
       setInvoices((prev) => (prev.some((x) => x.id === created.id) ? prev : [created, ...prev]));
-      await handlePayNow(created);
+      await handlePayBatch([created]);
+    } finally {
+      setBusyMonthKey(null);
+    }
+  }
+
+  async function handlePaySelectedMonths(slots: MonthlyFeeSlot[]) {
+    if (slots.length === 0) return;
+    setErrorMessage("");
+    setPaidMessage("");
+    setBusyMonthKey("SELECTED");
+    try {
+      const res = await fetch("/api/fees/invoices/ensure-month", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "SELECTED_MONTHS",
+          monthKeys: slots.map((s) => s.monthKey),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.invoices)) {
+        setErrorMessage(data.error ?? "Could not prepare selected month bills.");
+        return;
+      }
+      const mapped: InvoiceRow[] = data.invoices.map(
+        (d: { id: string; invoiceNumber: string; title: string; totalAmount: number; paidAmount: number; status: string; dueDate: string }) => ({
+          id: d.id,
+          invoiceNo: d.invoiceNumber,
+          title: d.title,
+          totalAmount: Number(d.totalAmount),
+          paidAmount: Number(d.paidAmount),
+          status: d.status,
+          dueDate: d.dueDate,
+        })
+      );
+      setInvoices((prev) => {
+        const map = new Map(prev.map((x) => [x.id, x]));
+        for (const m of mapped) map.set(m.id, m);
+        return Array.from(map.values());
+      });
+      await handlePayBatch(mapped);
     } finally {
       setBusyMonthKey(null);
     }
@@ -223,26 +273,23 @@ export function StudentFeesClient({
         setErrorMessage(data.error ?? "Could not prepare due invoices.");
         return;
       }
-      const mapped: InvoiceRow[] = data.invoices.map((d: { id: string; invoiceNumber: string; title: string; totalAmount: number; paidAmount: number; status: string; dueDate: string }) => ({
-        id: d.id,
-        invoiceNo: d.invoiceNumber,
-        title: d.title,
-        totalAmount: Number(d.totalAmount),
-        paidAmount: Number(d.paidAmount),
-        status: d.status,
-        dueDate: d.dueDate,
-      }));
+      const mapped: InvoiceRow[] = data.invoices.map(
+        (d: { id: string; invoiceNumber: string; title: string; totalAmount: number; paidAmount: number; status: string; dueDate: string }) => ({
+          id: d.id,
+          invoiceNo: d.invoiceNumber,
+          title: d.title,
+          totalAmount: Number(d.totalAmount),
+          paidAmount: Number(d.paidAmount),
+          status: d.status,
+          dueDate: d.dueDate,
+        })
+      );
       setInvoices((prev) => {
         const map = new Map(prev.map((x) => [x.id, x]));
         for (const m of mapped) map.set(m.id, m);
         return Array.from(map.values());
       });
-      if (mapped.length === 1) {
-        await handlePayNow(mapped[0]);
-      } else if (mapped.length > 1) {
-        setActiveTab("pay");
-        setPaidMessage(`${mapped.length} pending monthly bill(s) are ready below. Click Pay Now on any month to complete payment.`);
-      }
+      await handlePayBatch(mapped);
     } finally {
       setBusyMonthKey(null);
     }
@@ -254,8 +301,8 @@ export function StudentFeesClient({
         <h1 className="text-2xl font-bold text-slate-900">Fees &amp; Payments</h1>
         <p className="text-sm text-slate-500">
           {isCollege
-            ? "Choose 6-Month Semester or 12-Month Annual view, pay any due month directly, and download paid receipts."
-            : "Month-by-month 12-month fee tracker from your joining month — pay any due month directly and download paid receipts."}
+            ? "Choose 6-Month Semester or 12-Month Annual view, select one or multiple due months to pay together, and download paid receipts."
+            : "Month-by-month 12-month fee tracker from your joining month — select one or multiple due months to pay together."}
         </p>
       </div>
 
@@ -293,6 +340,7 @@ export function StudentFeesClient({
           mode="STUDENT"
           busyMonthKey={busyMonthKey}
           onPayMonth={handlePayDueMonth}
+          onPaySelected={handlePaySelectedMonths}
           onPayAllDue={handlePayAllDueMonths}
         />
       )}
@@ -322,7 +370,7 @@ export function StudentFeesClient({
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="text-lg font-bold text-slate-900">₹{balance.toLocaleString("en-IN")}</span>
-                      <Button size="sm" disabled={payingId === inv.id} onClick={() => handlePayNow(inv)}>
+                      <Button size="sm" disabled={payingId !== null} onClick={() => handlePayBatch([inv])}>
                         {payingId === inv.id ? "Processing..." : "Pay Now"}
                       </Button>
                     </div>
@@ -439,8 +487,7 @@ export function StudentFeesClient({
           <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold text-slate-900">Pay Due Fee</h3>
-                <Badge variant="outline">Invoice #{counterModal.invoiceNo}</Badge>
+                <h3 className="text-lg font-bold text-slate-900">Pay Selected Due Fee</h3>
               </div>
               <button onClick={() => setCounterModal(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
                 <X className="h-5 w-5" />
@@ -448,11 +495,12 @@ export function StudentFeesClient({
             </div>
             <div className="rounded-lg bg-amber-50 border border-amber-200 p-4 text-sm space-y-1.5">
               <p className="font-semibold text-amber-900">{counterModal.title}</p>
+              <p className="text-[11px] font-mono text-amber-800">Invoices: {counterModal.invoiceNo}</p>
               <p className="text-xs text-amber-800">
-                Due Amount: <strong>₹{counterModal.amount.toLocaleString("en-IN")}</strong>
+                Total Payable: <strong>₹{counterModal.amount.toLocaleString("en-IN")}</strong>
               </p>
               <p className="text-xs text-amber-700 pt-1">
-                Invoice #{counterModal.invoiceNo} is ready for payment. Online gateway keys are pending configuration — please pay ₹{counterModal.amount.toLocaleString("en-IN")} via UPI / Cash / Cheque at the School Fee Counter to receive your official printed receipt.
+                Selected bill(s) are generated and ready. Online gateway keys are pending configuration — pay ₹{counterModal.amount.toLocaleString("en-IN")} via UPI / Cash / Cheque at the School Fee Counter to receive your official printed receipt.
               </p>
             </div>
             <Button type="button" className="w-full" onClick={() => setCounterModal(null)}>

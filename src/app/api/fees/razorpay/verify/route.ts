@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
-    const { invoiceId, razorpay_order_id, razorpay_payment_id, razorpay_signature } =
+    const { invoiceId, invoiceIds, razorpay_order_id, razorpay_payment_id, razorpay_signature } =
       await req.json();
 
     const secret = process.env.RAZORPAY_KEY_SECRET;
@@ -34,58 +34,77 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid payment signature" }, { status: 400 });
     }
 
-    const pending = await prisma.feePayment.findFirst({
-      where: { schoolId, invoiceId, transactionRef: razorpay_order_id },
+    const targetIds: string[] = Array.isArray(invoiceIds)
+      ? invoiceIds.map(String).filter(Boolean)
+      : invoiceId
+      ? [String(invoiceId)]
+      : [];
+
+    const pendingList = await prisma.feePayment.findMany({
+      where: {
+        schoolId,
+        transactionRef: razorpay_order_id,
+        ...(targetIds.length > 0 ? { invoiceId: { in: targetIds } } : {}),
+      },
       include: { invoice: true },
     });
-    if (!pending) {
+    if (pendingList.length === 0) {
       return NextResponse.json({ error: "Payment intent not found" }, { status: 404 });
     }
 
-    if (pending.status === PaymentStatus.SUCCESS) {
-      return NextResponse.json({ payment: pending, alreadySettled: true });
+    const unsettled = pendingList.filter((p) => p.status !== PaymentStatus.SUCCESS);
+    if (unsettled.length === 0) {
+      return NextResponse.json({ payment: pendingList[0], payments: pendingList, alreadySettled: true });
     }
 
-    const payAmt = Number(pending.amount);
-    const newPaid = Number(pending.invoice.paidAmount) + payAmt;
-    const total = Number(pending.invoice.totalAmount);
+    const settledList = await prisma.$transaction(async (tx) => {
+      const results = [];
+      for (let idx = 0; idx < unsettled.length; idx++) {
+        const pending = unsettled[idx];
+        const payAmt = Number(pending.amount);
+        const newPaid = Number(pending.invoice.paidAmount) + payAmt;
+        const total = Number(pending.invoice.totalAmount);
 
-    const settled = await prisma.$transaction(async (tx) => {
-      const updatedPay = await tx.feePayment.update({
-        where: { id: pending.id },
-        data: {
-          status: PaymentStatus.SUCCESS,
-          transactionRef: razorpay_payment_id,
-          paidAt: new Date(),
-          remarks: `Razorpay Verified (${razorpay_order_id})`,
-        },
-      });
-      await tx.feeInvoice.update({
-        where: { id: pending.invoiceId },
-        data: {
-          paidAmount: newPaid,
-          status: newPaid >= total ? InvoiceStatus.PAID : InvoiceStatus.PARTIAL,
-        },
-      });
-      return updatedPay;
+        const updatedPay = await tx.feePayment.update({
+          where: { id: pending.id },
+          data: {
+            status: PaymentStatus.SUCCESS,
+            transactionRef: unsettled.length > 1 ? `${razorpay_payment_id}#${idx + 1}` : razorpay_payment_id,
+            paidAt: new Date(),
+            remarks: `Razorpay Verified (${razorpay_order_id})`,
+          },
+        });
+        await tx.feeInvoice.update({
+          where: { id: pending.invoiceId },
+          data: {
+            paidAmount: newPaid,
+            status: newPaid >= total ? InvoiceStatus.PAID : InvoiceStatus.PARTIAL,
+          },
+        });
+        results.push(updatedPay);
+      }
+      return results;
     });
+
+    const totalPaid = settledList.reduce((s, p) => s + Number(p.amount), 0);
 
     await recordAuditLog({
       schoolId,
       userId: session.userId,
       action: "CREATE",
       entityType: "FEE_PAYMENT_RAZORPAY",
-      entityId: settled.id,
+      entityId: settledList[0].id,
       newData: {
-        receiptNumber: settled.receiptNumber,
-        amount: payAmt,
+        receiptNumbers: settledList.map((s) => s.receiptNumber),
+        amount: totalPaid,
         razorpay_payment_id,
       },
     });
 
     try {
+      const first = unsettled[0];
       const stu = await prisma.studentProfile.findFirst({
-        where: { id: pending.studentId, schoolId },
+        where: { id: first.studentId, schoolId },
         include: {
           school: { select: { name: true } },
           parents: {
@@ -100,9 +119,9 @@ export async function POST(req: NextRequest) {
           parentEmail,
           studentName: `${stu.firstName} ${stu.lastName}`,
           schoolName: stu.school.name,
-          receiptNumber: settled.receiptNumber,
-          amount: payAmt,
-          title: pending.invoice.title,
+          receiptNumber: settledList.map((s) => s.receiptNumber).join(", "),
+          amount: totalPaid,
+          title: settledList.length > 1 ? `${settledList.length} Monthly Fee Bills` : first.invoice.title,
           paymentMethod: "RAZORPAY",
         });
       }
@@ -110,7 +129,7 @@ export async function POST(req: NextRequest) {
       console.error("Non-blocking Razorpay receipt mail error:", mailErr);
     }
 
-    return NextResponse.json({ payment: settled });
+    return NextResponse.json({ payment: settledList[0], payments: settledList });
   } catch (err) {
     console.error("Razorpay verify error:", err);
     return NextResponse.json({ error: "Verification failed" }, { status: 500 });

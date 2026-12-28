@@ -71,7 +71,11 @@ export function ParentFeesClient({
   initialInvoices: ParentInvoice[];
 }) {
   const [invoices, setInvoices] = useState(initialInvoices);
-  const [checkoutInv, setCheckoutInv] = useState<ParentInvoice | null>(null);
+  const [checkoutSummary, setCheckoutSummary] = useState<{
+    title: string;
+    invoiceNumbers: string;
+    totalDue: number;
+  } | null>(null);
   const [paying, setPaying] = useState(false);
   const [busyMonthKey, setBusyMonthKey] = useState<string | null>(null);
   const [gatewayNotice, setGatewayNotice] = useState("");
@@ -79,10 +83,23 @@ export function ParentFeesClient({
 
   const hasRazorpayKey = Boolean(process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID);
 
-  async function initiatePayment(inv: ParentInvoice) {
+  async function initiateBatchPayment(targetInvoices: ParentInvoice[]) {
+    const payable = targetInvoices.filter((i) => i.totalAmount - i.paidAmount > 0 && i.status !== "WAIVED");
+    const totalDue = Math.round(payable.reduce((s, i) => s + Math.max(0, i.totalAmount - i.paidAmount), 0) * 100) / 100;
+    if (payable.length === 0 || totalDue <= 0) return;
+
+    const summary = {
+      title:
+        payable.length === 1
+          ? payable[0].title
+          : `${payable.length} Monthly Fees (${payable.map((p) => p.title.replace("Monthly Fee — ", "")).join(", ")})`,
+      invoiceNumbers: payable.map((p) => p.invoiceNumber).join(", "),
+      totalDue,
+    };
+
     setGatewayNotice("");
     if (!hasRazorpayKey) {
-      setCheckoutInv(inv);
+      setCheckoutSummary(summary);
       return;
     }
 
@@ -90,13 +107,13 @@ export function ParentFeesClient({
     const orderRes = await fetch("/api/fees/razorpay/create-order", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ invoiceId: inv.id }),
+      body: JSON.stringify({ invoiceIds: payable.map((p) => p.id) }),
     });
     const orderData = await orderRes.json();
     setPaying(false);
 
     if (!orderRes.ok || orderData.mode !== "RAZORPAY") {
-      setCheckoutInv(inv);
+      setCheckoutSummary(summary);
       return;
     }
 
@@ -111,7 +128,7 @@ export function ParentFeesClient({
       amount: orderData.amountInPaise,
       currency: orderData.currency,
       name: schoolName,
-      description: inv.title,
+      description: summary.title,
       order_id: orderData.orderId,
       handler: async (response: {
         razorpay_order_id: string;
@@ -121,7 +138,7 @@ export function ParentFeesClient({
         const verifyRes = await fetch("/api/fees/razorpay/verify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ invoiceId: inv.id, ...response }),
+          body: JSON.stringify({ invoiceIds: payable.map((p) => p.id), ...response }),
         });
         if (verifyRes.ok) {
           window.location.reload();
@@ -139,7 +156,7 @@ export function ParentFeesClient({
     if (existing) {
       const target = invoices.find((i) => i.id === existing.id);
       if (target) {
-        await initiatePayment(target);
+        await initiateBatchPayment([target]);
         return;
       }
     }
@@ -156,12 +173,45 @@ export function ParentFeesClient({
         setGatewayNotice(data.error ?? "Unable to prepare monthly fee bill.");
         return;
       }
-      const created: ParentInvoice = {
-        ...data.invoice,
-        payments: [],
-      };
+      const created: ParentInvoice = { ...data.invoice, payments: [] };
       setInvoices((prev) => (prev.some((x) => x.id === created.id) ? prev : [created, ...prev]));
-      await initiatePayment(created);
+      await initiateBatchPayment([created]);
+    } finally {
+      setBusyMonthKey(null);
+    }
+  }
+
+  async function handlePaySelectedMonths(studentId: string, slots: MonthlyFeeSlot[]) {
+    if (slots.length === 0) return;
+    setGatewayNotice("");
+    setBusyMonthKey("SELECTED");
+    try {
+      const res = await fetch("/api/fees/invoices/ensure-month", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "SELECTED_MONTHS",
+          studentId,
+          monthKeys: slots.map((s) => s.monthKey),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.invoices)) {
+        setGatewayNotice(data.error ?? "Could not prepare selected monthly bills.");
+        return;
+      }
+      const createdList: ParentInvoice[] = data.invoices.map((d: Omit<ParentInvoice, "payments">) => ({
+        ...d,
+        payments: [],
+      }));
+      setInvoices((prev) => {
+        const map = new Map(prev.map((x) => [x.id, x]));
+        for (const m of createdList) {
+          if (!map.has(m.id)) map.set(m.id, m);
+        }
+        return Array.from(map.values());
+      });
+      await initiateBatchPayment(createdList);
     } finally {
       setBusyMonthKey(null);
     }
@@ -197,13 +247,7 @@ export function ParentFeesClient({
         }
         return Array.from(map.values());
       });
-      if (createdList.length === 1) {
-        await initiatePayment(createdList[0]);
-      } else if (createdList.length > 1) {
-        setGatewayNotice(
-          `${createdList.length} pending due invoice(s) are listed below. Click Pay Online on any invoice to proceed.`
-        );
-      }
+      await initiateBatchPayment(createdList);
     } finally {
       setBusyMonthKey(null);
     }
@@ -240,6 +284,7 @@ export function ParentFeesClient({
             mode="PARENT"
             busyMonthKey={busyMonthKey}
             onPayMonth={(slot) => handlePayDueMonth(child.studentId, slot)}
+            onPaySelected={(slots) => handlePaySelectedMonths(child.studentId, slots)}
             onPayAllDue={(cycle, half) => handlePayAllDue(child.studentId, cycle, half)}
           />
         );
@@ -275,7 +320,7 @@ export function ParentFeesClient({
 
                   <div className="flex flex-wrap gap-2">
                     {balance > 0 && inv.status !== "WAIVED" && (
-                      <Button size="sm" disabled={paying} onClick={() => initiatePayment(inv)}>
+                      <Button size="sm" disabled={paying} onClick={() => initiateBatchPayment([inv])}>
                         <CreditCard className="h-4 w-4" /> Pay {formatCurrencyINR(balance)} Online
                       </Button>
                     )}
@@ -313,28 +358,29 @@ export function ParentFeesClient({
       </div>
 
       {/* Payment Gateway Pending Notice Modal */}
-      {checkoutInv && (
+      {checkoutSummary && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold text-slate-900">Pay Due Fee</h3>
-                <Badge variant="outline">Invoice #{checkoutInv.invoiceNumber}</Badge>
+                <h3 className="text-lg font-bold text-slate-900">Pay Selected Due Fee</h3>
+                <Badge variant="warning">Counter / Gateway</Badge>
               </div>
-              <button onClick={() => setCheckoutInv(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+              <button onClick={() => setCheckoutSummary(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div className="rounded-lg bg-amber-50 border border-amber-200 p-4 text-sm space-y-1.5">
-              <p className="font-semibold text-amber-900">{checkoutInv.title}</p>
+              <p className="font-semibold text-amber-900">{checkoutSummary.title}</p>
+              <p className="text-[11px] font-mono text-amber-800">Invoices: {checkoutSummary.invoiceNumbers}</p>
               <p className="text-xs text-amber-800">
-                Amount Due: <strong>{formatCurrencyINR(checkoutInv.totalAmount - checkoutInv.paidAmount)}</strong>
+                Total Payable: <strong>{formatCurrencyINR(checkoutSummary.totalDue)}</strong>
               </p>
               <p className="text-xs text-amber-700 pt-1">
-                Razorpay online checkout keys are not configured for this school yet. Please deposit this fee via Cash, Cheque, or Counter UPI (quoting Invoice #{checkoutInv.invoiceNumber}) at the School Fee Desk to receive your official printed receipt.
+                Razorpay online checkout keys are not configured for this school yet. Please deposit this fee via Cash, Cheque, or Counter UPI at the School Fee Desk to receive your official printed receipt.
               </p>
             </div>
-            <Button type="button" className="w-full" onClick={() => setCheckoutInv(null)}>
+            <Button type="button" className="w-full" onClick={() => setCheckoutSummary(null)}>
               Close
             </Button>
           </div>

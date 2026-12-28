@@ -16,8 +16,10 @@ export function MonthlyFeeCalendar({
   invoices,
   mode,
   onPayMonth,
+  onPaySelected,
   onPayAllDue,
   onCollectMonth,
+  onCollectSelected,
   onCollectAllDue,
   onGenerateSchedule,
   generating = false,
@@ -32,8 +34,10 @@ export function MonthlyFeeCalendar({
   invoices: ScheduleInvoiceInput[];
   mode: "STUDENT" | "PARENT" | "ACCOUNTANT";
   onPayMonth?: (slot: MonthlyFeeSlot) => void;
+  onPaySelected?: (slots: MonthlyFeeSlot[]) => void;
   onPayAllDue?: (cycle: 6 | 12, semesterHalf: 1 | 2) => void;
   onCollectMonth?: (slot: MonthlyFeeSlot) => void;
+  onCollectSelected?: (slots: MonthlyFeeSlot[]) => void;
   onCollectAllDue?: (cycle: 6 | 12, semesterHalf: 1 | 2) => void;
   onGenerateSchedule?: (cycle: 6 | 12, semesterHalf: 1 | 2) => void;
   generating?: boolean;
@@ -42,6 +46,7 @@ export function MonthlyFeeCalendar({
   const [cycleMonths, setCycleMonths] = useState<6 | 12>(isCollege ? 6 : 12);
   const [semesterHalf, setSemesterHalf] = useState<1 | 2>(1);
   const [filter, setFilter] = useState<"ALL" | "UNPAID" | "PAID">("ALL");
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
 
   const schedule = useMemo(
     () =>
@@ -54,6 +59,28 @@ export function MonthlyFeeCalendar({
         semesterHalf: isCollege && cycleMonths === 6 ? semesterHalf : 1,
       }),
     [academicYearStart, admissionDate, invoices, expectedMonthlyFee, isCollege, cycleMonths, semesterHalf]
+  );
+
+  const dueSlots = useMemo(
+    () =>
+      schedule.months.filter(
+        (m) =>
+          !m.isPreAdmission &&
+          m.status !== "PAID" &&
+          m.status !== "WAIVED" &&
+          m.unpaidAmount > 0
+      ),
+    [schedule.months]
+  );
+
+  const selectedSlots = useMemo(
+    () => dueSlots.filter((s) => selectedKeys.includes(s.monthKey)),
+    [dueSlots, selectedKeys]
+  );
+
+  const selectedTotal = useMemo(
+    () => Math.round(selectedSlots.reduce((sum, s) => sum + s.unpaidAmount, 0) * 100) / 100,
+    [selectedSlots]
   );
 
   const visibleMonths = useMemo(() => {
@@ -71,6 +98,12 @@ export function MonthlyFeeCalendar({
   }, [schedule.months, filter]);
 
   const activeCycle: 6 | 12 = isCollege ? cycleMonths : 12;
+
+  function toggleKey(monthKey: string) {
+    setSelectedKeys((prev) =>
+      prev.includes(monthKey) ? prev.filter((k) => k !== monthKey) : [...prev, monthKey]
+    );
+  }
 
   return (
     <Card>
@@ -95,7 +128,10 @@ export function MonthlyFeeCalendar({
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
               <button
                 type="button"
-                onClick={() => setCycleMonths(6)}
+                onClick={() => {
+                  setCycleMonths(6);
+                  setSelectedKeys([]);
+                }}
                 className={`rounded-md px-2.5 py-1 font-semibold cursor-pointer ${
                   cycleMonths === 6 ? "bg-red-600 text-white" : "text-slate-600 hover:text-slate-900"
                 }`}
@@ -104,7 +140,10 @@ export function MonthlyFeeCalendar({
               </button>
               <button
                 type="button"
-                onClick={() => setCycleMonths(12)}
+                onClick={() => {
+                  setCycleMonths(12);
+                  setSelectedKeys([]);
+                }}
                 className={`rounded-md px-2.5 py-1 font-semibold cursor-pointer ${
                   cycleMonths === 12 ? "bg-red-600 text-white" : "text-slate-600 hover:text-slate-900"
                 }`}
@@ -118,7 +157,10 @@ export function MonthlyFeeCalendar({
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
               <button
                 type="button"
-                onClick={() => setSemesterHalf(1)}
+                onClick={() => {
+                  setSemesterHalf(1);
+                  setSelectedKeys([]);
+                }}
                 className={`rounded-md px-2 py-1 font-semibold cursor-pointer ${
                   semesterHalf === 1 ? "bg-slate-900 text-white" : "text-slate-600"
                 }`}
@@ -127,7 +169,10 @@ export function MonthlyFeeCalendar({
               </button>
               <button
                 type="button"
-                onClick={() => setSemesterHalf(2)}
+                onClick={() => {
+                  setSemesterHalf(2);
+                  setSelectedKeys([]);
+                }}
                 className={`rounded-md px-2 py-1 font-semibold cursor-pointer ${
                   semesterHalf === 2 ? "bg-slate-900 text-white" : "text-slate-600"
                 }`}
@@ -154,6 +199,7 @@ export function MonthlyFeeCalendar({
           {mode === "ACCOUNTANT" && onCollectAllDue && schedule.summary.totalUnpaid > 0 && (
             <Button
               size="sm"
+              variant={selectedSlots.length > 0 ? "outline" : "default"}
               disabled={busyMonthKey === "ALL_DUE"}
               onClick={() => onCollectAllDue(activeCycle, semesterHalf)}
             >
@@ -167,6 +213,7 @@ export function MonthlyFeeCalendar({
           {(mode === "STUDENT" || mode === "PARENT") && onPayAllDue && schedule.summary.totalUnpaid > 0 && (
             <Button
               size="sm"
+              variant={selectedSlots.length > 0 ? "outline" : "default"}
               disabled={busyMonthKey === "ALL_DUE"}
               onClick={() => onPayAllDue(activeCycle, semesterHalf)}
             >
@@ -199,7 +246,20 @@ export function MonthlyFeeCalendar({
             </span>
           </div>
 
-          <div className="flex gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {dueSlots.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setSelectedKeys(
+                    selectedKeys.length === dueSlots.length ? [] : dueSlots.map((s) => s.monthKey)
+                  )
+                }
+              >
+                {selectedKeys.length === dueSlots.length ? "Clear Selection" : `Select All Due (${dueSlots.length})`}
+              </Button>
+            )}
             <Button size="sm" variant={filter === "ALL" ? "default" : "outline"} onClick={() => setFilter("ALL")}>
               All ({schedule.months.length})
             </Button>
@@ -212,6 +272,49 @@ export function MonthlyFeeCalendar({
           </div>
         </div>
 
+        {/* Multi-Month Selection Action Bar */}
+        {selectedSlots.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-red-200 bg-red-50 px-4 py-3 text-xs">
+            <div>
+              <p className="font-bold text-red-900">
+                {selectedSlots.length} Month(s) Selected: {selectedSlots.map((s) => s.shortLabel).join(", ")}
+              </p>
+              <p className="text-red-700 mt-0.5">
+                Combined Payable Amount: <strong>{formatCurrencyINR(selectedTotal)}</strong>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => setSelectedKeys([])}>
+                Clear
+              </Button>
+              {mode === "ACCOUNTANT" && onCollectSelected && (
+                <Button
+                  size="sm"
+                  disabled={busyMonthKey === "SELECTED"}
+                  onClick={() => onCollectSelected(selectedSlots)}
+                >
+                  <CreditCard className="h-3.5 w-3.5" />
+                  {busyMonthKey === "SELECTED"
+                    ? "Preparing..."
+                    : `Collect Selected (${selectedSlots.length} mo · ${formatCurrencyINR(selectedTotal)})`}
+                </Button>
+              )}
+              {(mode === "STUDENT" || mode === "PARENT") && onPaySelected && (
+                <Button
+                  size="sm"
+                  disabled={busyMonthKey === "SELECTED"}
+                  onClick={() => onPaySelected(selectedSlots)}
+                >
+                  <CreditCard className="h-3.5 w-3.5" />
+                  {busyMonthKey === "SELECTED"
+                    ? "Preparing..."
+                    : `Pay Selected (${selectedSlots.length} mo · ${formatCurrencyINR(selectedTotal)})`}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Monthly Grid */}
         {visibleMonths.length === 0 ? (
           <p className="py-4 text-sm text-slate-500">No months match the selected filter.</p>
@@ -219,11 +322,20 @@ export function MonthlyFeeCalendar({
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {visibleMonths.map((slot) => {
               const isBusy = busyMonthKey === slot.monthKey;
+              const isPayable =
+                !slot.isPreAdmission &&
+                slot.status !== "PAID" &&
+                slot.status !== "WAIVED" &&
+                slot.unpaidAmount > 0;
+              const isChecked = selectedKeys.includes(slot.monthKey);
+
               return (
                 <div
                   key={slot.monthKey}
-                  className={`rounded-xl border p-3.5 text-xs flex flex-col justify-between gap-2.5 ${
-                    slot.isPreAdmission
+                  className={`rounded-xl border p-3.5 text-xs flex flex-col justify-between gap-2.5 transition-all ${
+                    isChecked
+                      ? "border-red-500 ring-2 ring-red-500/30 bg-red-50/40"
+                      : slot.isPreAdmission
                       ? "border-slate-200 bg-slate-50/70 opacity-75"
                       : slot.status === "PAID" || slot.status === "WAIVED"
                       ? "border-emerald-200 bg-emerald-50/40"
@@ -234,14 +346,25 @@ export function MonthlyFeeCalendar({
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-bold text-slate-900">{slot.shortLabel}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {slot.isPreAdmission
-                            ? `Joined ${schedule.joinMonthLabel}`
-                            : `Due: ${slot.defaultDueDate}`}
-                        </p>
-                      </div>
+                      <label className={`flex items-start gap-2 ${isPayable ? "cursor-pointer" : ""}`}>
+                        {isPayable && (
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleKey(slot.monthKey)}
+                            className="mt-0.5 h-4 w-4 accent-red-600 cursor-pointer"
+                            title="Select month to pay together"
+                          />
+                        )}
+                        <div>
+                          <p className="text-sm font-bold text-slate-900">{slot.shortLabel}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {slot.isPreAdmission
+                              ? `Joined ${schedule.joinMonthLabel}`
+                              : `Due: ${slot.defaultDueDate}`}
+                          </p>
+                        </div>
+                      </label>
                       {slot.status === "PRE_ADMISSION" ? (
                         <Badge variant="outline">Pre-Join</Badge>
                       ) : slot.status === "PAID" ? (
@@ -291,34 +414,31 @@ export function MonthlyFeeCalendar({
                     )}
                   </div>
 
-                  {!slot.isPreAdmission &&
-                    slot.status !== "PAID" &&
-                    slot.status !== "WAIVED" &&
-                    slot.unpaidAmount > 0 && (
-                      <div className="pt-2 border-t border-slate-200/70">
-                        {mode === "ACCOUNTANT" && onCollectMonth ? (
-                          <Button
-                            size="sm"
-                            className="w-full"
-                            disabled={isBusy}
-                            onClick={() => onCollectMonth(slot)}
-                          >
-                            <CreditCard className="h-3.5 w-3.5" />
-                            {isBusy ? "Opening..." : `Collect Due ${formatCurrencyINR(slot.unpaidAmount)}`}
-                          </Button>
-                        ) : (mode === "STUDENT" || mode === "PARENT") && onPayMonth ? (
-                          <Button
-                            size="sm"
-                            className="w-full"
-                            disabled={isBusy}
-                            onClick={() => onPayMonth(slot)}
-                          >
-                            <CreditCard className="h-3.5 w-3.5" />
-                            {isBusy ? "Preparing..." : `Pay Due ${formatCurrencyINR(slot.unpaidAmount)}`}
-                          </Button>
-                        ) : null}
-                      </div>
-                    )}
+                  {isPayable && (
+                    <div className="pt-2 border-t border-slate-200/70">
+                      {mode === "ACCOUNTANT" && onCollectMonth ? (
+                        <Button
+                          size="sm"
+                          className="w-full"
+                          disabled={isBusy}
+                          onClick={() => onCollectMonth(slot)}
+                        >
+                          <CreditCard className="h-3.5 w-3.5" />
+                          {isBusy ? "Opening..." : `Collect Due ${formatCurrencyINR(slot.unpaidAmount)}`}
+                        </Button>
+                      ) : (mode === "STUDENT" || mode === "PARENT") && onPayMonth ? (
+                        <Button
+                          size="sm"
+                          className="w-full"
+                          disabled={isBusy}
+                          onClick={() => onPayMonth(slot)}
+                        >
+                          <CreditCard className="h-3.5 w-3.5" />
+                          {isBusy ? "Preparing..." : `Pay Due ${formatCurrencyINR(slot.unpaidAmount)}`}
+                        </Button>
+                      ) : null}
+                    </div>
+                  )}
 
                   {!slot.isPreAdmission && slot.status === "PAID" && (
                     <div className="pt-1 text-[11px] text-emerald-700 font-medium flex items-center gap-1">

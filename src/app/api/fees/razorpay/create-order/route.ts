@@ -7,22 +7,37 @@ export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
-    const { invoiceId } = await req.json();
+    const body = await req.json();
 
-    const invoice = await prisma.feeInvoice.findFirst({
-      where: { id: invoiceId, schoolId },
+    const ids: string[] = Array.isArray(body.invoiceIds)
+      ? body.invoiceIds.map(String).filter(Boolean)
+      : body.invoiceId
+      ? [String(body.invoiceId)]
+      : [];
+
+    if (ids.length === 0) {
+      return NextResponse.json({ error: "Invoice ID is required" }, { status: 400 });
+    }
+
+    const invoices = await prisma.feeInvoice.findMany({
+      where: { id: { in: ids }, schoolId },
       include: { student: true },
     });
-    if (!invoice) {
+    if (invoices.length === 0) {
       return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     }
-    if (session.role === Role.STUDENT && invoice.student.userId !== session.userId) {
+
+    if (session.role === Role.STUDENT && invoices.some((inv) => inv.student.userId !== session.userId)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const balance = Math.max(Number(invoice.totalAmount) - Number(invoice.paidAmount), 0);
-    if (balance <= 0) {
-      return NextResponse.json({ error: "Invoice already paid" }, { status: 400 });
+    const payable = invoices
+      .map((inv) => ({ inv, balance: Math.max(Number(inv.totalAmount) - Number(inv.paidAmount), 0) }))
+      .filter((x) => x.balance > 0 && x.inv.status !== "WAIVED");
+
+    const totalBalance = Math.round(payable.reduce((s, x) => s + x.balance, 0) * 100) / 100;
+    if (totalBalance <= 0) {
+      return NextResponse.json({ error: "Selected invoices are already paid" }, { status: 400 });
     }
 
     const keyId = process.env.RAZORPAY_KEY_ID;
@@ -31,7 +46,7 @@ export async function POST(req: NextRequest) {
     if (!keyId || !keySecret) {
       return NextResponse.json({
         mode: "MOCK",
-        amountInPaise: Math.round(balance * 100),
+        amountInPaise: Math.round(totalBalance * 100),
         currency: "INR",
       });
     }
@@ -44,10 +59,14 @@ export async function POST(req: NextRequest) {
         Authorization: `Basic ${authHeader}`,
       },
       body: JSON.stringify({
-        amount: Math.round(balance * 100),
+        amount: Math.round(totalBalance * 100),
         currency: "INR",
-        receipt: invoice.invoiceNumber,
-        notes: { schoolId, invoiceId: invoice.id, studentId: invoice.studentId },
+        receipt: payable.length === 1 ? payable[0].inv.invoiceNumber : `BATCH-${Date.now()}`,
+        notes: {
+          schoolId,
+          invoiceIds: payable.map((p) => p.inv.id).join(","),
+          studentId: payable[0].inv.studentId,
+        },
       }),
     });
 
@@ -58,22 +77,27 @@ export async function POST(req: NextRequest) {
     }
 
     const order = await rzpRes.json();
-    const count = await prisma.feePayment.count({ where: { schoolId } });
-    const receiptNumber = `RCPT-${new Date().getFullYear()}-${String(count + 1).padStart(5, "0")}`;
+    let count = await prisma.feePayment.count({ where: { schoolId } });
 
-    await prisma.feePayment.create({
-      data: {
-        schoolId,
-        invoiceId: invoice.id,
-        studentId: invoice.studentId,
-        receiptNumber,
-        amount: balance,
-        paymentMethod: PaymentMethod.UPI,
-        transactionRef: order.id,
-        status: PaymentStatus.PENDING,
-        remarks: "Razorpay Order Created",
-      },
-    });
+    await prisma.$transaction(
+      payable.map(({ inv, balance }) => {
+        count++;
+        const receiptNumber = `RCPT-${new Date().getFullYear()}-${String(count).padStart(5, "0")}`;
+        return prisma.feePayment.create({
+          data: {
+            schoolId,
+            invoiceId: inv.id,
+            studentId: inv.studentId,
+            receiptNumber,
+            amount: balance,
+            paymentMethod: PaymentMethod.UPI,
+            transactionRef: order.id,
+            status: PaymentStatus.PENDING,
+            remarks: payable.length > 1 ? `Razorpay Batch Order (${payable.length} invoices)` : "Razorpay Order Created",
+          },
+        });
+      })
+    );
 
     return NextResponse.json({
       mode: "RAZORPAY",

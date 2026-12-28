@@ -8,10 +8,45 @@ import { ensureMonthInvoiceForStudent, generateScheduleInvoices } from "@/lib/fe
 const schema = z.object({
   studentId: z.string().optional(),
   monthKey: z.string().regex(/^\d{4}-\d{2}$/).optional(),
-  action: z.enum(["SINGLE_MONTH", "ALL_DUE"]).optional().default("SINGLE_MONTH"),
+  monthKeys: z.array(z.string().regex(/^\d{4}-\d{2}$/)).optional(),
+  action: z.enum(["SINGLE_MONTH", "SELECTED_MONTHS", "ALL_DUE"]).optional().default("SINGLE_MONTH"),
   billingCycle: z.enum(["MONTHLY_12", "SEMESTER_6"]).optional().default("MONTHLY_12"),
   semesterHalf: z.coerce.number().int().min(1).max(2).optional().default(1),
 });
+
+function formatInvoiceDto(inv: {
+  id: string;
+  studentId: string;
+  invoiceNumber: string;
+  title: string;
+  dueDate: Date;
+  baseAmount: unknown;
+  discountAmount: unknown;
+  lateFeeAmount: unknown;
+  totalAmount: unknown;
+  paidAmount: unknown;
+  status: string;
+  student: { firstName: string; lastName: string; admissionNumber: string; section: { name: string; classLevel: { name: string } } };
+  items: Array<{ feeHead: { name: string }; amount: unknown }>;
+}) {
+  return {
+    id: inv.id,
+    studentId: inv.studentId,
+    invoiceNumber: inv.invoiceNumber,
+    title: inv.title,
+    dueDate: inv.dueDate.toISOString().slice(0, 10),
+    baseAmount: Number(inv.baseAmount),
+    discountAmount: Number(inv.discountAmount),
+    lateFeeAmount: Number(inv.lateFeeAmount),
+    totalAmount: Number(inv.totalAmount),
+    paidAmount: Number(inv.paidAmount),
+    status: inv.status,
+    studentName: `${inv.student.firstName} ${inv.student.lastName}`,
+    admissionNumber: inv.student.admissionNumber,
+    className: `${inv.student.section.classLevel.name}-${inv.student.section.name}`,
+    items: inv.items.map((it) => ({ name: it.feeHead.name, amount: Number(it.amount) })),
+  };
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -55,6 +90,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "studentId is required" }, { status: 400 });
     }
 
+    if (parsed.data.action === "SELECTED_MONTHS") {
+      const keys = parsed.data.monthKeys ?? [];
+      if (keys.length === 0) {
+        return NextResponse.json({ error: "Select at least one due month." }, { status: 400 });
+      }
+      const uniqueMap = new Map<string, ReturnType<typeof formatInvoiceDto>>();
+      for (const mk of keys) {
+        const { invoice } = await ensureMonthInvoiceForStudent({
+          schoolId,
+          studentId: targetStudentId,
+          monthKey: mk,
+        });
+        const dto = formatInvoiceDto(invoice);
+        if (dto.status !== "PAID" && dto.status !== "WAIVED" && dto.totalAmount - dto.paidAmount > 0) {
+          uniqueMap.set(dto.id, dto);
+        }
+      }
+      return NextResponse.json({ invoices: Array.from(uniqueMap.values()) });
+    }
+
     if (parsed.data.action === "ALL_DUE") {
       const stu = await prisma.studentProfile.findFirst({
         where: { id: targetStudentId, schoolId },
@@ -83,23 +138,7 @@ export async function POST(req: NextRequest) {
       });
 
       return NextResponse.json({
-        invoices: pendingInvoices.map((inv) => ({
-          id: inv.id,
-          studentId: inv.studentId,
-          invoiceNumber: inv.invoiceNumber,
-          title: inv.title,
-          dueDate: inv.dueDate.toISOString().slice(0, 10),
-          baseAmount: Number(inv.baseAmount),
-          discountAmount: Number(inv.discountAmount),
-          lateFeeAmount: Number(inv.lateFeeAmount),
-          totalAmount: Number(inv.totalAmount),
-          paidAmount: Number(inv.paidAmount),
-          status: inv.status,
-          studentName: `${inv.student.firstName} ${inv.student.lastName}`,
-          admissionNumber: inv.student.admissionNumber,
-          className: `${inv.student.section.classLevel.name}-${inv.student.section.name}`,
-          items: inv.items.map((it) => ({ name: it.feeHead.name, amount: Number(it.amount) })),
-        })),
+        invoices: pendingInvoices.map(formatInvoiceDto),
       });
     }
 
@@ -113,25 +152,7 @@ export async function POST(req: NextRequest) {
       monthKey: parsed.data.monthKey,
     });
 
-    return NextResponse.json({
-      invoice: {
-        id: invoice.id,
-        studentId: invoice.studentId,
-        invoiceNumber: invoice.invoiceNumber,
-        title: invoice.title,
-        dueDate: invoice.dueDate.toISOString().slice(0, 10),
-        baseAmount: Number(invoice.baseAmount),
-        discountAmount: Number(invoice.discountAmount),
-        lateFeeAmount: Number(invoice.lateFeeAmount),
-        totalAmount: Number(invoice.totalAmount),
-        paidAmount: Number(invoice.paidAmount),
-        status: invoice.status,
-        studentName: `${invoice.student.firstName} ${invoice.student.lastName}`,
-        admissionNumber: invoice.student.admissionNumber,
-        className: `${invoice.student.section.classLevel.name}-${invoice.student.section.name}`,
-        items: invoice.items.map((it) => ({ name: it.feeHead.name, amount: Number(it.amount) })),
-      },
-    });
+    return NextResponse.json({ invoice: formatInvoiceDto(invoice) });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Could not prepare month fee invoice." },
