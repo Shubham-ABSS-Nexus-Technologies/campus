@@ -16,6 +16,7 @@
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:sunrise": "npx tsx scripts/seed-sunrise-demo.ts",
     "verify:prod": "npx tsx scripts/verify-production.ts",
     "test:smoke": "npx tsx scripts/smoke-test.ts"
   },

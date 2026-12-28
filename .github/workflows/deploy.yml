@@ -32,6 +32,7 @@ jobs:
             npm ci || (rm -rf node_modules && npm ci)
             npx prisma generate
             npx prisma db push --accept-data-loss
+            npx tsx scripts/seed-sunrise-demo.ts
             NODE_OPTIONS="--max-old-space-size=1536" npm run build
             pm2 restart campuscore --update-env
             pm2 status
