@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import { CreditCard, Wallet, Receipt, Download, CheckCircle2, AlertCircle } from "lucide-react";
+import { CreditCard, Wallet, Receipt, Download, CheckCircle2, AlertCircle, X } from "lucide-react";
 import { StudentTabs } from "./StudentTabs";
 import { MonthlyFeeCalendar } from "@/components/fees/MonthlyFeeCalendar";
 import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
+import type { MonthlyFeeSlot } from "@/lib/fee-schedule";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 
 interface InvoiceRow {
@@ -74,8 +75,10 @@ export function StudentFeesClient({
   const [invoices, setInvoices] = useState(initialInvoices);
   const [payments] = useState(initialPayments);
   const [payingId, setPayingId] = useState<string | null>(null);
+  const [busyMonthKey, setBusyMonthKey] = useState<string | null>(null);
   const [paidMessage, setPaidMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [counterModal, setCounterModal] = useState<{ title: string; invoiceNo: string; amount: number } | null>(null);
   const [activeReceipt, setActiveReceipt] = useState<ReceiptData | null>(null);
 
   const pendingInvoices = invoices.filter((i) => i.status !== "PAID" && i.status !== "WAIVED");
@@ -107,9 +110,11 @@ export function StudentFeesClient({
       }
 
       if (orderData.mode === "MOCK" || !process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID) {
-        setErrorMessage(
-          `Online payment gateway keys are not configured for this institution yet. Please pay ₹${balance.toLocaleString("en-IN")} at the School Fee Counter (Cash / Cheque / UPI Desk) for Invoice #${inv.invoiceNo}.`
-        );
+        setCounterModal({
+          title: inv.title,
+          invoiceNo: inv.invoiceNo,
+          amount: balance,
+        });
         return;
       }
 
@@ -157,14 +162,100 @@ export function StudentFeesClient({
     }
   }
 
+  async function handlePayDueMonth(slot: MonthlyFeeSlot) {
+    setErrorMessage("");
+    setPaidMessage("");
+    const existing = slot.matchedInvoices.find(
+      (i) => i.status !== "PAID" && i.status !== "WAIVED" && i.totalAmount - i.paidAmount > 0
+    );
+    if (existing) {
+      const found = invoices.find((i) => i.id === existing.id);
+      if (found) {
+        await handlePayNow(found);
+        return;
+      }
+    }
+
+    setBusyMonthKey(slot.monthKey);
+    try {
+      const res = await fetch("/api/fees/invoices/ensure-month", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monthKey: slot.monthKey }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.invoice) {
+        setErrorMessage(data.error ?? "Could not prepare fee bill for this month.");
+        return;
+      }
+      const created: InvoiceRow = {
+        id: data.invoice.id,
+        invoiceNo: data.invoice.invoiceNumber,
+        title: data.invoice.title,
+        totalAmount: Number(data.invoice.totalAmount),
+        paidAmount: Number(data.invoice.paidAmount),
+        status: data.invoice.status,
+        dueDate: data.invoice.dueDate,
+      };
+      setInvoices((prev) => (prev.some((x) => x.id === created.id) ? prev : [created, ...prev]));
+      await handlePayNow(created);
+    } finally {
+      setBusyMonthKey(null);
+    }
+  }
+
+  async function handlePayAllDueMonths(cycle: 6 | 12, semesterHalf: 1 | 2) {
+    setErrorMessage("");
+    setPaidMessage("");
+    setBusyMonthKey("ALL_DUE");
+    try {
+      const res = await fetch("/api/fees/invoices/ensure-month", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "ALL_DUE",
+          billingCycle: cycle === 6 ? "SEMESTER_6" : "MONTHLY_12",
+          semesterHalf,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.invoices)) {
+        setErrorMessage(data.error ?? "Could not prepare due invoices.");
+        return;
+      }
+      const mapped: InvoiceRow[] = data.invoices.map((d: { id: string; invoiceNumber: string; title: string; totalAmount: number; paidAmount: number; status: string; dueDate: string }) => ({
+        id: d.id,
+        invoiceNo: d.invoiceNumber,
+        title: d.title,
+        totalAmount: Number(d.totalAmount),
+        paidAmount: Number(d.paidAmount),
+        status: d.status,
+        dueDate: d.dueDate,
+      }));
+      setInvoices((prev) => {
+        const map = new Map(prev.map((x) => [x.id, x]));
+        for (const m of mapped) map.set(m.id, m);
+        return Array.from(map.values());
+      });
+      if (mapped.length === 1) {
+        await handlePayNow(mapped[0]);
+      } else if (mapped.length > 1) {
+        setActiveTab("pay");
+        setPaidMessage(`${mapped.length} pending monthly bill(s) are ready below. Click Pay Now on any month to complete payment.`);
+      }
+    } finally {
+      setBusyMonthKey(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Fees &amp; Payments</h1>
         <p className="text-sm text-slate-500">
           {isCollege
-            ? "Choose 6-Month Semester or 12-Month Annual view, track paid/unpaid months from your joining month, and download receipts."
-            : "Month-by-month 12-month fee tracker from your joining month — view all paid & unpaid months and download receipts."}
+            ? "Choose 6-Month Semester or 12-Month Annual view, pay any due month directly, and download paid receipts."
+            : "Month-by-month 12-month fee tracker from your joining month — pay any due month directly and download paid receipts."}
         </p>
       </div>
 
@@ -200,10 +291,9 @@ export function StudentFeesClient({
             status: i.status,
           }))}
           mode="STUDENT"
-          onPayInvoice={(invId) => {
-            const target = invoices.find((i) => i.id === invId);
-            if (target) void handlePayNow(target);
-          }}
+          busyMonthKey={busyMonthKey}
+          onPayMonth={handlePayDueMonth}
+          onPayAllDue={handlePayAllDueMonths}
         />
       )}
 
@@ -222,16 +312,17 @@ export function StudentFeesClient({
                         <Badge variant={inv.status === "OVERDUE" ? "danger" : "warning"}>{inv.status}</Badge>
                       </div>
                       <p className="text-xs text-slate-500 mt-1">
-                        Invoice #{inv.invoiceNo} · Due {new Date(inv.dueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                        Invoice #{inv.invoiceNo} · Due{" "}
+                        {new Date(inv.dueDate).toLocaleDateString("en-IN", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        })}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="text-lg font-bold text-slate-900">₹{balance.toLocaleString("en-IN")}</span>
-                      <Button
-                        size="sm"
-                        disabled={payingId === inv.id}
-                        onClick={() => handlePayNow(inv)}
-                      >
+                      <Button size="sm" disabled={payingId === inv.id} onClick={() => handlePayNow(inv)}>
                         {payingId === inv.id ? "Processing..." : "Pay Now"}
                       </Button>
                     </div>
@@ -262,7 +353,9 @@ export function StudentFeesClient({
               <p className="text-3xl font-bold text-emerald-700">
                 ₹{payments.reduce((s, p) => s + p.amount, 0).toLocaleString("en-IN")}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Verified payments recorded across {payments.length} receipt(s).</p>
+              <p className="text-xs text-slate-500 mt-1">
+                Verified payments recorded across {payments.length} receipt(s).
+              </p>
             </CardContent>
           </Card>
           <Card>
@@ -289,12 +382,16 @@ export function StudentFeesClient({
             {payments.length > 0 ? (
               <div className="space-y-2.5">
                 {payments.map((p) => (
-                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3.5 text-sm">
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3.5 text-sm"
+                  >
                     <div>
                       <p className="font-semibold text-slate-900">{p.invoiceTitle}</p>
                       <p className="text-xs text-slate-500">
                         Receipt #{p.receiptNo} · {p.method}
-                        {p.transactionRef ? ` · Ref: ${p.transactionRef}` : ""} · {new Date(p.paidAt).toLocaleDateString("en-IN")}
+                        {p.transactionRef ? ` · Ref: ${p.transactionRef}` : ""} ·{" "}
+                        {new Date(p.paidAt).toLocaleDateString("en-IN")}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -329,10 +426,40 @@ export function StudentFeesClient({
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-slate-500">No paid fee receipts recorded yet. Only paid fees can be printed or downloaded.</p>
+              <p className="text-sm text-slate-500">
+                No paid fee receipts recorded yet. Only paid fees can be printed or downloaded.
+              </p>
             )}
           </CardContent>
         </Card>
+      )}
+
+      {counterModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-bold text-slate-900">Pay Due Fee</h3>
+                <Badge variant="outline">Invoice #{counterModal.invoiceNo}</Badge>
+              </div>
+              <button onClick={() => setCounterModal(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="rounded-lg bg-amber-50 border border-amber-200 p-4 text-sm space-y-1.5">
+              <p className="font-semibold text-amber-900">{counterModal.title}</p>
+              <p className="text-xs text-amber-800">
+                Due Amount: <strong>₹{counterModal.amount.toLocaleString("en-IN")}</strong>
+              </p>
+              <p className="text-xs text-amber-700 pt-1">
+                Invoice #{counterModal.invoiceNo} is ready for payment. Online gateway keys are pending configuration — please pay ₹{counterModal.amount.toLocaleString("en-IN")} via UPI / Cash / Cheque at the School Fee Counter to receive your official printed receipt.
+              </p>
+            </div>
+            <Button type="button" className="w-full" onClick={() => setCounterModal(null)}>
+              Close
+            </Button>
+          </div>
+        </div>
       )}
 
       {activeReceipt && <FeeReceiptModal receipt={activeReceipt} onClose={() => setActiveReceipt(null)} />}

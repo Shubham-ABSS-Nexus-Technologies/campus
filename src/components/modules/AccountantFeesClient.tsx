@@ -23,6 +23,7 @@ import {
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { MonthlyFeeCalendar } from "@/components/fees/MonthlyFeeCalendar";
 import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
+import type { MonthlyFeeSlot } from "@/lib/fee-schedule";
 import { formatCurrencyINR, formatDateShort } from "@/lib/utils";
 
 interface StructureRow {
@@ -237,6 +238,7 @@ export function AccountantFeesClient({
   // Full Year & Schedule Generation Busy
   const [fullYearBusy, setFullYearBusy] = useState(false);
   const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [busyMonthKey, setBusyMonthKey] = useState<string | null>(null);
   const [classScheduleCycle, setClassScheduleCycle] = useState<"MONTHLY_12" | "SEMESTER_6">(
     isCollege ? "SEMESTER_6" : "MONTHLY_12"
   );
@@ -639,6 +641,91 @@ export function AccountantFeesClient({
       window.location.reload();
     } finally {
       setScheduleBusy(false);
+    }
+  }
+
+  async function handleCollectDueMonth(slot: MonthlyFeeSlot) {
+    if (!selectedStudent) return;
+    setErrMsg("");
+    setMsg("");
+    const existing = slot.matchedInvoices.find(
+      (i) => i.status !== "PAID" && i.status !== "WAIVED" && i.totalAmount - i.paidAmount > 0
+    );
+    if (existing) {
+      const inv = selectedStudentInvoices.find((x) => x.id === existing.id);
+      if (inv) {
+        openSingleCollectModal(inv);
+        return;
+      }
+    }
+
+    setBusyMonthKey(slot.monthKey);
+    try {
+      const res = await fetch("/api/fees/invoices/ensure-month", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId: selectedStudent.id, monthKey: slot.monthKey }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.invoice) {
+        setErrMsg(data.error ?? "Failed to generate month fee invoice.");
+        return;
+      }
+      const created: InvoiceRow = data.invoice;
+      setInvoices((prev) => (prev.some((x) => x.id === created.id) ? prev : [created, ...prev]));
+      openSingleCollectModal(created);
+    } finally {
+      setBusyMonthKey(null);
+    }
+  }
+
+  async function handleCollectAllDueMonths(cycle: 6 | 12, semesterHalf: 1 | 2) {
+    if (!selectedStudent) return;
+    setErrMsg("");
+    setMsg("");
+    setBusyMonthKey("ALL_DUE");
+    try {
+      const res = await fetch("/api/fees/invoices/ensure-month", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "ALL_DUE",
+          studentId: selectedStudent.id,
+          billingCycle: cycle === 6 ? "SEMESTER_6" : "MONTHLY_12",
+          semesterHalf,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.invoices)) {
+        setErrMsg(data.error ?? "Could not prepare pending due invoices.");
+        return;
+      }
+      const createdList: InvoiceRow[] = data.invoices;
+      setInvoices((prev) => {
+        const map = new Map(prev.map((x) => [x.id, x]));
+        for (const item of createdList) map.set(item.id, item);
+        return Array.from(map.values());
+      });
+      if (createdList.length > 0) {
+        const totalBal = createdList.reduce((s, i) => s + Math.max(0, i.totalAmount - i.paidAmount), 0);
+        setCollectingTarget({
+          mode: "ALL_PENDING",
+          invoices: createdList,
+          studentName: selectedStudent.fullName,
+          admissionNumber: selectedStudent.admissionNumber,
+          className: selectedStudent.className,
+          title: `All Due Months Settlement (${createdList.length} Bills)`,
+          totalBalance: totalBal,
+        });
+        setPayAmount(String(totalBal));
+        setPayMethod("CASH");
+        setTxnRef("");
+        setChequeNo("");
+        setChequeBank("");
+        setPayRemarks("");
+      }
+    } finally {
+      setBusyMonthKey(null);
     }
   }
 
@@ -1266,11 +1353,10 @@ export function AccountantFeesClient({
                   }))}
                   mode="ACCOUNTANT"
                   generating={scheduleBusy}
+                  busyMonthKey={busyMonthKey}
                   onGenerateSchedule={handleGenerateStudentSchedule}
-                  onCollectInvoice={(invId) => {
-                    const inv = selectedStudentInvoices.find((x) => x.id === invId);
-                    if (inv) openSingleCollectModal(inv);
-                  }}
+                  onCollectMonth={handleCollectDueMonth}
+                  onCollectAllDue={handleCollectAllDueMonths}
                 />
 
                 {/* Student Fee Invoices (Pending + Paid + Late Fine Controls) */}

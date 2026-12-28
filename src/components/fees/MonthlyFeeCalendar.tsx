@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Calendar, CheckCircle2, Clock, CreditCard, Sparkles, AlertTriangle } from "lucide-react";
+import { Calendar, CheckCircle2, Clock, CreditCard, Sparkles } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
-import { buildMonthlyFeeSchedule, type ScheduleInvoiceInput } from "@/lib/fee-schedule";
+import { buildMonthlyFeeSchedule, type MonthlyFeeSlot, type ScheduleInvoiceInput } from "@/lib/fee-schedule";
 import { formatCurrencyINR } from "@/lib/utils";
 
 export function MonthlyFeeCalendar({
@@ -15,10 +15,13 @@ export function MonthlyFeeCalendar({
   expectedMonthlyFee,
   invoices,
   mode,
-  onPayInvoice,
-  onCollectInvoice,
+  onPayMonth,
+  onPayAllDue,
+  onCollectMonth,
+  onCollectAllDue,
   onGenerateSchedule,
   generating = false,
+  busyMonthKey = null,
 }: {
   isCollege: boolean;
   studentLabel?: string;
@@ -28,10 +31,13 @@ export function MonthlyFeeCalendar({
   expectedMonthlyFee: number;
   invoices: ScheduleInvoiceInput[];
   mode: "STUDENT" | "PARENT" | "ACCOUNTANT";
-  onPayInvoice?: (invoiceId: string) => void;
-  onCollectInvoice?: (invoiceId: string) => void;
+  onPayMonth?: (slot: MonthlyFeeSlot) => void;
+  onPayAllDue?: (cycle: 6 | 12, semesterHalf: 1 | 2) => void;
+  onCollectMonth?: (slot: MonthlyFeeSlot) => void;
+  onCollectAllDue?: (cycle: 6 | 12, semesterHalf: 1 | 2) => void;
   onGenerateSchedule?: (cycle: 6 | 12, semesterHalf: 1 | 2) => void;
   generating?: boolean;
+  busyMonthKey?: string | null;
 }) {
   const [cycleMonths, setCycleMonths] = useState<6 | 12>(isCollege ? 6 : 12);
   const [semesterHalf, setSemesterHalf] = useState<1 | 2>(1);
@@ -63,6 +69,8 @@ export function MonthlyFeeCalendar({
     }
     return schedule.months;
   }, [schedule.months, filter]);
+
+  const activeCycle: 6 | 12 = isCollege ? cycleMonths : 12;
 
   return (
     <Card>
@@ -132,13 +140,40 @@ export function MonthlyFeeCalendar({
           {mode === "ACCOUNTANT" && onGenerateSchedule && (
             <Button
               size="sm"
+              variant="outline"
               disabled={generating}
-              onClick={() => onGenerateSchedule(isCollege ? cycleMonths : 12, semesterHalf)}
+              onClick={() => onGenerateSchedule(activeCycle, semesterHalf)}
             >
               <Sparkles className="h-3.5 w-3.5" />
               {generating
                 ? "Generating..."
                 : `Generate ${isCollege ? `${cycleMonths}M` : "12M"} Bills (From ${schedule.joinMonthLabel})`}
+            </Button>
+          )}
+
+          {mode === "ACCOUNTANT" && onCollectAllDue && schedule.summary.totalUnpaid > 0 && (
+            <Button
+              size="sm"
+              disabled={busyMonthKey === "ALL_DUE"}
+              onClick={() => onCollectAllDue(activeCycle, semesterHalf)}
+            >
+              <CreditCard className="h-3.5 w-3.5" />
+              {busyMonthKey === "ALL_DUE"
+                ? "Preparing..."
+                : `Collect All Due (${formatCurrencyINR(schedule.summary.totalUnpaid)})`}
+            </Button>
+          )}
+
+          {(mode === "STUDENT" || mode === "PARENT") && onPayAllDue && schedule.summary.totalUnpaid > 0 && (
+            <Button
+              size="sm"
+              disabled={busyMonthKey === "ALL_DUE"}
+              onClick={() => onPayAllDue(activeCycle, semesterHalf)}
+            >
+              <CreditCard className="h-3.5 w-3.5" />
+              {busyMonthKey === "ALL_DUE"
+                ? "Preparing..."
+                : `Pay All Due (${formatCurrencyINR(schedule.summary.totalUnpaid)})`}
             </Button>
           )}
         </div>
@@ -160,7 +195,7 @@ export function MonthlyFeeCalendar({
               Paid: {schedule.summary.paidMonths} mo ({formatCurrencyINR(schedule.summary.totalPaid)})
             </span>
             <span className="text-red-700 font-semibold">
-              Unpaid / Pending: {schedule.summary.unpaidMonths} mo ({formatCurrencyINR(schedule.summary.totalUnpaid)})
+              Unpaid / Due: {schedule.summary.unpaidMonths} mo ({formatCurrencyINR(schedule.summary.totalUnpaid)})
             </span>
           </div>
 
@@ -183,10 +218,7 @@ export function MonthlyFeeCalendar({
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {visibleMonths.map((slot) => {
-              const firstUnpaidInv = slot.matchedInvoices.find(
-                (i) => i.status !== "PAID" && i.status !== "WAIVED" && i.totalAmount - i.paidAmount > 0
-              );
-
+              const isBusy = busyMonthKey === slot.monthKey;
               return (
                 <div
                   key={slot.monthKey}
@@ -233,12 +265,12 @@ export function MonthlyFeeCalendar({
                           </p>
                         ) : (
                           <p className="text-[11px] font-medium text-amber-800 flex items-center gap-1">
-                            <Clock className="h-3 w-3" /> Scheduled (Bill Pending)
+                            <Clock className="h-3 w-3" /> Monthly Due (Ready to Pay)
                           </p>
                         )}
                         <div className="flex items-center justify-between pt-1">
                           <span className="text-slate-500">
-                            {slot.status === "PAID" ? "Paid" : "Unpaid Balance"}
+                            {slot.status === "PAID" ? "Paid" : "Due Amount"}
                           </span>
                           <span
                             className={`text-sm font-extrabold ${
@@ -259,36 +291,34 @@ export function MonthlyFeeCalendar({
                     )}
                   </div>
 
-                  {!slot.isPreAdmission && slot.status !== "PAID" && slot.status !== "WAIVED" && (
-                    <div className="pt-2 border-t border-slate-200/70">
-                      {firstUnpaidInv ? (
-                        mode === "ACCOUNTANT" && onCollectInvoice ? (
+                  {!slot.isPreAdmission &&
+                    slot.status !== "PAID" &&
+                    slot.status !== "WAIVED" &&
+                    slot.unpaidAmount > 0 && (
+                      <div className="pt-2 border-t border-slate-200/70">
+                        {mode === "ACCOUNTANT" && onCollectMonth ? (
                           <Button
                             size="sm"
                             className="w-full"
-                            onClick={() => onCollectInvoice(firstUnpaidInv.id)}
+                            disabled={isBusy}
+                            onClick={() => onCollectMonth(slot)}
                           >
-                            <CreditCard className="h-3.5 w-3.5" /> Collect {formatCurrencyINR(slot.unpaidAmount)}
+                            <CreditCard className="h-3.5 w-3.5" />
+                            {isBusy ? "Opening..." : `Collect Due ${formatCurrencyINR(slot.unpaidAmount)}`}
                           </Button>
-                        ) : (mode === "STUDENT" || mode === "PARENT") && onPayInvoice ? (
+                        ) : (mode === "STUDENT" || mode === "PARENT") && onPayMonth ? (
                           <Button
                             size="sm"
                             className="w-full"
-                            onClick={() => onPayInvoice(firstUnpaidInv.id)}
+                            disabled={isBusy}
+                            onClick={() => onPayMonth(slot)}
                           >
-                            <CreditCard className="h-3.5 w-3.5" /> Pay {formatCurrencyINR(slot.unpaidAmount)}
+                            <CreditCard className="h-3.5 w-3.5" />
+                            {isBusy ? "Preparing..." : `Pay Due ${formatCurrencyINR(slot.unpaidAmount)}`}
                           </Button>
-                        ) : null
-                      ) : (
-                        <p className="text-[11px] text-slate-600 flex items-center gap-1">
-                          <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
-                          {mode === "ACCOUNTANT"
-                            ? "Click Generate Bills above to invoice this month."
-                            : "Due — Invoice pending from Accounts desk."}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                        ) : null}
+                      </div>
+                    )}
 
                   {!slot.isPreAdmission && slot.status === "PAID" && (
                     <div className="pt-1 text-[11px] text-emerald-700 font-medium flex items-center gap-1">
