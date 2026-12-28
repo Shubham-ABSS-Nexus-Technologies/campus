@@ -137,13 +137,13 @@ export function StudentHomeworkClient({
         <CardHeader className="flex-wrap gap-3">
           <CardTitle>Assigned Tasks ({filtered.length})</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+            <div className="relative w-full sm:w-auto">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
               <Input
                 placeholder="Search subject or title..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="pl-8 w-52"
+                className="pl-8 w-full sm:w-52"
               />
             </div>
             <Select

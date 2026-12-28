@@ -354,13 +354,13 @@ export function AlumniDirectoryClient({
             <GraduationCap className="h-5 w-5 text-indigo-600" /> Alumni Network ({filtered.length})
           </CardTitle>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+            <div className="relative w-full sm:w-auto">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
               <Input
                 placeholder="Search name, company, city..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="pl-8 w-52"
+                className="pl-8 w-full sm:w-52"
               />
             </div>
             <Select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="w-32">

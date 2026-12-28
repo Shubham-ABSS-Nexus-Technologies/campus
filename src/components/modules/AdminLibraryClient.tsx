@@ -502,13 +502,13 @@ export function AdminLibraryClient({
         <CardHeader className="flex-wrap gap-3">
           <CardTitle>Library Catalog ({filteredBooks.length})</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+            <div className="relative w-full sm:w-auto">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
               <Input
                 placeholder="Search title, author, ISBN..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="pl-8 w-56"
+                className="pl-8 w-full sm:w-56"
               />
             </div>
             <Select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="w-40">

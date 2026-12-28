@@ -371,13 +371,13 @@ export function TpoPlacementsClient({
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
             <Input
               placeholder="Search company, role, package..."
               value={driveSearch}
               onChange={(e) => setDriveSearch(e.target.value)}
-              className="pl-8 w-56"
+              className="pl-8 w-full sm:w-56"
             />
           </div>
           <Select

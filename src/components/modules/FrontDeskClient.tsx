@@ -321,8 +321,8 @@ export function FrontDeskClient({
 
       {/* Printable Visitor Badge Preview */}
       {badgePass && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl border-2 border-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4">
+          <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl border-2 border-slate-900">
             <div className="flex items-start justify-between border-b border-slate-200 pb-3">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-red-600">Visitor Gate Badge</p>
@@ -382,13 +382,13 @@ export function FrontDeskClient({
         <CardHeader className="flex-wrap gap-3">
           <CardTitle>Visitor Register ({filtered.length})</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+            <div className="relative w-full sm:w-auto">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
               <Input
                 placeholder="Search name, phone, purpose..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="pl-8 w-52"
+                className="pl-8 w-full sm:w-52"
               />
             </div>
             <Select

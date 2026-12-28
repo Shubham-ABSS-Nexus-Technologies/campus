@@ -2046,7 +2046,7 @@ export function AccountantFeesClient({
             <CardTitle>All Fee Invoices ({filteredAllInvoices.length})</CardTitle>
             <div className="flex flex-wrap gap-2 ml-auto">
               <Input
-                className="w-56"
+                className="w-full sm:w-56"
                 placeholder="Search student / invoice..."
                 value={invoiceSearch}
                 onChange={(e) => setInvoiceSearch(e.target.value)}
@@ -2340,8 +2340,8 @@ export function AccountantFeesClient({
       {/* COLLECT FEE MODAL (With Strict UPI UTR Security Check)              */}
       {/* =================================================================== */}
       {collectingTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Collect Fee at Desk</h3>
@@ -2446,8 +2446,8 @@ export function AccountantFeesClient({
       {/* IMPOSE FINE MODAL (Rule Break / Discipline / Library / Custom)      */}
       {/* =================================================================== */}
       {fineModalOpen && selectedStudent && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Impose Fine (Admin / Fee Desk Control)</h3>
@@ -2502,8 +2502,8 @@ export function AccountantFeesClient({
       {/* ADJUST / WAIVE LATE FEE ON INVOICE MODAL                            */}
       {/* =================================================================== */}
       {adjustLateInv && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Adjust / Waive Late Fine</h3>
@@ -2555,8 +2555,8 @@ export function AccountantFeesClient({
       {/* SECURE FEE WAIVER CONFIRMATION MODAL (Password + Reason Required)   */}
       {/* =================================================================== */}
       {waiveInv && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600 border border-red-100">

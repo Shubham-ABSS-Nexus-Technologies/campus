@@ -330,13 +330,13 @@ export function LabsClient({
             </Button>
           ))}
         </div>
-        <div className="relative">
+        <div className="relative w-full sm:w-auto">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
           <Input
             placeholder="Filter equipment or topic..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-8 w-56"
+            className="pl-8 w-full sm:w-56"
           />
         </div>
       </div>

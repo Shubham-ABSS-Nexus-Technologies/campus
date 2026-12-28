@@ -191,24 +191,55 @@ export function DashboardShell({
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between bg-slate-950 text-slate-100">
       <div className="flex-1 overflow-y-auto overscroll-contain">
-        <div className="flex items-center gap-3 border-b border-slate-800 px-5 py-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1 shadow-xs">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={schoolBranding?.logoUrl || "/images/campuscore-logo.svg"}
-              alt={schoolBranding?.name ?? "CampusCore"}
-              className="h-full w-full rounded-full object-contain"
-            />
+        <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-5 py-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1 shadow-xs">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={schoolBranding?.logoUrl || "/images/campuscore-logo.svg"}
+                alt={schoolBranding?.name ?? "CampusCore"}
+                className="h-full w-full rounded-full object-contain"
+              />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold tracking-tight text-white">
+                {schoolBranding?.name ?? session.schoolName ?? "CampusCore"}
+              </p>
+              <p className="truncate text-[11px] text-slate-400">
+                {isPlatformControl ? "Platform Owner Control" : schoolBranding ? "Powered by CampusCore" : "Platform Owner"}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold tracking-tight text-white">
-              {schoolBranding?.name ?? session.schoolName ?? "CampusCore"}
-            </p>
-            <p className="truncate text-[11px] text-slate-400">
-              {isPlatformControl ? "Platform Owner Control" : schoolBranding ? "Powered by CampusCore" : "Platform Owner"}
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden cursor-pointer"
+            aria-label="Close Menu"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
+
+        {branches.length > 1 && (
+          <div className="border-b border-slate-800 px-4 py-2.5 md:hidden">
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Campus Branch
+            </label>
+            <select
+              aria-label="Switch Branch Mobile"
+              value={session.schoolId ?? ""}
+              onChange={(e) => {
+                setMobileOpen(false);
+                void switchContext({ branchId: e.target.value });
+              }}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-100"
+            >
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <nav className="space-y-3 p-3">
           {hasGroups
@@ -254,7 +285,7 @@ export function DashboardShell({
 
   return (
     <div
-      className="flex h-screen overflow-hidden bg-slate-50 print:h-auto print:overflow-visible"
+      className="flex h-dvh overflow-hidden bg-slate-50 print:h-auto print:overflow-visible"
       style={
         schoolBranding?.primaryColor
           ? ({ "--tenant-primary": schoolBranding.primaryColor } as React.CSSProperties)
@@ -271,11 +302,11 @@ export function DashboardShell({
       )}
 
       <div className="flex flex-1 flex-col min-w-0 h-full overflow-y-auto overscroll-contain print:h-auto print:overflow-visible">
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-8 print:hidden">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-4 lg:px-8 print:hidden">
+          <div className="flex flex-1 min-w-0 items-center gap-2 sm:gap-3">
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
-              className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden"
+              className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden shrink-0"
               aria-label="Toggle Menu"
             >
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -293,7 +324,7 @@ export function DashboardShell({
               <GlobalStudentSearch role={session.role} />
             )}
           </div>
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 text-xs">
             {branches.length > 1 && (
               <select
                 aria-label="Switch Branch"
@@ -318,7 +349,7 @@ export function DashboardShell({
                 ))}
               </select>
             ) : (
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+              <span className="rounded-full bg-slate-100 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium text-slate-700 max-w-[96px] sm:max-w-none truncate">
                 {session.activeRoleLabel ?? ROLE_LABELS[session.role]}
               </span>
             )}
@@ -341,15 +372,16 @@ export function DashboardShell({
           </div>
         </header>
 
-        <main className="flex-1 p-4 pb-20 md:pb-8 lg:p-8">{children}</main>
+        <main className="flex-1 p-3 sm:p-4 pb-24 md:pb-8 lg:p-8">{children}</main>
 
         {/* Sticky Mobile Bottom Navigation Bar */}
-        <nav className="fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t border-slate-200 bg-white/95 backdrop-blur py-1.5 md:hidden print:hidden">
+        <nav className="fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t border-slate-200 bg-white/95 backdrop-blur px-1 py-1.5 md:hidden print:hidden">
           {navItems.slice(0, 5).map((item) => {
             const Icon = ICON_MAP[item.icon] ?? LayoutDashboard;
+            const [itemPath] = item.href.split("?");
             const active =
-              pathname === item.href ||
-              (item.href.split("/").length > 2 && pathname.startsWith(item.href));
+              pathname === itemPath ||
+              (itemPath.split("/").length > 2 && pathname.startsWith(`${itemPath}/`));
             return (
               <Link
                 key={item.href}
