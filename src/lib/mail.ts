@@ -1,6 +1,8 @@
 /**
  * Modular Transactional Email Service (Resend REST API + safe local console fallback)
  */
+import { fetchWithTimeout } from "./timeout";
+import { logError, logInfo } from "./logger";
 
 interface SendMailParams {
   to: string;
@@ -35,13 +37,14 @@ export async function sendEmail({
   const from = process.env.EMAIL_FROM ?? "CampusCore <noreply@campuscore.website>";
 
   if (!apiKey) {
-    console.info(`[MAIL_MOCK] To: ${to} | Subject: ${subject}`);
+    logInfo({ event: "mail_mock", meta: { to, subject } });
     return { ok: true, skipped: true };
   }
 
   try {
-    const res = await fetch("https://api.resend.com/emails", {
+    const res = await fetchWithTimeout("https://api.resend.com/emails", {
       method: "POST",
+      timeoutMs: 10_000,
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
@@ -49,12 +52,12 @@ export async function sendEmail({
       body: JSON.stringify({ from, to: [to], subject, html }),
     });
     if (!res.ok) {
-      console.error("[MAIL_ERROR]", await res.text());
+      logError({ event: "mail_api_error", status: res.status, error: (await res.text()).slice(0, 300) });
       return { ok: false };
     }
     return { ok: true };
   } catch (err) {
-    console.error("[MAIL_EXCEPTION]", err);
+    logError({ event: "mail_exception", error: err instanceof Error ? err.message : String(err) });
     return { ok: false };
   }
 }

@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Deploy via SSH
+      - name: Deploy via SSH with Health Check & Auto-Rollback
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.LIGHTSAIL_HOST }}
@@ -24,10 +24,27 @@ jobs:
           key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
           port: 22
           script: |
-            set -e
+            set -Eeuo pipefail
             exec 200>/tmp/campuscore-deploy.lock
             flock -w 300 200
             cd ~/campuscore
+
+            PREV_COMMIT=$(git rev-parse HEAD)
+            echo "Deploying origin/main (previous commit: $PREV_COMMIT)"
+
+            rollback() {
+              echo "::error::Deployment or health check failed! Rolling back to $PREV_COMMIT..."
+              set +e
+              git reset --hard "$PREV_COMMIT"
+              npm ci || (rm -rf node_modules && npm ci)
+              npx prisma generate
+              NODE_OPTIONS="--max-old-space-size=1536" npm run build
+              pm2 restart campuscore --update-env
+              pm2 status
+              exit 1
+            }
+            trap rollback ERR
+
             git fetch origin main && git reset --hard origin/main
             npm ci || (rm -rf node_modules && npm ci)
             npx prisma generate
@@ -35,4 +52,26 @@ jobs:
             npx tsx scripts/seed-sunrise-demo.ts
             NODE_OPTIONS="--max-old-space-size=1536" npm run build
             pm2 restart campuscore --update-env
+
+            echo "Verifying post-deploy /api/health..."
+            HEALTH_OK=0
+            for i in $(seq 1 15); do
+              if curl -fsS --max-time 5 http://127.0.0.1:3000/api/health | grep -q '"operational"'; then
+                HEALTH_OK=1
+                echo "Health check passed on attempt $i!"
+                break
+              fi
+              echo "Waiting for /api/health ($i/15)..."
+              sleep 2
+            done
+
+            if [ "$HEALTH_OK" -ne 1 ]; then
+              echo "::error::Post-deploy health verification failed after 30s."
+              false
+            fi
+
+            echo "Running post-deploy integration & RBAC smoke tests..."
+            REQUIRE_DB_TESTS=1 BASE_URL=http://127.0.0.1:3000 npm run test:integration
+
+            trap - ERR
             pm2 status

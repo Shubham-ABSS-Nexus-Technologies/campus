@@ -1,0 +1,217 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { PrismaClient } from "@prisma/client";
+import { escapeHtml, isSafeHttpOrUploadUrl } from "../src/lib/security";
+import { hashPassword, verifyPassword } from "../src/lib/password";
+import { signSessionToken, verifySessionToken } from "../src/lib/jwt";
+import { buildPaginationMeta, parsePaginationParams } from "../src/lib/pagination";
+import { fetchWithTimeout, withTimeout } from "../src/lib/timeout";
+import { getApiLatencyStats, recordApiMetric } from "../src/lib/logger";
+
+function loadDotEnvIfNeeded() {
+  if (process.env.DATABASE_URL) return;
+  const envPath = path.join(process.cwd(), ".env");
+  if (!fs.existsSync(envPath)) return;
+  const raw = fs.readFileSync(envPath, "utf8");
+  for (const line of raw.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq === -1) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+    if (!process.env[key]) {
+      process.env[key] = val;
+    }
+  }
+}
+
+let passed = 0;
+let failed = 0;
+let skipped = 0;
+
+async function test(name: string, fn: () => Promise<void> | void) {
+  try {
+    await fn();
+    passed++;
+    console.log(`[PASS] ${name}`);
+  } catch (err) {
+    failed++;
+    console.error(`[FAIL] ${name}:`, err instanceof Error ? err.message : err);
+    process.exitCode = 1;
+  }
+}
+
+async function main() {
+  loadDotEnvIfNeeded();
+  console.log("=== CampusCore Integration & Reliability Test Suite ===");
+
+  await test("URL sanitization blocks javascript:/data: XSS and allows safe URLs/uploads", () => {
+    assert.equal(isSafeHttpOrUploadUrl("https://campuscore.website/logo.webp"), true);
+    assert.equal(isSafeHttpOrUploadUrl("http://localhost:3000/test.png"), true);
+    assert.equal(isSafeHttpOrUploadUrl("/api/uploads/school-123.webp"), true);
+    assert.equal(isSafeHttpOrUploadUrl("/images/marketing/hero-campus.jpg"), true);
+    assert.equal(isSafeHttpOrUploadUrl("javascript:alert(1)"), false);
+    assert.equal(isSafeHttpOrUploadUrl("data:text/html,<script>alert(1)</script>"), false);
+    assert.equal(isSafeHttpOrUploadUrl("vbscript:msgbox(1)"), false);
+  });
+
+  await test("HTML escaper neutralizes script/attribute injection payloads", () => {
+    const escaped = escapeHtml(`<script>alert("xss" & '1')</script>`);
+    assert.equal(escaped, "&lt;script&gt;alert(&quot;xss&quot; &amp; &#39;1&#39;)&lt;/script&gt;");
+  });
+
+  await test("PBKDF2 password hashing & timing-safe verification round-trip", async () => {
+    const hash = await hashPassword("Campus@2026!");
+    assert.ok(hash.startsWith("pbkdf2_sha256$"));
+    assert.equal(await verifyPassword("Campus@2026!", hash), true);
+    assert.equal(await verifyPassword("WrongPassword!", hash), false);
+  });
+
+  await test("Stateless JWT sign & verify enforces signature integrity", async () => {
+    const token = await signSessionToken({
+      userId: "u_test_1",
+      email: "admin@sunrise.com",
+      name: "Test Admin",
+      role: "SCHOOL_ADMIN",
+      schoolId: "sch_1",
+      schoolSlug: "sunrise",
+      schoolName: "Sunrise Public School",
+    });
+    const decoded = await verifySessionToken(token);
+    assert.ok(decoded);
+    assert.equal(decoded.userId, "u_test_1");
+    assert.equal(decoded.schoolId, "sch_1");
+    assert.equal(await verifySessionToken(`${token}tampered`), null);
+  });
+
+  await test("Pagination clamps bounds and computes accurate metadata", () => {
+    const clamped = parsePaginationParams(new URLSearchParams("page=-2&limit=9999"), {
+      defaultLimit: 50,
+      maxLimit: 200,
+    });
+    assert.equal(clamped.page, 1);
+    assert.equal(clamped.limit, 200);
+    assert.equal(clamped.skip, 0);
+
+    const paged = parsePaginationParams(new URLSearchParams("page=3&limit=25"), {
+      defaultLimit: 50,
+      maxLimit: 200,
+    });
+    assert.equal(paged.page, 3);
+    assert.equal(paged.limit, 25);
+    assert.equal(paged.skip, 50);
+
+    const meta = buildPaginationMeta(2, 25, 60);
+    assert.equal(meta.totalPages, 3);
+    assert.equal(meta.hasNextPage, true);
+  });
+
+  await test("Timeout helper rejects stalled promises cleanly", async () => {
+    const fast = await withTimeout(Promise.resolve("ok"), 500, "fast_op");
+    assert.equal(fast, "ok");
+
+    await assert.rejects(
+      withTimeout(new Promise((r) => setTimeout(r, 250)), 25, "stalled_op"),
+      /stalled_op timed out after 25ms/
+    );
+
+    const callerAbort = new AbortController();
+    callerAbort.abort("manual_abort");
+    await assert.rejects(
+      fetchWithTimeout("https://example.com", { signal: callerAbort.signal, timeoutMs: 500 })
+    );
+  });
+
+  await test("p95 API latency tracker computes accurate percentiles & error rate", () => {
+    for (let i = 1; i <= 20; i++) {
+      recordApiMetric({
+        route: "/api/test",
+        method: "GET",
+        status: i === 20 ? 500 : 200,
+        durationMs: i * 10,
+      });
+    }
+    const stats = getApiLatencyStats();
+    assert.ok(stats.sampleCount >= 20);
+    assert.ok(stats.p95Ms >= stats.p50Ms);
+    assert.ok(stats.p99Ms >= stats.p95Ms);
+    assert.ok(stats.errorRatePct > 0);
+  });
+
+  const requireDb = process.env.REQUIRE_DB_TESTS === "1";
+  if (process.env.DATABASE_URL) {
+    const prisma = new PrismaClient();
+    let dbReachable = false;
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      dbReachable = true;
+    } catch {
+      dbReachable = false;
+    }
+
+    if (dbReachable || requireDb) {
+      await test("PostgreSQL connectivity and core tenant data invariants", async () => {
+        try {
+          await prisma.$queryRaw`SELECT 1`;
+          const [schoolCount, sunrise] = await Promise.all([
+            prisma.school.count(),
+            prisma.school.findUnique({ where: { slug: "sunrise" }, select: { id: true, isActive: true } }),
+          ]);
+          assert.ok(schoolCount >= 1, "Expected at least 1 school in database");
+          assert.ok(sunrise, "Expected sunrise tenant in database");
+        } finally {
+          await prisma.$disconnect();
+        }
+      });
+    } else {
+      await prisma.$disconnect();
+      skipped++;
+      console.log("[SKIP] PostgreSQL check (local DB not running; enforced with REQUIRE_DB_TESTS=1 on deploy)");
+    }
+  } else {
+    skipped++;
+    console.log("[SKIP] PostgreSQL check (DATABASE_URL not set)");
+  }
+
+  const baseUrl = process.env.BASE_URL?.replace(/\/$/, "");
+  if (baseUrl) {
+    await test(`Live HTTP /api/health returns 200 with latency metrics (${baseUrl})`, async () => {
+      const res = await fetchWithTimeout(`${baseUrl}/api/health`, { timeoutMs: 5000 });
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      assert.equal(data.status, "operational");
+      assert.equal(data.db, true);
+      assert.ok(typeof data.apiLatency?.p95Ms === "number");
+    });
+
+    for (const protectedPath of [
+      "/api/students",
+      "/api/fees/invoices",
+      "/api/hr/staff",
+      "/api/admin/backup",
+      "/api/super-admin/metrics",
+    ]) {
+      await test(`Unauthenticated GET ${protectedPath} blocked (401/403)`, async () => {
+        const res = await fetchWithTimeout(`${baseUrl}${protectedPath}`, { timeoutMs: 5000 });
+        assert.ok(res.status === 401 || res.status === 403, `Expected 401/403, got ${res.status}`);
+      });
+    }
+
+    await test("Unauthenticated POST /api/cron/backup returns 401", async () => {
+      const res = await fetchWithTimeout(`${baseUrl}/api/cron/backup`, {
+        method: "POST",
+        timeoutMs: 5000,
+      });
+      assert.equal(res.status, 401);
+    });
+  } else {
+    skipped++;
+    console.log("[SKIP] Live HTTP endpoint checks (set BASE_URL=http://127.0.0.1:3000 to include)");
+  }
+
+  console.log(`\nSummary: ${passed} passed, ${failed} failed, ${skipped} skipped.`);
+}
+
+void main();

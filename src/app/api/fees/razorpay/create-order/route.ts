@@ -3,9 +3,12 @@ import { PaymentMethod, PaymentStatus, Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { fetchWithTimeout } from "@/lib/timeout";
+import { logError, observeApi } from "@/lib/logger";
 
 export async function POST(req: NextRequest) {
-  try {
+  return observeApi({ route: "/api/fees/razorpay/create-order", method: "POST" }, async () => {
+    try {
     const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
     const modCheck = await assertSchoolModuleEnabled(schoolId, "ONLINE_PAYMENTS");
@@ -57,8 +60,9 @@ export async function POST(req: NextRequest) {
     }
 
     const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
-    const rzpRes = await fetch("https://api.razorpay.com/v1/orders", {
+    const rzpRes = await fetchWithTimeout("https://api.razorpay.com/v1/orders", {
       method: "POST",
+      timeoutMs: 12_000,
       headers: {
         "Content-Type": "application/json",
         Authorization: `Basic ${authHeader}`,
@@ -77,7 +81,7 @@ export async function POST(req: NextRequest) {
 
     if (!rzpRes.ok) {
       const errText = await rzpRes.text();
-      console.error("Razorpay order error:", errText);
+      logError({ event: "razorpay_order_error", status: rzpRes.status, error: errText.slice(0, 300) });
       return NextResponse.json({ error: "Failed to create Razorpay order" }, { status: 502 });
     }
 
@@ -111,8 +115,12 @@ export async function POST(req: NextRequest) {
       currency: order.currency,
       keyId,
     });
-  } catch (err) {
-    console.error("Create order error:", err);
-    return NextResponse.json({ error: "Order creation failed" }, { status: 500 });
-  }
+    } catch (err) {
+      logError({
+        event: "create_razorpay_order_error",
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return NextResponse.json({ error: "Order creation failed" }, { status: 500 });
+    }
+  });
 }

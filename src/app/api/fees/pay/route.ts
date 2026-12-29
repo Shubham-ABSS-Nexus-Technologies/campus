@@ -7,6 +7,7 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import { sendFeeReceiptEmail } from "@/lib/mail";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
+import { logError, observeApi } from "@/lib/logger";
 
 const paySchema = z.object({
   invoiceId: z.string().min(1).optional(),
@@ -28,7 +29,8 @@ const reverseSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  try {
+  return observeApi({ route: "/api/fees/pay", method: "POST" }, async () => {
+    try {
     const session = await getSession();
     if (
       !session ||
@@ -273,20 +275,25 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (err) {
-    if (err instanceof Error && err.message.startsWith("DUPLICATE_UTR:")) {
-      return NextResponse.json(
-        { error: `Security Alert: Duplicate UTR already used on ${err.message.split(":")[1]}.` },
-        { status: 409 }
-      );
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("DUPLICATE_UTR:")) {
+        return NextResponse.json(
+          { error: `Security Alert: Duplicate UTR already used on ${err.message.split(":")[1]}.` },
+          { status: 409 }
+        );
+      }
+      logError({
+        event: "fee_payment_error",
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return NextResponse.json({ error: "Payment failed" }, { status: 500 });
     }
-    console.error("Fee payment error:", err);
-    return NextResponse.json({ error: "Payment failed" }, { status: 500 });
-  }
+  });
 }
 
 export async function PATCH(req: NextRequest) {
-  try {
+  return observeApi({ route: "/api/fees/pay", method: "PATCH" }, async () => {
+    try {
     const session = await getSession();
     if (
       !session ||
@@ -401,8 +408,12 @@ export async function PATCH(req: NextRequest) {
       payment: updated.updatedPay,
       invoice: updated.updatedInv,
     });
-  } catch (err) {
-    console.error("Receipt reversal error:", err);
-    return NextResponse.json({ error: "Failed to reverse receipt." }, { status: 500 });
-  }
+    } catch (err) {
+      logError({
+        event: "fee_reversal_error",
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return NextResponse.json({ error: "Failed to reverse receipt." }, { status: 500 });
+    }
+  });
 }

@@ -3,6 +3,7 @@
  * Supports GEMINI_API_KEY or OPENAI_API_KEY when configured in .env,
  * with deterministic structured fallback when running offline/without keys.
  */
+import { fetchWithTimeout } from "../timeout";
 
 export interface QuestionPaperInput {
   className: string;
@@ -35,10 +36,11 @@ async function callGemini(prompt: string): Promise<string | null> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
       {
         method: "POST",
+        timeoutMs: 20_000,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
@@ -58,8 +60,9 @@ async function callOpenAI(prompt: string): Promise<string | null> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return null;
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await fetchWithTimeout("https://api.openai.com/v1/chat/completions", {
       method: "POST",
+      timeoutMs: 20_000,
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,

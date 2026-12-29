@@ -11,6 +11,8 @@ import {
   createS3PresignedPutUrl,
   isCloudStorageConfigured,
 } from "@/lib/storage";
+import { fetchWithTimeout } from "@/lib/timeout";
+import { logError, observeApi } from "@/lib/logger";
 
 async function resolveUploadDir(): Promise<string> {
   const configured = process.env.UPLOAD_DIR?.trim() || "/home/ubuntu/campuscore-uploads";
@@ -88,8 +90,9 @@ export async function POST(req: NextRequest) {
         contentType: file.type,
         category,
       });
-      const putRes = await fetch(presigned.uploadUrl, {
+      const putRes = await fetchWithTimeout(presigned.uploadUrl, {
         method: "PUT",
+        timeoutMs: 15_000,
         headers: { "Content-Type": file.type },
         body: buffer,
       });
@@ -113,7 +116,7 @@ export async function POST(req: NextRequest) {
     const url = `/api/uploads/${filename}`;
     return NextResponse.json({ mode: "LOCAL", url, publicUrl: url, key: filename });
   } catch (err) {
-    console.error("Upload error:", err);
+    logError({ event: "upload_error", error: err instanceof Error ? err.message : String(err) });
     return NextResponse.json({ error: "Upload failed" }, { status: 500 });
   }
 }

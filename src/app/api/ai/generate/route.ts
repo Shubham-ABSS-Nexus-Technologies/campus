@@ -4,6 +4,8 @@ import { requireAuth } from "@/lib/auth";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { fetchWithTimeout } from "@/lib/timeout";
+import { observeApi } from "@/lib/logger";
 
 function buildPrompt(mode: string, payload: Record<string, string>): string {
   if (mode === "LESSON_PLAN") {
@@ -26,7 +28,8 @@ function buildFallbackTemplate(mode: string, payload: Record<string, string>): s
 }
 
 export async function POST(req: NextRequest) {
-  try {
+  return observeApi({ route: "/api/ai/generate", method: "POST" }, async () => {
+    try {
     const session = await requireAuth([Role.TEACHER, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
     const modCheck = await assertSchoolModuleEnabled(schoolId, "AI_ASSISTANT");
@@ -51,10 +54,11 @@ export async function POST(req: NextRequest) {
 
     if (geminiKey) {
       try {
-        const res = await fetch(
+        const res = await fetchWithTimeout(
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
           {
             method: "POST",
+            timeoutMs: 20_000,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
           }
@@ -72,8 +76,9 @@ export async function POST(req: NextRequest) {
       }
     } else if (openaiKey) {
       try {
-        const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        const res = await fetchWithTimeout("https://api.openai.com/v1/chat/completions", {
           method: "POST",
+          timeoutMs: 20_000,
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${openaiKey}`,
@@ -121,5 +126,6 @@ export async function POST(req: NextRequest) {
       { error: msg },
       { status: msg === "UNAUTHORIZED" ? 401 : msg === "FORBIDDEN" ? 403 : 500 }
     );
-  }
+    }
+  });
 }

@@ -7,6 +7,7 @@ import { invalidateTenantCache } from "@/lib/tenant-cache";
 import { sendAbsentAlertEmail } from "@/lib/mail";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { getTeacherAccessScope } from "@/lib/security";
+import { logError, observeApi } from "@/lib/logger";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -29,7 +30,8 @@ const attendanceBatchSchema = z.object({
 });
 
 export async function GET(req: NextRequest) {
-  try {
+  return observeApi({ route: "/api/attendance", method: "GET" }, async () => {
+    try {
     const session = await requireAuth([Role.SCHOOL_ADMIN, Role.TEACHER]);
     const schoolId = assertTenantId(session.schoolId);
     const sectionId = req.nextUrl.searchParams.get("sectionId");
@@ -152,13 +154,15 @@ export async function GET(req: NextRequest) {
       dateRangeError,
       subjectId: cleanSubjectId,
     });
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+    } catch {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+  });
 }
 
 export async function POST(req: NextRequest) {
-  try {
+  return observeApi({ route: "/api/attendance", method: "POST" }, async () => {
+    try {
     const session = await requireAuth([Role.SCHOOL_ADMIN, Role.TEACHER]);
     const schoolId = assertTenantId(session.schoolId);
     const parsed = attendanceBatchSchema.safeParse(await req.json());
@@ -442,10 +446,14 @@ export async function POST(req: NextRequest) {
           ? `Attendance saved for ${savedCount} student(s). Instant absent alerts dispatched to ${absentAlerts.length} parent(s).`
           : `Attendance saved for all ${savedCount} students.`,
     });
-  } catch (err) {
-    console.error("Attendance POST error:", err);
-    return NextResponse.json({ error: "Failed to save attendance" }, { status: 500 });
-  }
+    } catch (err) {
+      logError({
+        event: "attendance_post_error",
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return NextResponse.json({ error: "Failed to save attendance" }, { status: 500 });
+    }
+  });
 }
 
 const modeSchema = z.object({

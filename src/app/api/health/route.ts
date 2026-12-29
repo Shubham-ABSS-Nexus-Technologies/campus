@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getApiLatencyStats } from "@/lib/logger";
+import { withTimeout } from "@/lib/timeout";
 
 const startedAt = Date.now();
 
@@ -9,13 +11,14 @@ export async function GET() {
 
   try {
     const dbStart = Date.now();
-    await prisma.$queryRaw`SELECT 1`;
+    await withTimeout(prisma.$queryRaw`SELECT 1`, 3_000, "db_health_ping");
     dbLatencyMs = Date.now() - dbStart;
     dbConnected = true;
   } catch {
     dbConnected = false;
   }
 
+  const latency = getApiLatencyStats();
   const status = dbConnected ? 200 : 503;
 
   return NextResponse.json(
@@ -24,6 +27,13 @@ export async function GET() {
       db: dbConnected,
       dbLatencyMs,
       uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+      apiLatency: {
+        sampleCount: latency.sampleCount,
+        p50Ms: latency.p50Ms,
+        p95Ms: latency.p95Ms,
+        p99Ms: latency.p99Ms,
+        errorRatePct: latency.errorRatePct,
+      },
       services: {
         webApp: "operational",
         database: dbConnected ? "operational" : "degraded",

@@ -1,6 +1,8 @@
 /**
  * Meta WhatsApp Cloud API Notification Client + [WHATSAPP_MOCK] Fallback
  */
+import { fetchWithTimeout } from "./timeout";
+import { logError, logInfo } from "./logger";
 
 export function isWhatsAppConfigured(): boolean {
   return Boolean(process.env.WHATSAPP_API_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
@@ -21,15 +23,17 @@ export async function sendWhatsAppMessage(params: {
   const cleanPhone = params.toPhone.replace(/[^0-9]/g, "");
 
   if (!token || !phoneId) {
-    console.info(
-      `[WHATSAPP_MOCK] To: +${cleanPhone} | Template: ${params.templateName} | Text: ${params.bodyText}`
-    );
+    logInfo({
+      event: "whatsapp_mock",
+      meta: { to: cleanPhone, templateName: params.templateName },
+    });
     return;
   }
 
   try {
-    const res = await fetch(`https://graph.facebook.com/v20.0/${phoneId}/messages`, {
+    const res = await fetchWithTimeout(`https://graph.facebook.com/v20.0/${phoneId}/messages`, {
       method: "POST",
+      timeoutMs: 8_000,
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
@@ -42,9 +46,9 @@ export async function sendWhatsAppMessage(params: {
       }),
     });
     if (!res.ok) {
-      console.error("[WHATSAPP_ERROR]", await res.text());
+      logError({ event: "whatsapp_api_error", status: res.status, error: (await res.text()).slice(0, 300) });
     }
   } catch (err) {
-    console.error("[WHATSAPP_EXCEPTION]", err);
+    logError({ event: "whatsapp_exception", error: err instanceof Error ? err.message : String(err) });
   }
 }

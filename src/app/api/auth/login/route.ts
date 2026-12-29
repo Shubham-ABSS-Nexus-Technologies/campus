@@ -7,6 +7,7 @@ import { ROLE_HOME_ROUTE } from "@/lib/rbac";
 import { classifyHost, getRequestHost, getRequestProto } from "@/lib/host";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
+import { logError, observeApi } from "@/lib/logger";
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -30,7 +31,8 @@ const ROLE_CODE_HOME: Record<string, string> = {
 };
 
 export async function POST(req: NextRequest) {
-  try {
+  return observeApi({ route: "/api/auth/login", method: "POST" }, async () => {
+    try {
     const ip = getClientIp(req.headers);
     const rl = checkRateLimit(`auth:${ip}`, 20, 60_000);
     if (!rl.allowed) {
@@ -266,8 +268,9 @@ export async function POST(req: NextRequest) {
     });
 
     return response;
-  } catch (err) {
-    console.error("Login error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+    } catch (err) {
+      logError({ event: "login_error", error: err instanceof Error ? err.message : String(err) });
+      return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    }
+  });
 }

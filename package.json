@@ -17,8 +17,10 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:sunrise": "npx tsx scripts/seed-sunrise-demo.ts",
+    "db:backup": "npx tsx scripts/backup-db.ts",
     "verify:prod": "npx tsx scripts/verify-production.ts",
-    "test:smoke": "npx tsx scripts/smoke-test.ts"
+    "test:smoke": "npx tsx scripts/smoke-test.ts",
+    "test:integration": "npx tsx scripts/integration-tests.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
