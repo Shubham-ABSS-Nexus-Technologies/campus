@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { isSafeHttpOrUploadUrl } from "@/lib/security";
 
 const hwSchema = z.object({
   sectionId: z.string().min(1),
@@ -40,15 +41,17 @@ export async function POST(req: NextRequest) {
     const schoolId = assertTenantId(session.schoolId);
     const parsed = hwSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+    if (!isSafeHttpOrUploadUrl(parsed.data.attachmentUrl)) {
+      return NextResponse.json({ error: "Invalid attachment URL protocol." }, { status: 400 });
+    }
 
-    const staff = await prisma.staffProfile.findFirst({
-      where: { schoolId, userId: session.userId },
-    });
-    const section = await prisma.section.findFirst({
-      where: { id: parsed.data.sectionId, schoolId },
-    });
-    if (!staff || !section) {
-      return NextResponse.json({ error: "Staff or Section not found" }, { status: 404 });
+    const [staff, section, subject] = await Promise.all([
+      prisma.staffProfile.findFirst({ where: { schoolId, userId: session.userId } }),
+      prisma.section.findFirst({ where: { id: parsed.data.sectionId, schoolId } }),
+      prisma.subject.findFirst({ where: { id: parsed.data.subjectId, schoolId } }),
+    ]);
+    if (!staff || !section || !subject) {
+      return NextResponse.json({ error: "Staff, Section, or Subject not found" }, { status: 404 });
     }
 
     const hw = await prisma.homework.create({
@@ -56,7 +59,7 @@ export async function POST(req: NextRequest) {
         schoolId,
         academicYearId: section.academicYearId,
         sectionId: section.id,
-        subjectId: parsed.data.subjectId,
+        subjectId: subject.id,
         teacherId: staff.id,
         title: parsed.data.title,
         description: parsed.data.description,
@@ -84,13 +87,27 @@ export async function PATCH(req: NextRequest) {
     if (!homeworkId) {
       return NextResponse.json({ error: "homeworkId is required" }, { status: 400 });
     }
+    if (!isSafeHttpOrUploadUrl(attachmentUrl)) {
+      return NextResponse.json({ error: "Invalid attachment URL protocol." }, { status: 400 });
+    }
 
     const student = await prisma.studentProfile.findFirst({
       where: { schoolId, userId: session.userId },
-      select: { id: true },
+      select: { id: true, sectionId: true },
     });
     if (!student) {
       return NextResponse.json({ error: "Student profile not found" }, { status: 404 });
+    }
+
+    const hw = await prisma.homework.findFirst({
+      where: { id: homeworkId, schoolId, sectionId: student.sectionId },
+      select: { id: true },
+    });
+    if (!hw) {
+      return NextResponse.json(
+        { error: "Forbidden: Homework does not belong to your class section." },
+        { status: 403 }
+      );
     }
 
     const submission = await prisma.homeworkSubmission.upsert({
@@ -135,6 +152,9 @@ export async function PUT(req: NextRequest) {
     };
 
     if (body.action === "EDIT_HOMEWORK" && body.homeworkId) {
+      if (!isSafeHttpOrUploadUrl(body.attachmentUrl)) {
+        return NextResponse.json({ error: "Invalid attachment URL protocol." }, { status: 400 });
+      }
       const staff =
         session.role === Role.TEACHER
           ? await prisma.staffProfile.findFirst({ where: { schoolId, userId: session.userId } })
@@ -165,17 +185,33 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: "submissionId is required" }, { status: 400 });
     }
 
-    const updated = await prisma.homeworkSubmission.updateMany({
-      where: { id: body.submissionId, schoolId },
+    const staff =
+      session.role === Role.TEACHER
+        ? await prisma.staffProfile.findFirst({ where: { schoolId, userId: session.userId }, select: { id: true } })
+        : null;
+
+    const submission = await prisma.homeworkSubmission.findFirst({
+      where: {
+        id: body.submissionId,
+        schoolId,
+        ...(staff ? { homework: { teacherId: staff.id } } : {}),
+      },
+      select: { id: true },
+    });
+    if (!submission) {
+      return NextResponse.json(
+        { error: "Submission not found or you do not own this assignment." },
+        { status: 403 }
+      );
+    }
+
+    await prisma.homeworkSubmission.update({
+      where: { id: submission.id },
       data: {
         status: body.status ?? "GRADED",
         ...(body.feedback !== undefined ? { feedback: body.feedback } : {}),
       },
     });
-
-    if (updated.count === 0) {
-      return NextResponse.json({ error: "Submission not found" }, { status: 404 });
-    }
 
     return NextResponse.json({ ok: true, message: "Submission graded." });
   } catch {

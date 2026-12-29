@@ -112,7 +112,27 @@ export async function DELETE(req: NextRequest) {
     const id = req.nextUrl.searchParams.get("id");
     if (!id) return NextResponse.json({ error: "Missing structure id" }, { status: 400 });
 
-    await prisma.feeStructure.deleteMany({ where: { id, schoolId } });
+    const existing = await prisma.feeStructure.findFirst({
+      where: { id, schoolId },
+      select: { id: true, classLevelId: true, feeHeadId: true, amount: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Fee structure not found" }, { status: 404 });
+    }
+
+    await prisma.feeStructure.delete({ where: { id: existing.id } });
+    await recordAuditLog({
+      schoolId,
+      userId: session.userId,
+      action: "DELETE",
+      entityType: "FEE_STRUCTURE",
+      entityId: existing.id,
+      previousData: {
+        classLevelId: existing.classLevelId,
+        feeHeadId: existing.feeHeadId,
+        amount: Number(existing.amount),
+      },
+    });
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Failed to delete fee structure" }, { status: 400 });

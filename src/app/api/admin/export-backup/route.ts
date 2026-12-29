@@ -11,7 +11,23 @@ export async function GET() {
 
     const [school, users, classLevels, attendanceRecords, feeInvoices, examMarks] =
       await Promise.all([
-        prisma.school.findUnique({ where: { id: schoolId } }),
+        prisma.school.findUnique({
+          where: { id: schoolId },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            board: true,
+            affiliationNo: true,
+            email: true,
+            phone: true,
+            address: true,
+            city: true,
+            institutionType: true,
+            subscriptionPlan: true,
+            createdAt: true,
+          },
+        }),
         prisma.user.findMany({
           where: { schoolId },
           select: {
@@ -52,6 +68,7 @@ export async function GET() {
     return new NextResponse(JSON.stringify(payload, null, 2), {
       headers: {
         "Content-Type": "application/json",
+        "Cache-Control": "no-store, private",
         "Content-Disposition": `attachment; filename="campuscore-backup-${school?.slug ?? schoolId}.json"`,
       },
     });

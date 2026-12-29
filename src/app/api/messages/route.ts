@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
+import { escapeHtml } from "@/lib/security";
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,11 +17,25 @@ export async function POST(req: NextRequest) {
 
     const recipient = await prisma.user.findFirst({
       where: { id: String(recipientId), schoolId, isActive: true },
-      select: { id: true, email: true, name: true },
+      select: { id: true, email: true, name: true, role: true },
     });
     if (!recipient) {
       return NextResponse.json({ error: "Recipient not found in your institution." }, { status: 404 });
     }
+
+    if (
+      (session.role === Role.STUDENT || session.role === Role.PARENT) &&
+      recipient.role !== Role.TEACHER &&
+      recipient.role !== Role.SCHOOL_ADMIN
+    ) {
+      return NextResponse.json(
+        { error: "Forbidden: Students and Parents can only message Teachers or School Admin." },
+        { status: 403 }
+      );
+    }
+
+    const cleanSubject = String(subject).trim().slice(0, 200);
+    const cleanBody = String(body).trim().slice(0, 3000);
 
     const message = await prisma.directMessage.create({
       data: {
@@ -27,15 +43,15 @@ export async function POST(req: NextRequest) {
         senderId: session.userId,
         recipientId: recipient.id,
         studentId: studentId ? String(studentId) : null,
-        subject: String(subject).trim(),
-        body: String(body).trim(),
+        subject: cleanSubject,
+        body: cleanBody,
       },
     });
 
     void sendEmail({
       to: recipient.email,
-      subject: `New CampusCore Message: ${subject}`,
-      html: `<p>Hello <strong>${recipient.name}</strong>,</p><p>You have received a new message from <strong>${session.name}</strong>:</p><blockquote style="border-left:3px solid #dc2626;padding-left:12px;color:#334155;">${body}</blockquote>`,
+      subject: `New CampusCore Message: ${cleanSubject}`,
+      html: `<p>Hello <strong>${escapeHtml(recipient.name)}</strong>,</p><p>You have received a new message from <strong>${escapeHtml(session.name)}</strong>:</p><blockquote style="border-left:3px solid #dc2626;padding-left:12px;color:#334155;">${escapeHtml(cleanBody)}</blockquote>`,
     });
 
     return NextResponse.json({ message }, { status: 201 });

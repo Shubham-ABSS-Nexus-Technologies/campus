@@ -46,10 +46,35 @@ export async function POST(req: NextRequest) {
         transactionRef: razorpay_order_id,
         ...(targetIds.length > 0 ? { invoiceId: { in: targetIds } } : {}),
       },
-      include: { invoice: true },
+      include: {
+        invoice: {
+          include: {
+            student: {
+              select: {
+                userId: true,
+                parents: { select: { parent: { select: { userId: true } } } },
+              },
+            },
+          },
+        },
+      },
     });
     if (pendingList.length === 0) {
       return NextResponse.json({ error: "Payment intent not found" }, { status: 404 });
+    }
+
+    if (session.role === Role.STUDENT) {
+      const ownsAll = pendingList.every((p) => p.invoice.student.userId === session.userId);
+      if (!ownsAll) {
+        return NextResponse.json({ error: "Forbidden: Not your fee invoice." }, { status: 403 });
+      }
+    } else if (session.role === Role.PARENT) {
+      const ownsAll = pendingList.every((p) =>
+        p.invoice.student.parents.some((rel) => rel.parent.userId === session.userId)
+      );
+      if (!ownsAll) {
+        return NextResponse.json({ error: "Forbidden: Student is not linked to your parent account." }, { status: 403 });
+      }
     }
 
     const unsettled = pendingList.filter((p) => p.status !== PaymentStatus.SUCCESS);

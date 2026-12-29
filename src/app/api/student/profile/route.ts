@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
+import { isSafeHttpOrUploadUrl } from "@/lib/security";
 
 const updateProfileSchema = z.object({
   phone: z.string().trim().max(20).nullable().optional(),
@@ -22,6 +23,9 @@ export async function PATCH(req: NextRequest) {
     }
 
     const d = parsed.data;
+    if (!isSafeHttpOrUploadUrl(d.photoUrl)) {
+      return NextResponse.json({ error: "Invalid profile photo URL." }, { status: 400 });
+    }
     const cleanPhone = d.phone ? d.phone.trim() : null;
     if (cleanPhone && !/^[0-9+\-\s]{8,18}$/.test(cleanPhone)) {
       return NextResponse.json({ error: "Please enter a valid 10-digit phone number." }, { status: 400 });

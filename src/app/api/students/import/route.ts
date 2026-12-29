@@ -1,8 +1,15 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { Gender, Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
+import { checkStudentSeatLimit } from "@/lib/plan-limits";
+import { recordAuditLog } from "@/lib/audit";
+
+function generateTempPassword(): string {
+  return `Campus@${crypto.randomBytes(2).toString("hex").toUpperCase()}26`;
+}
 
 /**
  * Bulk CSV Student Import
@@ -34,10 +41,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "CSV must include header + at least 1 row" }, { status: 400 });
     }
 
-    const passwordHash = await hashPassword("Demo@123");
     const dataRows = lines.slice(1);
+    const seatCheck = await checkStudentSeatLimit(schoolId, dataRows.length);
+    if (!seatCheck.allowed) {
+      return NextResponse.json({ error: seatCheck.message }, { status: 402 });
+    }
+
     let importedCount = 0;
     const errors: string[] = [];
+    const credentials: Array<{ name: string; email: string; tempPassword: string }> = [];
 
     const lastRollAgg = await prisma.studentProfile.aggregate({
       where: { schoolId, sectionId: section.id },
@@ -60,6 +72,9 @@ export async function POST(req: NextRequest) {
           : genderRaw?.toUpperCase() === "OTHER"
           ? Gender.OTHER
           : Gender.MALE;
+
+      const tempPassword = generateTempPassword();
+      const passwordHash = await hashPassword(tempPassword);
 
       try {
         await prisma.$transaction(async (tx) => {
@@ -93,14 +108,27 @@ export async function POST(req: NextRequest) {
           });
         });
         importedCount += 1;
+        credentials.push({
+          name: `${firstName} ${lastName}`,
+          email: email.toLowerCase(),
+          tempPassword,
+        });
       } catch {
         errors.push(`Row ${i + 2}: Duplicate email (${email}) or invalid date`);
       }
     }
 
-    return NextResponse.json({ importedCount, errors });
-  } catch (err) {
-    console.error("CSV import error:", err);
-    return NextResponse.json({ error: "Bulk import failed" }, { status: 500 });
+    await recordAuditLog({
+      schoolId,
+      userId: session.userId,
+      action: "CREATE",
+      entityType: "STUDENTS_CSV_IMPORTED",
+      entityId: section.id,
+      newData: { importedCount, errorCount: errors.length },
+    });
+
+    return NextResponse.json({ importedCount, errors, credentials });
+  } catch {
+    return NextResponse.json({ error: "Import failed" }, { status: 400 });
   }
 }

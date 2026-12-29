@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
+import { decryptField, maskAadhaar } from "@/lib/crypto";
 
 export async function GET() {
   try {
@@ -21,7 +22,28 @@ export async function GET() {
       feeInvoices,
       notices,
     ] = await Promise.all([
-      prisma.school.findUnique({ where: { id: schoolId } }),
+      prisma.school.findUnique({
+        where: { id: schoolId },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          customDomain: true,
+          board: true,
+          affiliationNo: true,
+          email: true,
+          phone: true,
+          address: true,
+          city: true,
+          state: true,
+          pincode: true,
+          institutionType: true,
+          subscriptionPlan: true,
+          studentCap: true,
+          enabledModules: true,
+          createdAt: true,
+        },
+      }),
       prisma.academicYear.findMany({ where: { schoolId } }),
       prisma.classLevel.findMany({ where: { schoolId } }),
       prisma.section.findMany({ where: { schoolId } }),
@@ -32,6 +54,15 @@ export async function GET() {
       prisma.feeInvoice.findMany({ where: { schoolId } }),
       prisma.notice.findMany({ where: { schoolId } }),
     ]);
+
+    const safeStudents = students.map(({ aadhaarEncrypted, ...rest }) => ({
+      ...rest,
+      maskedAadhaar: maskAadhaar(decryptField(aadhaarEncrypted)),
+    }));
+    const safeStaff = staff.map(({ salaryEncrypted, ...rest }) => ({
+      ...rest,
+      hasSalaryRecord: Boolean(salaryEncrypted),
+    }));
 
     await recordAuditLog({
       schoolId,
@@ -49,8 +80,8 @@ export async function GET() {
       classes,
       sections,
       subjects,
-      students,
-      staff,
+      students: safeStudents,
+      staff: safeStaff,
       parents,
       feeInvoices,
       notices,
@@ -60,6 +91,7 @@ export async function GET() {
       status: 200,
       headers: {
         "Content-Type": "application/json",
+        "Cache-Control": "no-store, private",
         "Content-Disposition": `attachment; filename="campuscore-backup-${school?.slug ?? "tenant"}-${new Date()
           .toISOString()
           .slice(0, 10)}.json"`,

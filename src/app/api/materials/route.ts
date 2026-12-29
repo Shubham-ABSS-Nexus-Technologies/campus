@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { isSafeHttpOrUploadUrl } from "@/lib/security";
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,6 +12,9 @@ export async function POST(req: NextRequest) {
 
     if (!classLevelId || !title || !fileUrl) {
       return NextResponse.json({ error: "classLevelId, title, and fileUrl are required." }, { status: 400 });
+    }
+    if (!isSafeHttpOrUploadUrl(String(fileUrl))) {
+      return NextResponse.json({ error: "Invalid fileUrl protocol. Only https:// or uploaded files are allowed." }, { status: 400 });
     }
 
     const material = await prisma.studyMaterial.create({

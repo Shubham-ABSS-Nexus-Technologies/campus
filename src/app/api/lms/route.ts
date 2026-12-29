@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { isSafeHttpOrUploadUrl } from "@/lib/security";
 
 export async function POST(req: NextRequest) {
   try {
@@ -10,15 +11,18 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     if (body.action === "MARK_COMPLETE") {
-      const student = await prisma.studentProfile.findFirst({
-        where: { schoolId, userId: session.userId },
-      });
-      if (!student) return NextResponse.json({ error: "Student profile not found" }, { status: 404 });
+      const [student, lesson] = await Promise.all([
+        prisma.studentProfile.findFirst({ where: { schoolId, userId: session.userId } }),
+        prisma.lmsLesson.findFirst({ where: { id: String(body.lessonId ?? ""), schoolId }, select: { id: true } }),
+      ]);
+      if (!student || !lesson) {
+        return NextResponse.json({ error: "Student profile or lesson not found" }, { status: 404 });
+      }
 
       await prisma.lmsProgress.upsert({
-        where: { lessonId_studentId: { lessonId: body.lessonId, studentId: student.id } },
+        where: { lessonId_studentId: { lessonId: lesson.id, studentId: student.id } },
         update: {},
-        create: { schoolId, lessonId: body.lessonId, studentId: student.id },
+        create: { schoolId, lessonId: lesson.id, studentId: student.id },
       });
       return NextResponse.json({ ok: true });
     }
@@ -42,11 +46,16 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "CREATE_CHAPTER") {
-      const count = await prisma.lmsChapter.count({ where: { schoolId, courseId: body.courseId } });
+      const course = await prisma.lmsCourse.findFirst({
+        where: { id: String(body.courseId ?? ""), schoolId },
+        select: { id: true },
+      });
+      if (!course) return NextResponse.json({ error: "Course not found" }, { status: 404 });
+      const count = await prisma.lmsChapter.count({ where: { schoolId, courseId: course.id } });
       const chapter = await prisma.lmsChapter.create({
         data: {
           schoolId,
-          courseId: body.courseId,
+          courseId: course.id,
           title: body.title,
           orderIndex: count + 1,
         },
@@ -55,11 +64,19 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "CREATE_LESSON") {
-      const count = await prisma.lmsLesson.count({ where: { schoolId, chapterId: body.chapterId } });
+      if (!isSafeHttpOrUploadUrl(body.contentUrl)) {
+        return NextResponse.json({ error: "Invalid lesson contentUrl protocol." }, { status: 400 });
+      }
+      const chapter = await prisma.lmsChapter.findFirst({
+        where: { id: String(body.chapterId ?? ""), schoolId },
+        select: { id: true },
+      });
+      if (!chapter) return NextResponse.json({ error: "Chapter not found" }, { status: 404 });
+      const count = await prisma.lmsLesson.count({ where: { schoolId, chapterId: chapter.id } });
       const lesson = await prisma.lmsLesson.create({
         data: {
           schoolId,
-          chapterId: body.chapterId,
+          chapterId: chapter.id,
           title: body.title,
           contentType: body.contentType ?? "PDF",
           contentUrl: body.contentUrl || null,

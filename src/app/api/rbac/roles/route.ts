@@ -39,30 +39,48 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (body.action === "UPDATE_ROLE") {
+      const roleDefId = String(body.roleDefId ?? "");
       const updated = await prisma.roleDefinition.updateMany({
-        where: { id: body.roleDefId, schoolId },
+        where: { id: roleDefId, schoolId },
         data: {
           ...(typeof body.isEnabled === "boolean" ? { isEnabled: body.isEnabled } : {}),
           ...(Array.isArray(body.permissions) ? { permissions: body.permissions } : {}),
         },
       });
+      if (updated.count === 0) {
+        return NextResponse.json({ error: "Role definition not found in this school." }, { status: 404 });
+      }
       await recordAuditLog({
         schoolId,
         userId: session.userId,
         action: "UPDATE",
         entityType: "ROLE_DEFINITION",
-        entityId: body.roleDefId,
+        entityId: roleDefId,
         newData: { isEnabled: body.isEnabled, permissions: body.permissions },
       });
       return NextResponse.json({ updated });
     }
 
     if (body.action === "ASSIGN_USER_ROLE") {
+      const targetUserId = String(body.userId ?? "");
+      const targetRoleDefId = String(body.roleDefId ?? "");
+
+      const [targetUser, targetRoleDef] = await Promise.all([
+        prisma.user.findFirst({ where: { id: targetUserId, schoolId }, select: { id: true } }),
+        prisma.roleDefinition.findFirst({ where: { id: targetRoleDefId, schoolId }, select: { id: true } }),
+      ]);
+      if (!targetUser || !targetRoleDef) {
+        return NextResponse.json(
+          { error: "Forbidden: User or Role Definition does not belong to your institution." },
+          { status: 403 }
+        );
+      }
+
       const assignment = await prisma.userRoleAssignment.upsert({
         where: {
           userId_roleDefId: {
-            userId: body.userId,
-            roleDefId: body.roleDefId,
+            userId: targetUser.id,
+            roleDefId: targetRoleDef.id,
           },
         },
         update: {
@@ -71,8 +89,8 @@ export async function PATCH(req: NextRequest) {
         },
         create: {
           schoolId,
-          userId: body.userId,
-          roleDefId: body.roleDefId,
+          userId: targetUser.id,
+          roleDefId: targetRoleDef.id,
           branchId: schoolId,
           departmentName: body.departmentName || null,
           isPrimary: Boolean(body.isPrimary),
@@ -84,7 +102,7 @@ export async function PATCH(req: NextRequest) {
         action: "CREATE",
         entityType: "USER_ROLE_ASSIGNMENT",
         entityId: assignment.id,
-        newData: { userId: body.userId, roleDefId: body.roleDefId },
+        newData: { userId: targetUser.id, roleDefId: targetRoleDef.id },
       });
       return NextResponse.json({ assignment }, { status: 201 });
     }

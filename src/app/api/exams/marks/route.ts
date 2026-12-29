@@ -5,6 +5,7 @@ import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { calculateCbseGrade } from "@/lib/grading";
 import { recordAuditLog } from "@/lib/audit";
+import { getTeacherAccessScope } from "@/lib/security";
 
 const marksEntrySchema = z.object({
   examScheduleId: z.string().min(1),
@@ -34,6 +35,19 @@ export async function GET(req: NextRequest) {
     });
     if (!schedule) {
       return NextResponse.json({ error: "Schedule not found" }, { status: 404 });
+    }
+    if (session.role === Role.TEACHER) {
+      const scope = await getTeacherAccessScope(schoolId, session.userId);
+      const allowed =
+        scope.classTeacherClassLevelIds.has(schedule.classLevelId) ||
+        (scope.assignedClassLevelIds.has(schedule.classLevelId) &&
+          scope.assignedSubjectIds.has(schedule.subjectId));
+      if (!allowed) {
+        return NextResponse.json(
+          { error: "Forbidden: You can only view marks for classes or subjects you teach." },
+          { status: 403 }
+        );
+      }
     }
 
     const [students, existingMarks] = await Promise.all([
@@ -88,6 +102,19 @@ export async function POST(req: NextRequest) {
     });
     if (!schedule) {
       return NextResponse.json({ error: "Schedule not found" }, { status: 404 });
+    }
+    if (session.role === Role.TEACHER) {
+      const scope = await getTeacherAccessScope(schoolId, session.userId);
+      const allowed =
+        scope.classTeacherClassLevelIds.has(schedule.classLevelId) ||
+        (scope.assignedClassLevelIds.has(schedule.classLevelId) &&
+          scope.assignedSubjectIds.has(schedule.subjectId));
+      if (!allowed) {
+        return NextResponse.json(
+          { error: "Forbidden: You can only enter marks for classes or subjects assigned to you." },
+          { status: 403 }
+        );
+      }
     }
 
     await prisma.$transaction(async (tx) => {

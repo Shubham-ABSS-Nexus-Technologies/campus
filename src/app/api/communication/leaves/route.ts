@@ -83,12 +83,32 @@ export async function PATCH(req: NextRequest) {
     const { id, status } = await req.json();
 
     const existing = await prisma.leaveApplication.findFirst({
-      where: { id, schoolId },
+      where: { id: String(id ?? ""), schoolId },
       include: { applicant: { select: { email: true, name: true } } },
     });
+    if (!existing) {
+      return NextResponse.json({ error: "Leave request not found." }, { status: 404 });
+    }
+
+    const canManageStaffHr =
+      session.role === Role.SCHOOL_ADMIN || hasActivePermission(session, "hr.manage");
+
+    if (existing.applicantUserId === session.userId) {
+      return NextResponse.json(
+        { error: "Security Alert: You cannot approve or reject your own leave application." },
+        { status: 403 }
+      );
+    }
+
+    if (!canManageStaffHr && !existing.studentId) {
+      return NextResponse.json(
+        { error: "Forbidden: Teachers can only approve student leave requests, not staff leaves." },
+        { status: 403 }
+      );
+    }
 
     await prisma.leaveApplication.updateMany({
-      where: { id, schoolId },
+      where: { id: existing.id, schoolId },
       data: {
         status: status as ApprovalStatus,
         reviewedById: session.userId,

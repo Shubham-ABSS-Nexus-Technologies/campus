@@ -6,6 +6,7 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 import { invalidateTenantCache } from "@/lib/tenant-cache";
 import { sendAbsentAlertEmail } from "@/lib/mail";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
+import { getTeacherAccessScope } from "@/lib/security";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -52,6 +53,36 @@ export async function GET(req: NextRequest) {
     });
     if (!section) {
       return NextResponse.json({ error: "Section not found" }, { status: 404 });
+    }
+
+    if (cleanSubjectId) {
+      const subject = await prisma.subject.findFirst({
+        where: { id: cleanSubjectId, schoolId },
+        select: { id: true },
+      });
+      if (!subject) {
+        return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+      }
+    }
+
+    if (session.role === Role.TEACHER) {
+      const scope = await getTeacherAccessScope(schoolId, session.userId);
+      if (!scope.assignedSectionIds.has(section.id)) {
+        return NextResponse.json(
+          { error: "Forbidden: You are not assigned to this class section." },
+          { status: 403 }
+        );
+      }
+      if (
+        cleanSubjectId &&
+        !scope.classTeacherClassLevelIds.has(section.classLevelId) &&
+        !scope.assignedSubjectIds.has(cleanSubjectId)
+      ) {
+        return NextResponse.json(
+          { error: "Forbidden: You are not assigned to mark attendance for this subject." },
+          { status: 403 }
+        );
+      }
     }
 
     const sessionStartStr = section.academicYear.startDate.toISOString().slice(0, 10);
@@ -152,6 +183,36 @@ export async function POST(req: NextRequest) {
     });
     if (!section) {
       return NextResponse.json({ error: "Section not found" }, { status: 404 });
+    }
+
+    if (cleanSubjectId) {
+      const subject = await prisma.subject.findFirst({
+        where: { id: cleanSubjectId, schoolId },
+        select: { id: true },
+      });
+      if (!subject) {
+        return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+      }
+    }
+
+    if (session.role === Role.TEACHER) {
+      const scope = await getTeacherAccessScope(schoolId, session.userId);
+      if (!scope.assignedSectionIds.has(section.id)) {
+        return NextResponse.json(
+          { error: "Forbidden: You are not assigned to mark attendance for this class section." },
+          { status: 403 }
+        );
+      }
+      if (
+        cleanSubjectId &&
+        !scope.classTeacherClassLevelIds.has(section.classLevelId) &&
+        !scope.assignedSubjectIds.has(cleanSubjectId)
+      ) {
+        return NextResponse.json(
+          { error: "Forbidden: You are not assigned to mark attendance for this subject." },
+          { status: 403 }
+        );
+      }
     }
 
     const sessionStartStr = section.academicYear.startDate.toISOString().slice(0, 10);
