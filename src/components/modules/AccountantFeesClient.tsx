@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
+import { useDebounce } from "@/hooks/useDebounce";
 import { MonthlyFeeCalendar } from "@/components/fees/MonthlyFeeCalendar";
 import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
 import {
@@ -183,6 +184,7 @@ export function AccountantFeesClient({
 
   // Student Lookup & Counter Desk State
   const [studentSearch, setStudentSearch] = useState("");
+  const debouncedStudentSearch = useDebounce(studentSearch, 200);
   const [classFilter, setClassFilter] = useState("ALL");
   const [studentFinderShowAll, setStudentFinderShowAll] = useState(false);
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id ?? "");
@@ -283,6 +285,7 @@ export function AccountantFeesClient({
   const [showAnnualEstimate, setShowAnnualEstimate] = useState(false);
   const [fullYearMode, setFullYearMode] = useState<"CLASS" | "STUDENT">("CLASS");
   const [fullYearStudentQuery, setFullYearStudentQuery] = useState("");
+  const debouncedFullYearQuery = useDebounce(fullYearStudentQuery, 200);
   const [fullYearStudentId, setFullYearStudentId] = useState(students[0]?.id ?? "");
   const [fullYearDueDate, setFullYearDueDate] = useState(
     new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10)
@@ -305,9 +308,11 @@ export function AccountantFeesClient({
   });
   const [schStudentClassFilter, setSchStudentClassFilter] = useState("ALL");
   const [schStudentQuery, setSchStudentQuery] = useState("");
+  const debouncedSchStudentQuery = useDebounce(schStudentQuery, 200);
   const [schListClassFilter, setSchListClassFilter] = useState("ALL");
   const [schListTypeFilter, setSchListTypeFilter] = useState<"ALL" | "PERCENTAGE" | "FIXED">("ALL");
   const [schListQuery, setSchListQuery] = useState("");
+  const debouncedSchListQuery = useDebounce(schListQuery, 200);
 
   // Bill Format Settings State
   const [templateSaving, setTemplateSaving] = useState(false);
@@ -315,12 +320,14 @@ export function AccountantFeesClient({
 
   // School-wide invoice & Collections filters
   const [invoiceSearch, setInvoiceSearch] = useState("");
+  const debouncedInvoiceSearch = useDebounce(invoiceSearch, 200);
   const [invoiceStatusFilter, setInvoiceStatusFilter] = useState("ALL");
   const [collectionPreset, setCollectionPreset] = useState<"TODAY" | "THIS_MONTH" | "ALL" | "CUSTOM">("ALL");
   const [collectionModeFilter, setCollectionModeFilter] = useState<string>("ALL");
   const [collectionFromDate, setCollectionFromDate] = useState(new Date().toISOString().slice(0, 10));
   const [collectionToDate, setCollectionToDate] = useState(new Date().toISOString().slice(0, 10));
   const [collectionSearch, setCollectionSearch] = useState("");
+  const debouncedCollectionSearch = useDebounce(collectionSearch, 200);
 
   // Due & Fee Reports Tab State
   const [reportYearFilter, setReportYearFilter] = useState<string>("ALL");
@@ -328,6 +335,7 @@ export function AccountantFeesClient({
   const [reportClassFilter, setReportClassFilter] = useState("ALL");
   const [reportStatusFilter, setReportStatusFilter] = useState<"WITH_DUE" | "OVERDUE" | "PAID_FULL" | "ALL">("WITH_DUE");
   const [reportSearch, setReportSearch] = useState("");
+  const debouncedReportSearch = useDebounce(reportSearch, 200);
   const [reportMinDue, setReportMinDue] = useState("");
   const [reportSort, setReportSort] = useState<"DUE_DESC" | "NAME_ASC" | "CLASS_ASC" | "PENDING_DESC">("DUE_DESC");
   const [reportShowAll, setReportShowAll] = useState(false);
@@ -533,7 +541,7 @@ export function AccountantFeesClient({
   }, [students, invoices, todayIso, reportYearFilter, currentYearObj, studentDueMap]);
 
   const filteredReportStudents = useMemo(() => {
-    const q = reportSearch.trim().toLowerCase();
+    const q = debouncedReportSearch.trim().toLowerCase();
     const minDueNum = Number(reportMinDue || 0);
     const list = studentReportRows.filter((r) => {
       if (reportClassFilter !== "ALL" && r.student.classLevelId !== reportClassFilter) return false;
@@ -558,7 +566,7 @@ export function AccountantFeesClient({
       return a.student.fullName.localeCompare(b.student.fullName);
     });
     return list;
-  }, [studentReportRows, reportClassFilter, reportStatusFilter, reportSearch, reportMinDue, reportSort]);
+  }, [studentReportRows, reportClassFilter, reportStatusFilter, debouncedReportSearch, reportMinDue, reportSort]);
 
   const reportTotals = useMemo(() => {
     return filteredReportStudents.reduce(
@@ -619,7 +627,7 @@ export function AccountantFeesClient({
   }, [studentReportRows]);
 
   const filteredStudents = useMemo(() => {
-    const q = studentSearch.trim().toLowerCase();
+    const q = debouncedStudentSearch.trim().toLowerCase();
     return students.filter((s) => {
       if (classFilter !== "ALL" && s.classLevelId !== classFilter) return false;
       if (!q) return true;
@@ -631,7 +639,7 @@ export function AccountantFeesClient({
         String(s.rollNumber).includes(q)
       );
     });
-  }, [students, studentSearch, classFilter]);
+  }, [students, debouncedStudentSearch, classFilter]);
 
   const selectedStudent = students.find((s) => s.id === selectedStudentId) ?? filteredStudents[0] ?? null;
   const selectedStudentInvoices = useMemo(
@@ -657,7 +665,7 @@ export function AccountantFeesClient({
   );
 
   const schPickStudents = useMemo(() => {
-    const q = schStudentQuery.trim().toLowerCase();
+    const q = debouncedSchStudentQuery.trim().toLowerCase();
     return students.filter((s) => {
       if (schStudentClassFilter !== "ALL" && s.classLevelId !== schStudentClassFilter) return false;
       if (!q) return true;
@@ -668,12 +676,12 @@ export function AccountantFeesClient({
         String(s.rollNumber).includes(q)
       );
     });
-  }, [students, schStudentClassFilter, schStudentQuery]);
+  }, [students, schStudentClassFilter, debouncedSchStudentQuery]);
 
   const schSelectedStudent = studentMetaById.get(schForm.studentId) ?? null;
 
   const filteredConcessions = useMemo(() => {
-    const q = schListQuery.trim().toLowerCase();
+    const q = debouncedSchListQuery.trim().toLowerCase();
     return concessions.filter((c) => {
       const stu = studentMetaById.get(c.studentId);
       if (schListClassFilter !== "ALL" && stu?.classLevelId !== schListClassFilter) return false;
@@ -686,7 +694,7 @@ export function AccountantFeesClient({
         (stu?.className ?? "").toLowerCase().includes(q)
       );
     });
-  }, [concessions, studentMetaById, schListClassFilter, schListTypeFilter, schListQuery]);
+  }, [concessions, studentMetaById, schListClassFilter, schListTypeFilter, debouncedSchListQuery]);
   const selectedStudentTotals = selectedStudent
     ? studentDueMap.get(selectedStudent.id) ?? {
         billed: 0,
@@ -775,7 +783,7 @@ export function AccountantFeesClient({
   });
 
   const filteredAllInvoices = useMemo(() => {
-    const q = invoiceSearch.trim().toLowerCase();
+    const q = debouncedInvoiceSearch.trim().toLowerCase();
     return invoices.filter((inv) => {
       if (reportYearFilter !== "ALL" && inv.academicYearId && inv.academicYearId !== reportYearFilter) return false;
       if (invoiceStatusFilter !== "ALL" && inv.status !== invoiceStatusFilter) return false;
@@ -787,10 +795,10 @@ export function AccountantFeesClient({
         inv.title.toLowerCase().includes(q)
       );
     });
-  }, [invoices, invoiceSearch, invoiceStatusFilter, reportYearFilter]);
+  }, [invoices, debouncedInvoiceSearch, invoiceStatusFilter, reportYearFilter]);
 
   const filteredCollections = useMemo(() => {
-    const q = collectionSearch.trim().toLowerCase();
+    const q = debouncedCollectionSearch.trim().toLowerCase();
     const monthPrefix = todayIso.slice(0, 7);
     return payments.filter((p) => {
       const pDate = p.paidAt.slice(0, 10);
@@ -817,7 +825,7 @@ export function AccountantFeesClient({
     collectionFromDate,
     collectionToDate,
     collectionModeFilter,
-    collectionSearch,
+    debouncedCollectionSearch,
     todayIso,
   ]);
 
@@ -839,7 +847,7 @@ export function AccountantFeesClient({
   );
   const modeBreakdown = useMemo(() => {
     const base: Record<string, number> = {};
-    if (collectionPreset === "ALL" && collectionModeFilter === "ALL" && !collectionSearch.trim() && allTimeCollectionSummary) {
+    if (collectionPreset === "ALL" && collectionModeFilter === "ALL" && !debouncedCollectionSearch.trim() && allTimeCollectionSummary) {
       for (const [k, v] of Object.entries(allTimeCollectionSummary.modeBreakdown)) {
         base[k] = v + (sessionCollectedDelta.byMode[k] ?? 0);
       }
@@ -856,7 +864,7 @@ export function AccountantFeesClient({
     filteredCollections,
     collectionPreset,
     collectionModeFilter,
-    collectionSearch,
+    debouncedCollectionSearch,
     allTimeCollectionSummary,
     sessionCollectedDelta,
   ]);
@@ -1044,7 +1052,7 @@ export function AccountantFeesClient({
   }
 
   const fullYearPickerStudents = useMemo(() => {
-    const q = fullYearStudentQuery.trim().toLowerCase();
+    const q = debouncedFullYearQuery.trim().toLowerCase();
     return students
       .filter((s) => {
         if (bulkForm.classLevelId !== "ALL" && s.classLevelId !== bulkForm.classLevelId) return false;
@@ -1056,7 +1064,7 @@ export function AccountantFeesClient({
         );
       })
       .slice(0, 60);
-  }, [students, bulkForm.classLevelId, fullYearStudentQuery]);
+  }, [students, bulkForm.classLevelId, debouncedFullYearQuery]);
 
   const effectiveFullYearStudentId = useMemo(() => {
     if (fullYearPickerStudents.some((s) => s.id === fullYearStudentId)) {
@@ -1756,10 +1764,12 @@ export function AccountantFeesClient({
     }
   }
 
-  async function handleUploadBillTemplate(file: File) {
+  async function handleUploadBillTemplate(rawFile: File) {
     setTemplateUploading(true);
     setErrMsg("");
     try {
+      const { convertImageToWebp } = await import("@/lib/image-client");
+      const file = await convertImageToWebp(rawFile, { maxDimension: 1400, quality: 0.86 });
       const fd = new FormData();
       fd.append("file", file);
       const res = await fetch("/api/upload/branding", { method: "POST", body: fd });
@@ -3971,6 +3981,8 @@ export function AccountantFeesClient({
                     <img
                       src={billFormat.templateUrl}
                       alt="Uploaded Bill Format Preview"
+                      loading="lazy"
+                      decoding="async"
                       className="mt-3 max-h-28 rounded-lg border border-slate-200 object-contain bg-white p-1"
                     />
                   )}

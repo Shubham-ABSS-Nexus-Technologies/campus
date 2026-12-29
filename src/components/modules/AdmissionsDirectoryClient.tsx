@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { UserPlus, Upload, Search, CheckCircle, Pencil, Eye, KeyRound, GraduationCap, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { StudentExcelImportBox } from "./StudentExcelImportBox";
 import { showTopToast } from "@/lib/toast";
+import { useDebounce } from "@/hooks/useDebounce";
 
 interface EnquiryRow {
   id: string;
@@ -47,6 +48,7 @@ export function AdmissionsDirectoryClient({
   const [students, setStudents] = useState(initialStudents);
   const [enquiries, setEnquiries] = useState(initialEnquiries);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 200);
   const [sectionFilter, setSectionFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [msg, setMsg] = useState("");
@@ -81,14 +83,17 @@ export function AdmissionsDirectoryClient({
     "firstName,lastName,email,dob,gender,bloodGroup\nAarav,Sharma,aarav.s@greenwood.edu.in,2012-03-10,MALE,A+\nMeera,Nair,meera.n@greenwood.edu.in,2012-07-21,FEMALE,O+"
   );
 
-  const filteredStudents = students.filter((s) => {
-    const matchesSection = !sectionFilter || s.sectionId === sectionFilter;
-    const matchesStatus = statusFilter === "ALL" || s.status === statusFilter;
-    const matchesSearch =
-      !search ||
-      `${s.firstName} ${s.lastName} ${s.admissionNumber} ${s.email}`.toLowerCase().includes(search.toLowerCase());
-    return matchesSection && matchesStatus && matchesSearch;
-  });
+  const filteredStudents = useMemo(() => {
+    const q = debouncedSearch.trim().toLowerCase();
+    return students.filter((s) => {
+      const matchesSection = !sectionFilter || s.sectionId === sectionFilter;
+      const matchesStatus = statusFilter === "ALL" || s.status === statusFilter;
+      const matchesSearch =
+        !q ||
+        `${s.firstName} ${s.lastName} ${s.admissionNumber} ${s.email}`.toLowerCase().includes(q);
+      return matchesSection && matchesStatus && matchesSearch;
+    });
+  }, [students, sectionFilter, statusFilter, debouncedSearch]);
 
   function openEditStudent(s: StudentRow) {
     setEditingStudent(s);

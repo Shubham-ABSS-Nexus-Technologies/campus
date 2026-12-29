@@ -12,6 +12,7 @@ import { getRequestHost } from "@/lib/host";
 import { provisionSchoolDefaults } from "@/lib/school-defaults";
 import { recordAuditLog } from "@/lib/audit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
+import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const leadSchema = z.object({
   schoolName: z.string().min(3),
@@ -25,14 +26,27 @@ const leadSchema = z.object({
   notes: z.string().optional(),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     await requireAuth([Role.SUPER_ADMIN]);
-    const leads = await prisma.demoLead.findMany({
-      where: { NOT: { designation: "Live Sandbox Visitor" } },
-      orderBy: { createdAt: "desc" },
+    const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
+      defaultLimit: 100,
+      maxLimit: 500,
     });
-    return NextResponse.json({ leads });
+    const where = { NOT: { designation: "Live Sandbox Visitor" } };
+    const [total, leads] = await Promise.all([
+      prisma.demoLead.count({ where }),
+      prisma.demoLead.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
+    ]);
+    return NextResponse.json({
+      leads,
+      pagination: buildPaginationMeta(page, limit, total),
+    });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

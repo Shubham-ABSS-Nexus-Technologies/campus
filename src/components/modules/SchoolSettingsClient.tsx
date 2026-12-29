@@ -185,7 +185,7 @@ export function SchoolSettingsClient({
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1 shadow">
                     {form.logoUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={form.logoUrl} alt={form.name} className="h-full w-full rounded-full object-contain" />
+                      <img src={form.logoUrl} alt={form.name} loading="lazy" decoding="async" className="h-full w-full rounded-full object-contain" />
                     ) : (
                       <span className="text-[10px] font-bold text-slate-400">LOGO</span>
                     )}

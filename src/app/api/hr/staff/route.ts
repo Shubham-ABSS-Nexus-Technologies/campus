@@ -7,6 +7,7 @@ import { hashPassword } from "@/lib/password";
 import { decryptField, encryptField } from "@/lib/crypto";
 import { logAudit } from "@/lib/audit";
 import { ROLE_PRESETS_25 } from "@/lib/role-presets";
+import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const createStaffSchema = z.object({
   name: z.string().trim().min(2, "Full Name must be at least 2 characters."),
@@ -36,23 +37,33 @@ function inferBaseRole(roleCode?: string, fallback: Role = Role.TEACHER): Role {
   return Role.TEACHER;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth();
     if (!hasActivePermission(session, "hr.manage")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
-
-    const staff = await prisma.staffProfile.findMany({
-      where: { schoolId },
-      include: {
-        user: { select: { id: true, name: true, email: true, phone: true, role: true, isActive: true } },
-        assignedSubjects: { include: { classLevel: true, subject: true } },
-        classTeacherOf: { include: { classLevel: true } },
-      },
-      orderBy: { employeeCode: "asc" },
+    const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
+      defaultLimit: 100,
+      maxLimit: 500,
     });
+
+    const where = { schoolId };
+    const [total, staff] = await Promise.all([
+      prisma.staffProfile.count({ where }),
+      prisma.staffProfile.findMany({
+        where,
+        include: {
+          user: { select: { id: true, name: true, email: true, phone: true, role: true, isActive: true } },
+          assignedSubjects: { include: { classLevel: true, subject: true } },
+          classTeacherOf: { include: { classLevel: true } },
+        },
+        orderBy: { employeeCode: "asc" },
+        skip,
+        take: limit,
+      }),
+    ]);
 
     const formatted = staff.map((st) => ({
       ...st,
@@ -60,7 +71,10 @@ export async function GET() {
       salaryEncrypted: undefined,
     }));
 
-    return NextResponse.json({ staff: formatted });
+    return NextResponse.json({
+      staff: formatted,
+      pagination: buildPaginationMeta(page, limit, total),
+    });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

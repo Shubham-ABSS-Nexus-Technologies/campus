@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { UserPlus, Users, Search } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { useDebounce } from "@/hooks/useDebounce";
 
 interface ParentRow {
   id: string;
@@ -24,6 +25,7 @@ export function AdminParentsClient({
 }) {
   const [parents, setParents] = useState(initialParents);
   const [query, setQuery] = useState("");
+  const debouncedQuery = useDebounce(query, 200);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -32,15 +34,16 @@ export function AdminParentsClient({
   const [relationship, setRelationship] = useState("FATHER");
   const [msg, setMsg] = useState("");
 
-  const filtered = parents.filter((p) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      p.name.toLowerCase().includes(q) ||
-      p.email.toLowerCase().includes(q) ||
-      p.children.some((c) => c.name.toLowerCase().includes(q))
+  const filtered = useMemo(() => {
+    const q = debouncedQuery.trim().toLowerCase();
+    if (!q) return parents;
+    return parents.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.email.toLowerCase().includes(q) ||
+        p.children.some((c) => c.name.toLowerCase().includes(q))
     );
-  });
+  }, [parents, debouncedQuery]);
 
   async function registerParent(e: React.FormEvent) {
     e.preventDefault();

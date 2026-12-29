@@ -302,57 +302,97 @@ export async function POST(req: NextRequest) {
     const now = new Date();
 
     const absentAlerts: string[] = [];
-    let savedCount = 0;
+    const validRecords = records.filter((r) => r.status !== null);
+    const savedCount = validRecords.length;
+
+    // Batch fetch existing attendance rows in 1 query (eliminates N+1 findFirst loop)
+    const existingRows = await prisma.attendanceRecord.findMany({
+      where: {
+        schoolId,
+        date: targetDate,
+        subjectId: cleanSubjectId,
+        studentId: { in: validRecords.map((r) => r.studentId) },
+      },
+      select: { id: true, studentId: true },
+    });
+    const existingByStudentId = new Map(existingRows.map((row) => [row.studentId, row.id]));
+
+    const toCreate: Array<{
+      schoolId: string;
+      academicYearId: string;
+      sectionId: string;
+      studentId: string;
+      subjectId: string | null;
+      date: Date;
+      status: AttendanceStatus;
+      lateMinutes: number | null;
+      markedById: string;
+      remarks: string | undefined;
+      alertSentAt: Date | null;
+    }> = [];
+
+    const toUpdate: Array<{
+      id: string;
+      status: AttendanceStatus;
+      lateMinutes: number | null;
+      remarks: string | undefined;
+      isAbsent: boolean;
+    }> = [];
+
+    for (const r of validRecords) {
+      if (r.status === null) continue;
+      const isAbsent = r.status === AttendanceStatus.ABSENT;
+      const lateMins = r.status === AttendanceStatus.LATE ? (r.lateMinutes ?? null) : null;
+      const existingId = existingByStudentId.get(r.studentId);
+
+      if (existingId) {
+        toUpdate.push({
+          id: existingId,
+          status: r.status,
+          lateMinutes: lateMins,
+          remarks: r.remarks,
+          isAbsent,
+        });
+      } else {
+        toCreate.push({
+          schoolId,
+          academicYearId: section.academicYearId,
+          sectionId,
+          studentId: r.studentId,
+          subjectId: cleanSubjectId,
+          date: targetDate,
+          status: r.status,
+          lateMinutes: lateMins,
+          markedById: session.userId,
+          remarks: r.remarks,
+          alertSentAt: isAbsent ? now : null,
+        });
+      }
+
+      if (isAbsent) {
+        absentAlerts.push(r.studentId);
+      }
+    }
 
     await prisma.$transaction(async (tx) => {
-      for (const r of records) {
-        if (r.status === null) continue;
-        const existingRec = await tx.attendanceRecord.findFirst({
-          where: {
-            schoolId,
-            studentId: r.studentId,
-            date: targetDate,
-            subjectId: cleanSubjectId,
-          },
-          select: { id: true },
-        });
-
-        savedCount++;
-        const isAbsent = r.status === AttendanceStatus.ABSENT;
-        const lateMins = r.status === AttendanceStatus.LATE ? (r.lateMinutes ?? null) : null;
-
-        if (existingRec) {
-          await tx.attendanceRecord.update({
-            where: { id: existingRec.id },
-            data: {
-              status: r.status,
-              lateMinutes: lateMins,
-              markedById: session.userId,
-              remarks: r.remarks,
-              ...(isAbsent ? { alertSentAt: now } : {}),
-            },
-          });
-        } else {
-          await tx.attendanceRecord.create({
-            data: {
-              schoolId,
-              academicYearId: section.academicYearId,
-              sectionId,
-              studentId: r.studentId,
-              subjectId: cleanSubjectId,
-              date: targetDate,
-              status: r.status,
-              lateMinutes: lateMins,
-              markedById: session.userId,
-              remarks: r.remarks,
-              alertSentAt: isAbsent ? now : null,
-            },
-          });
-        }
-
-        if (isAbsent) {
-          absentAlerts.push(r.studentId);
-        }
+      if (toCreate.length > 0) {
+        await tx.attendanceRecord.createMany({ data: toCreate });
+      }
+      if (toUpdate.length > 0) {
+        await Promise.all(
+          toUpdate.map((u) =>
+            tx.attendanceRecord.update({
+              where: { id: u.id },
+              data: {
+                status: u.status,
+                lateMinutes: u.lateMinutes,
+                markedById: session.userId,
+                remarks: u.remarks,
+                ...(u.isAbsent ? { alertSentAt: now } : {}),
+              },
+            })
+          )
+        );
       }
     });
 

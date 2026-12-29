@@ -3,6 +3,7 @@
 import React, { useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
+import { convertImageToWebp } from "@/lib/image-client";
 
 export function FileUploadButton({
   label = "Upload File",
@@ -18,12 +19,13 @@ export function FileUploadButton({
   const [err, setErr] = useState("");
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const rawFile = e.target.files?.[0];
+    if (!rawFile) return;
     setErr("");
     setUploading(true);
 
     try {
+      const file = await convertImageToWebp(rawFile);
       const metaRes = await fetch("/api/upload", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

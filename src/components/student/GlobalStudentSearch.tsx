@@ -122,6 +122,8 @@ export function GlobalStudentSearch({ role }: { role: string }) {
                     <img
                       src={st.photoUrl}
                       alt={st.name}
+                      loading="lazy"
+                      decoding="async"
                       className="h-7 w-7 rounded-full object-cover border border-slate-200 shrink-0"
                     />
                   ) : (

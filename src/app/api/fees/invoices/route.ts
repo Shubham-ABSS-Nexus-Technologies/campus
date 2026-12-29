@@ -5,6 +5,7 @@ import { getSession, hasActivePermission, requireAuth } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
+import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const createInvoiceSchema = z.object({
   studentId: z.string().min(1),
@@ -24,10 +25,14 @@ const createInvoiceSchema = z.object({
     .optional(),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth([Role.ACCOUNTANT, Role.SCHOOL_ADMIN, Role.PARENT, Role.STUDENT]);
     const schoolId = assertTenantId(session.schoolId);
+    const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
+      defaultLimit: 100,
+      maxLimit: 500,
+    });
 
     let studentIdsFilter: string[] | undefined;
     if (session.role === Role.PARENT) {
@@ -43,20 +48,30 @@ export async function GET() {
       studentIdsFilter = stu ? [stu.id] : [];
     }
 
-    const invoices = await prisma.feeInvoice.findMany({
-      where: {
-        schoolId,
-        ...(studentIdsFilter ? { studentId: { in: studentIdsFilter } } : {}),
-      },
-      include: {
-        student: { include: { section: { include: { classLevel: true } } } },
-        items: { include: { feeHead: true } },
-        payments: { where: { status: "SUCCESS" }, orderBy: { paidAt: "desc" } },
-      },
-      orderBy: { createdAt: "desc" },
-    });
+    const where = {
+      schoolId,
+      ...(studentIdsFilter ? { studentId: { in: studentIdsFilter } } : {}),
+    };
 
-    return NextResponse.json({ invoices });
+    const [total, invoices] = await Promise.all([
+      prisma.feeInvoice.count({ where }),
+      prisma.feeInvoice.findMany({
+        where,
+        include: {
+          student: { include: { section: { include: { classLevel: true } } } },
+          items: { include: { feeHead: true } },
+          payments: { where: { status: "SUCCESS" }, orderBy: { paidAt: "desc" } },
+        },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
+    ]);
+
+    return NextResponse.json({
+      invoices,
+      pagination: buildPaginationMeta(page, limit, total),
+    });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

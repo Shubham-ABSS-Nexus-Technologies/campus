@@ -353,6 +353,8 @@ export function RolesPageClient() {
                 <img
                   src={activeRole.image}
                   alt={activeRole.imageAlt}
+                  loading="lazy"
+                  decoding="async"
                   className="h-64 sm:h-80 w-full object-cover"
                 />
               </div>
@@ -400,6 +402,8 @@ export function RolesPageClient() {
                         <img
                           src={r.image}
                           alt={r.imageAlt}
+                          loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
                       </div>
@@ -441,6 +445,8 @@ export function RolesPageClient() {
                     <img
                       src="/images/marketing/about-security.jpg"
                       alt="Role-based security and tenant isolation"
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                   </div>

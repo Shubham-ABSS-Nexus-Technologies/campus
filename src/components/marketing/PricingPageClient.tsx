@@ -397,6 +397,8 @@ export function PricingPageClient() {
                 <img
                   src="/images/marketing/pricing-principal.jpg"
                   alt="Indian school principal and trustee reviewing annual digital budget"
+                  loading="lazy"
+                  decoding="async"
                   className="h-72 sm:h-80 w-full object-cover transition-transform duration-700 hover:scale-105"
                 />
               </div>
@@ -754,6 +756,8 @@ export function PricingPageClient() {
               <img
                 src="/images/marketing/pricing-onboarding.jpg"
                 alt="Indian school administrative staff completing smooth onboarding"
+                loading="lazy"
+                decoding="async"
                 className="h-72 sm:h-80 w-full object-cover transition-transform duration-700 hover:scale-105"
               />
               <div className="p-6 space-y-1.5">
@@ -829,6 +833,8 @@ export function PricingPageClient() {
                 <img
                   src="/images/marketing/pricing-multibranch.jpg"
                   alt="Aerial view of modern multi-building Indian school and college campus"
+                  loading="lazy"
+                  decoding="async"
                   className="h-64 lg:h-full w-full object-cover"
                 />
               </div>

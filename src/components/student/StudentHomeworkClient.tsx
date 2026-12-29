@@ -5,6 +5,7 @@ import { CheckCircle2, Clock, ExternalLink, FileText, MessageSquareQuote, Paperc
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
 import { FileUploadButton } from "@/components/ui/FileUploadButton";
 import { showTopToast } from "@/lib/toast";
+import { useDebounce } from "@/hooks/useDebounce";
 
 export interface StudentHomeworkRow {
   id: string;
@@ -29,6 +30,7 @@ export function StudentHomeworkClient({
 }) {
   const [hwList, setHwList] = useState(initialHomeworks);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 200);
   const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "SUBMITTED">("ALL");
   const [hwNotes, setHwNotes] = useState<Record<string, string>>({});
   const [hwFiles, setHwFiles] = useState<Record<string, string>>({});
@@ -38,14 +40,14 @@ export function StudentHomeworkClient({
   const submittedCount = hwList.filter((h) => h.submitted).length;
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     return hwList.filter((h) => {
       if (statusFilter === "PENDING" && h.submitted) return false;
       if (statusFilter === "SUBMITTED" && !h.submitted) return false;
       if (!q) return true;
       return `${h.title} ${h.description} ${h.subjectName}`.toLowerCase().includes(q);
     });
-  }, [hwList, search, statusFilter]);
+  }, [hwList, debouncedSearch, statusFilter]);
 
   async function submitHomework(homeworkId: string) {
     setSubmittingId(homeworkId);

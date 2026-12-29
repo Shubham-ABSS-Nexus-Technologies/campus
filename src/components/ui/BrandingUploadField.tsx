@@ -3,6 +3,7 @@
 import React, { useRef, useState } from "react";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { Button, Input } from "@/components/ui/primitives";
+import { convertImageToWebp } from "@/lib/image-client";
 
 interface BrandingUploadFieldProps {
   label: string;
@@ -24,11 +25,12 @@ export function BrandingUploadField({
   const [error, setError] = useState("");
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const rawFile = e.target.files?.[0];
+    if (!rawFile) return;
     setError("");
     setUploading(true);
     try {
+      const file = await convertImageToWebp(rawFile, { maxDimension: 1200, quality: 0.86 });
       const fd = new FormData();
       fd.append("file", file);
       const res = await fetch("/api/upload/branding", {
@@ -85,7 +87,7 @@ export function BrandingUploadField({
       {value && (
         <div className="relative inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-1.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={value} alt={label} className={`rounded ${previewClassName}`} />
+          <img src={value} alt={label} loading="lazy" decoding="async" className={`rounded ${previewClassName}`} />
           <button
             type="button"
             onClick={() => onChange("")}

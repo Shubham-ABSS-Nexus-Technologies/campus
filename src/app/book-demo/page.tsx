@@ -94,6 +94,8 @@ export default function BookDemoPage() {
               <img
                 src="/images/marketing/hero-campus.jpg"
                 alt="School principal reviewing CampusCore ERP"
+                loading="lazy"
+                decoding="async"
                 className="h-56 w-full object-cover"
               />
             </div>

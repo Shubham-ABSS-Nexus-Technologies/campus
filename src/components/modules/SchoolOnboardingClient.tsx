@@ -425,7 +425,7 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-white p-0.5">
                         {s.logoUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={s.logoUrl} alt={s.name} className="h-full w-full rounded-full object-contain" />
+                          <img src={s.logoUrl} alt={s.name} loading="lazy" decoding="async" className="h-full w-full rounded-full object-contain" />
                         ) : (
                           <span className="text-[10px] font-bold text-slate-400">
                             {s.name.slice(0, 2).toUpperCase()}

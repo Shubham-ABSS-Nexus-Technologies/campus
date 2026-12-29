@@ -146,7 +146,7 @@ export default async function SchoolAdminDashboard() {
               <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-white p-1.5 shadow-xs">
                 {schoolBrand.logoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={schoolBrand.logoUrl} alt={schoolBrand.name} className="h-full w-full rounded-full object-contain" />
+                  <img src={schoolBrand.logoUrl} alt={schoolBrand.name} loading="lazy" decoding="async" className="h-full w-full rounded-full object-contain" />
                 ) : (
                   <span className="text-[11px] font-bold text-slate-400">No Logo</span>
                 )}
@@ -154,7 +154,7 @@ export default async function SchoolAdminDashboard() {
               {schoolBrand.loginBgUrl && (
                 <div className="hidden sm:block h-14 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-200">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={schoolBrand.loginBgUrl} alt="Login Background" className="h-full w-full object-cover" />
+                  <img src={schoolBrand.loginBgUrl} alt="Login Background" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                 </div>
               )}
               <div className="min-w-0 space-y-1">

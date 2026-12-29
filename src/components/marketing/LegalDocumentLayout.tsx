@@ -151,6 +151,8 @@ export function LegalDocumentLayout({
                 <img
                   src="/images/marketing/legal-governance.jpg"
                   alt="School trust legal and compliance governance review"
+                  loading="lazy"
+                  decoding="async"
                   className="h-40 w-full object-cover"
                 />
                 <div className="p-5 space-y-3">

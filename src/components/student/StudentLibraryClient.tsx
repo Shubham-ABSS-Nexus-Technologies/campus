@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { BookOpen, History, Search, AlertTriangle } from "lucide-react";
 import { StudentTabs } from "./StudentTabs";
 import { Badge, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { useDebounce } from "@/hooks/useDebounce";
 
 interface IssuedBookRow {
   id: string;
@@ -36,6 +37,7 @@ export function StudentLibraryClient({
 }) {
   const [activeTab, setActiveTab] = useState("issued");
   const [query, setQuery] = useState("");
+  const debouncedQuery = useDebounce(query, 200);
   const [categoryFilter, setCategoryFilter] = useState("ALL");
 
   const activeIssues = issues.filter((i) => i.status !== "RETURNED");
@@ -47,7 +49,7 @@ export function StudentLibraryClient({
   );
 
   const filteredCatalog = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = debouncedQuery.trim().toLowerCase();
     return catalog.filter((b) => {
       const matchCat = categoryFilter === "ALL" || b.category === categoryFilter;
       const matchQuery =
@@ -57,7 +59,7 @@ export function StudentLibraryClient({
         b.isbn.toLowerCase().includes(q);
       return matchCat && matchQuery;
     });
-  }, [catalog, query, categoryFilter]);
+  }, [catalog, debouncedQuery, categoryFilter]);
 
   const tabs = [
     { id: "issued", label: "Currently Issued", badge: activeIssues.length || undefined },

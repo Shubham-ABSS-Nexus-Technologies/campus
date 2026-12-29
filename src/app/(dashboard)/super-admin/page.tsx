@@ -59,7 +59,7 @@ export default async function SuperAdminDashboard() {
             <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-white p-1.5 shadow-xs">
               {platformBrand.logoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={platformBrand.logoUrl} alt={platformBrand.platformName} className="h-full w-full rounded-full object-contain" />
+                <img src={platformBrand.logoUrl} alt={platformBrand.platformName} loading="lazy" decoding="async" className="h-full w-full rounded-full object-contain" />
               ) : (
                 <ShieldCheck className="h-7 w-7 text-rose-700" />
               )}
@@ -67,7 +67,7 @@ export default async function SuperAdminDashboard() {
             {platformBrand.loginBgUrl && (
               <div className="hidden sm:block h-14 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-200">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={platformBrand.loginBgUrl} alt="Platform Login Background" className="h-full w-full object-cover" />
+                <img src={platformBrand.loginBgUrl} alt="Platform Login Background" loading="lazy" decoding="async" className="h-full w-full object-cover" />
               </div>
             )}
             <div className="min-w-0 space-y-1">

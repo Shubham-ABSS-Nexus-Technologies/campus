@@ -5,6 +5,7 @@ import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
 import { logAudit } from "@/lib/audit";
+import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const leaveSchema = z.object({
   studentId: z.string().optional(),
@@ -13,25 +14,39 @@ const leaveSchema = z.object({
   reason: z.string().min(4),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth();
     const schoolId = assertTenantId(session.schoolId);
-
-    const isStaff = session.role === Role.TEACHER || session.role === Role.SCHOOL_ADMIN;
-    const leaves = await prisma.leaveApplication.findMany({
-      where: {
-        schoolId,
-        ...(isStaff ? {} : { applicantUserId: session.userId }),
-      },
-      include: {
-        applicant: { select: { name: true } },
-        student: true,
-      },
-      orderBy: { createdAt: "desc" },
+    const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
+      defaultLimit: 50,
+      maxLimit: 300,
     });
 
-    return NextResponse.json({ leaves });
+    const isStaff = session.role === Role.TEACHER || session.role === Role.SCHOOL_ADMIN;
+    const where = {
+      schoolId,
+      ...(isStaff ? {} : { applicantUserId: session.userId }),
+    };
+
+    const [total, leaves] = await Promise.all([
+      prisma.leaveApplication.count({ where }),
+      prisma.leaveApplication.findMany({
+        where,
+        include: {
+          applicant: { select: { name: true } },
+          student: true,
+        },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
+    ]);
+
+    return NextResponse.json({
+      leaves,
+      pagination: buildPaginationMeta(page, limit, total),
+    });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { useDebounce } from "@/hooks/useDebounce";
 import {
   AlertTriangle,
   BookOpen,
@@ -59,9 +60,11 @@ export function AdminLibraryClient({
   const [issues, setIssues] = useState(initialIssues);
 
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 200);
   const [catFilter, setCatFilter] = useState("ALL");
   const [issueTab, setIssueTab] = useState<"ACTIVE" | "OVERDUE" | "RETURNED">("ACTIVE");
   const [borrowerSearch, setBorrowerSearch] = useState("");
+  const debouncedBorrowerSearch = useDebounce(borrowerSearch, 200);
 
   const [bookForm, setBookForm] = useState({
     isbn: "",
@@ -85,19 +88,19 @@ export function AdminLibraryClient({
   );
 
   const filteredBooks = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     return books.filter((b) => {
       if (catFilter !== "ALL" && b.category !== catFilter) return false;
       if (!q) return true;
       return `${b.title} ${b.author} ${b.isbn} ${b.category}`.toLowerCase().includes(q);
     });
-  }, [books, search, catFilter]);
+  }, [books, debouncedSearch, catFilter]);
 
   const filteredBorrowers = useMemo(() => {
-    const q = borrowerSearch.trim().toLowerCase();
+    const q = debouncedBorrowerSearch.trim().toLowerCase();
     if (!q) return borrowers;
     return borrowers.filter((u) => `${u.name} ${u.role}`.toLowerCase().includes(q));
-  }, [borrowers, borrowerSearch]);
+  }, [borrowers, debouncedBorrowerSearch]);
 
   const todayStr = new Date().toISOString().slice(0, 10);
 

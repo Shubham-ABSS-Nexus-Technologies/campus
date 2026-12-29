@@ -144,6 +144,7 @@ export function AboutPageClient() {
               <img
                 src="/images/marketing/about-campus.jpg"
                 alt="Modern Indian K-12 school and college campus courtyard"
+                decoding="async"
                 className="h-56 sm:h-64 w-full object-cover"
               />
             </div>
@@ -152,6 +153,8 @@ export function AboutPageClient() {
               <img
                 src="/images/marketing/about-security.jpg"
                 alt="Encrypted cloud data security shield"
+                loading="lazy"
+                decoding="async"
                 className="h-36 w-full object-cover"
               />
             </div>
@@ -160,6 +163,8 @@ export function AboutPageClient() {
               <img
                 src="/images/marketing/about-trust.jpg"
                 alt="School director partnership meeting"
+                loading="lazy"
+                decoding="async"
                 className="h-36 w-full object-cover"
               />
             </div>
@@ -214,6 +219,8 @@ export function AboutPageClient() {
               <img
                 src="/images/marketing/about-team.jpg"
                 alt="CampusCore engineering and onboarding team"
+                loading="lazy"
+                decoding="async"
                 className="h-72 sm:h-96 w-full object-cover"
               />
             </div>
@@ -322,6 +329,8 @@ export function AboutPageClient() {
               <img
                 src="/images/marketing/about-security.jpg"
                 alt={activePillar.title}
+                loading="lazy"
+                decoding="async"
                 className="h-64 w-full object-cover"
               />
             </div>
@@ -348,6 +357,8 @@ export function AboutPageClient() {
                 <img
                   src="/images/marketing/about-trust.jpg"
                   alt="School onboarding handshake"
+                  loading="lazy"
+                  decoding="async"
                   className="h-56 w-full object-cover"
                 />
               </div>

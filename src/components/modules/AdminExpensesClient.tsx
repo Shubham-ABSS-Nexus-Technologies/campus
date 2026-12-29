@@ -6,6 +6,7 @@ import { Download, Plus, Printer, Receipt, Search, Trash2 } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { formatCurrencyINR, toSafeCsvCell } from "@/lib/utils";
 import { showTopToast } from "@/lib/toast";
+import { useDebounce } from "@/hooks/useDebounce";
 
 export function AdminExpensesClient({
   totalRevenue,
@@ -22,6 +23,7 @@ export function AdminExpensesClient({
   const [busy, setBusy] = useState(false);
 
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 200);
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -35,7 +37,7 @@ export function AdminExpensesClient({
   });
 
   const filteredExpenses = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     return expenses.filter((ex) => {
       if (categoryFilter !== "ALL" && ex.category !== categoryFilter) return false;
       if (fromDate && ex.expenseDate < fromDate) return false;
@@ -43,7 +45,7 @@ export function AdminExpensesClient({
       if (!q) return true;
       return `${ex.title} ${ex.vendor} ${ex.category}`.toLowerCase().includes(q);
     });
-  }, [expenses, search, categoryFilter, fromDate, toDate]);
+  }, [expenses, debouncedSearch, categoryFilter, fromDate, toDate]);
 
   async function addExpense(e: React.FormEvent) {
     e.preventDefault();

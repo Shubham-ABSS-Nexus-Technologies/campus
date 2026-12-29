@@ -309,6 +309,8 @@ export function FeaturesPageClient() {
                           <img
                             src={item.image}
                             alt={item.imageAlt}
+                            loading="lazy"
+                            decoding="async"
                             className="h-56 sm:h-64 w-full object-cover hover:scale-105 transition-transform duration-500"
                           />
                         </div>
@@ -317,6 +319,8 @@ export function FeaturesPageClient() {
                           <img
                             src={item.secondaryImage}
                             alt={item.secondaryAlt ?? item.title}
+                            loading="lazy"
+                            decoding="async"
                             className="h-56 sm:h-64 w-full object-cover hover:scale-105 transition-transform duration-500"
                           />
                         </div>
@@ -327,6 +331,8 @@ export function FeaturesPageClient() {
                         <img
                           src={item.image}
                           alt={item.imageAlt}
+                          loading="lazy"
+                          decoding="async"
                           className="h-64 sm:h-72 w-full object-cover hover:scale-105 transition-transform duration-500"
                         />
                       </div>

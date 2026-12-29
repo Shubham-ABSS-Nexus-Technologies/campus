@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { Award, Download, Plus, Search, Trash2 } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
 import { toSafeCsvCell } from "@/lib/utils";
+import { useDebounce } from "@/hooks/useDebounce";
 
 interface StudentMetaRow {
   id: string;
@@ -39,9 +40,11 @@ export function ConcessionsClient({
   const [concessions, setConcessions] = useState(initialConcessions);
   const [pickClass, setPickClass] = useState("ALL");
   const [pickQuery, setPickQuery] = useState("");
+  const debouncedPickQuery = useDebounce(pickQuery, 200);
   const [listClass, setListClass] = useState("ALL");
   const [listType, setListType] = useState<"ALL" | "PERCENTAGE" | "FIXED">("ALL");
   const [listQuery, setListQuery] = useState("");
+  const debouncedListQuery = useDebounce(listQuery, 200);
 
   const [form, setForm] = useState({
     studentId: students[0]?.id ?? "",
@@ -54,7 +57,7 @@ export function ConcessionsClient({
   const [busy, setBusy] = useState(false);
 
   const pickStudents = useMemo(() => {
-    const q = pickQuery.trim().toLowerCase();
+    const q = debouncedPickQuery.trim().toLowerCase();
     return students.filter((s) => {
       if (pickClass !== "ALL" && s.classLevelId !== pickClass) return false;
       if (!q) return true;
@@ -65,12 +68,12 @@ export function ConcessionsClient({
         String(s.rollNumber).includes(q)
       );
     });
-  }, [students, pickClass, pickQuery]);
+  }, [students, pickClass, debouncedPickQuery]);
 
   const selectedStudent = students.find((s) => s.id === form.studentId) ?? null;
 
   const filteredList = useMemo(() => {
-    const q = listQuery.trim().toLowerCase();
+    const q = debouncedListQuery.trim().toLowerCase();
     return concessions.filter((c) => {
       if (listClass !== "ALL" && c.classLevelId !== listClass) return false;
       if (listType !== "ALL" && c.discountType !== listType) return false;
@@ -82,7 +85,7 @@ export function ConcessionsClient({
         c.title.toLowerCase().includes(q)
       );
     });
-  }, [concessions, listClass, listType, listQuery]);
+  }, [concessions, listClass, listType, debouncedListQuery]);
 
   async function addConcession(e: React.FormEvent) {
     e.preventDefault();

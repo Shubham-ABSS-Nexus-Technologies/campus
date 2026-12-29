@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { ShieldAlert } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
+import { useDebounce } from "@/hooks/useDebounce";
 
 interface LogRow {
   id: string;
@@ -19,15 +20,18 @@ interface LogRow {
 export function AuditLogsClient({ logs }: { logs: LogRow[] }) {
   const [entityFilter, setEntityFilter] = useState("");
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 200);
 
   const entityTypes = Array.from(new Set(logs.map((l) => l.entityType)));
-  const filtered = logs.filter((l) => {
-    const matchType = !entityFilter || l.entityType === entityFilter;
-    const matchSearch =
-      !search ||
-      `${l.actor} ${l.entityType} ${l.reason}`.toLowerCase().includes(search.toLowerCase());
-    return matchType && matchSearch;
-  });
+  const filtered = useMemo(() => {
+    const q = debouncedSearch.trim().toLowerCase();
+    return logs.filter((l) => {
+      const matchType = !entityFilter || l.entityType === entityFilter;
+      const matchSearch =
+        !q || `${l.actor} ${l.entityType} ${l.reason}`.toLowerCase().includes(q);
+      return matchType && matchSearch;
+    });
+  }, [logs, entityFilter, debouncedSearch]);
 
   return (
     <Card>

@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { Building2, Download, Edit3, ExternalLink, GraduationCap, MapPin, Plus, Search, Trash2, X } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { useDebounce } from "@/hooks/useDebounce";
 
 interface AlumniRow {
   id: string;
@@ -28,6 +29,7 @@ export function AlumniDirectoryClient({
 }) {
   const [alumni, setAlumni] = useState(initialAlumni);
   const [query, setQuery] = useState("");
+  const debouncedQuery = useDebounce(query, 200);
   const [yearFilter, setYearFilter] = useState("ALL");
   const [cityFilter, setCityFilter] = useState("ALL");
 
@@ -58,7 +60,7 @@ export function AlumniDirectoryClient({
   );
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = debouncedQuery.trim().toLowerCase();
     return alumni.filter((a) => {
       if (yearFilter !== "ALL" && String(a.graduationYear) !== yearFilter) return false;
       if (cityFilter !== "ALL" && a.city !== cityFilter) return false;
@@ -67,7 +69,7 @@ export function AlumniDirectoryClient({
         .toLowerCase()
         .includes(q);
     });
-  }, [alumni, query, yearFilter, cityFilter]);
+  }, [alumni, debouncedQuery, yearFilter, cityFilter]);
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();

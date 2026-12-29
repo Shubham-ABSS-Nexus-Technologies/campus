@@ -272,6 +272,8 @@ export function DemoPortalClient({
               <img
                 src="/images/marketing/hero-campus.jpg"
                 alt="Sunrise Public School CampusCore Live Demo Environment"
+                loading="lazy"
+                decoding="async"
                 className="h-44 sm:h-52 w-full rounded-xl object-cover"
               />
             </div>

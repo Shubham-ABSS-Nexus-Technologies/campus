@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const noticeSchema = z.object({
   title: z.string().trim().min(3),
@@ -12,19 +13,32 @@ const noticeSchema = z.object({
   targetSectionId: z.string().optional().nullable(),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth();
     const schoolId = assertTenantId(session.schoolId);
-    const notices = await prisma.notice.findMany({
-      where: { schoolId },
-      include: {
-        publishedBy: { select: { name: true, role: true } },
-        targetSection: { include: { classLevel: { select: { name: true } } } },
-      },
-      orderBy: [{ isPinned: "desc" }, { publishedAt: "desc" }],
+    const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
+      defaultLimit: 50,
+      maxLimit: 200,
     });
-    return NextResponse.json({ notices });
+    const where = { schoolId };
+    const [total, notices] = await Promise.all([
+      prisma.notice.count({ where }),
+      prisma.notice.findMany({
+        where,
+        include: {
+          publishedBy: { select: { name: true, role: true } },
+          targetSection: { include: { classLevel: { select: { name: true } } } },
+        },
+        orderBy: [{ isPinned: "desc" }, { publishedAt: "desc" }],
+        skip,
+        take: limit,
+      }),
+    ]);
+    return NextResponse.json({
+      notices,
+      pagination: buildPaginationMeta(page, limit, total),
+    });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

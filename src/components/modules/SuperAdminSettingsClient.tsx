@@ -271,7 +271,7 @@ export function SuperAdminSettingsClient({
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1">
                   {branding.logoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={branding.logoUrl} alt="Platform Logo" className="h-full w-full rounded-full object-contain" />
+                    <img src={branding.logoUrl} alt="Platform Logo" loading="lazy" decoding="async" className="h-full w-full rounded-full object-contain" />
                   ) : (
                     <ShieldCheck className="h-6 w-6 text-rose-700" />
                   )}
