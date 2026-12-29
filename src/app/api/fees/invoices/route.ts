@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { InvoiceStatus, Role } from "@prisma/client";
 import { z } from "zod";
-import { requireAuth } from "@/lib/auth";
+import { getSession, hasActivePermission, requireAuth } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
@@ -64,7 +64,15 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
+    const session = await getSession();
+    if (
+      !session ||
+      (session.role !== Role.ACCOUNTANT &&
+        session.role !== Role.SCHOOL_ADMIN &&
+        !hasActivePermission(session, "fees.collect"))
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const schoolId = assertTenantId(session.schoolId);
     const parsed = createInvoiceSchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -108,8 +116,18 @@ export async function POST(req: NextRequest) {
       finalDiscount = Math.min(baseAmount, Math.round(calc * 100) / 100);
     }
 
-    const count = await prisma.feeInvoice.count({ where: { schoolId } });
-    const invoiceNumber = `INV-${new Date().getFullYear()}-${String(count + 1).padStart(5, "0")}`;
+    const yearPrefix = `INV-${new Date().getFullYear()}-`;
+    const [latestInv, count] = await Promise.all([
+      prisma.feeInvoice.findFirst({
+        where: { schoolId, invoiceNumber: { startsWith: yearPrefix } },
+        orderBy: { invoiceNumber: "desc" },
+        select: { invoiceNumber: true },
+      }),
+      prisma.feeInvoice.count({ where: { schoolId } }),
+    ]);
+    const latestSeqStr = latestInv?.invoiceNumber.replace(yearPrefix, "");
+    const latestSeqNum = latestSeqStr && /^\d+$/.test(latestSeqStr) ? parseInt(latestSeqStr, 10) : 0;
+    const invoiceNumber = `${yearPrefix}${String(Math.max(latestSeqNum, count) + 1).padStart(5, "0")}`;
     const totalAmount = Math.max(baseAmount - finalDiscount, 0);
 
     const invoice = await prisma.feeInvoice.create({
@@ -151,7 +169,15 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
+    const session = await getSession();
+    if (
+      !session ||
+      (session.role !== Role.ACCOUNTANT &&
+        session.role !== Role.SCHOOL_ADMIN &&
+        !hasActivePermission(session, "fees.collect"))
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const schoolId = assertTenantId(session.schoolId);
     const { invoiceId, action, reason, confirmText, password } = await req.json();
 
@@ -234,5 +260,64 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
   } catch {
     return NextResponse.json({ error: "Failed to update invoice" }, { status: 400 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await getSession();
+    if (
+      !session ||
+      (session.role !== Role.ACCOUNTANT &&
+        session.role !== Role.SCHOOL_ADMIN &&
+        !hasActivePermission(session, "fees.collect"))
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const schoolId = assertTenantId(session.schoolId);
+    const id = req.nextUrl.searchParams.get("id");
+    if (!id) {
+      return NextResponse.json({ error: "Missing invoice id" }, { status: 400 });
+    }
+
+    const existing = await prisma.feeInvoice.findFirst({
+      where: { id, schoolId },
+      include: {
+        payments: { where: { status: "SUCCESS" }, select: { id: true } },
+      },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    }
+    if (Number(existing.paidAmount) > 0 || existing.payments.length > 0) {
+      return NextResponse.json(
+        { error: "Paid ya partially paid invoice delete nahi ho sakta. Pehle payment receipt reverse karein." },
+        { status: 400 }
+      );
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.feeInvoiceItem.deleteMany({ where: { invoiceId: existing.id, schoolId } });
+      await tx.feePayment.deleteMany({ where: { invoiceId: existing.id, schoolId } });
+      await tx.feeInvoice.delete({ where: { id: existing.id } });
+    });
+
+    await recordAuditLog({
+      schoolId,
+      userId: session.userId,
+      action: "DELETE",
+      entityType: "FEE_INVOICE",
+      entityId: existing.id,
+      previousData: {
+        invoiceNumber: existing.invoiceNumber,
+        title: existing.title,
+        totalAmount: Number(existing.totalAmount),
+      },
+    });
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("Delete unpaid invoice error:", err);
+    return NextResponse.json({ error: "Failed to delete unpaid invoice" }, { status: 500 });
   }
 }

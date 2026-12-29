@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { InvoiceStatus, PaymentMethod, PaymentStatus, Role } from "@prisma/client";
 import { z } from "zod";
 import { getSession, hasActivePermission } from "@/lib/auth";
+import { verifyPassword } from "@/lib/password";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import { sendFeeReceiptEmail } from "@/lib/mail";
@@ -16,6 +17,14 @@ const paySchema = z.object({
   chequeNumber: z.string().optional(),
   chequeBank: z.string().optional(),
   remarks: z.string().optional(),
+});
+
+const reverseSchema = z.object({
+  paymentId: z.string().min(1),
+  action: z.enum(["REVERSE", "CHEQUE_BOUNCE"]),
+  reason: z.string().trim().min(5).max(300),
+  confirmText: z.string().trim(),
+  password: z.string().min(1),
 });
 
 export async function POST(req: NextRequest) {
@@ -47,13 +56,42 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "invoiceId or invoiceIds is required." }, { status: 400 });
     }
 
-    // Strict UPI UTR Validation
+    // Strict UPI UTR & Cheque Validation
     const normalizedRef = d.transactionRef?.trim().toUpperCase();
+    const normalizedChequeNo = d.chequeNumber?.trim().toUpperCase();
+    const normalizedChequeBank = d.chequeBank?.trim();
+
     if (d.paymentMethod === PaymentMethod.UPI) {
       if (!normalizedRef || normalizedRef.length < 6) {
         return NextResponse.json(
           { error: "UPI payment ke liye valid UTR / Transaction Number (minimum 6 characters) darj karna zaroori hai." },
           { status: 400 }
+        );
+      }
+    }
+
+    if (d.paymentMethod === PaymentMethod.CHEQUE) {
+      if (!normalizedChequeNo || normalizedChequeNo.length < 4 || !normalizedChequeBank || normalizedChequeBank.length < 2) {
+        return NextResponse.json(
+          { error: "Cheque payment ke liye Cheque Number (min 4 chars) aur Bank Name darj karna zaroori hai." },
+          { status: 400 }
+        );
+      }
+      const dupCheque = await prisma.feePayment.findFirst({
+        where: {
+          schoolId,
+          status: PaymentStatus.SUCCESS,
+          paymentMethod: PaymentMethod.CHEQUE,
+          chequeNumber: { equals: normalizedChequeNo, mode: "insensitive" },
+        },
+        include: { student: { select: { firstName: true, lastName: true, admissionNumber: true } } },
+      });
+      if (dupCheque) {
+        return NextResponse.json(
+          {
+            error: `Duplicate Cheque Alert: Cheque #${normalizedChequeNo} pehle se Receipt #${dupCheque.receiptNumber} (${dupCheque.student.firstName} ${dupCheque.student.lastName}) me recorded hai.`,
+          },
+          { status: 409 }
         );
       }
     }
@@ -86,12 +124,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     }
 
-    let remainingBudget = d.amount;
-    const baseSeq = await prisma.feePayment.count({ where: { schoolId } });
+    let remainingBudget = Math.round(d.amount * 100) / 100;
+    const yearPrefix = `RCPT-${new Date().getFullYear()}-`;
 
     const createdPayments = await prisma.$transaction(async (tx) => {
       // Re-verify inside transaction against race conditions
-      if (normalizedRef && d.paymentMethod === PaymentMethod.UPI) {
+      if (normalizedRef && (d.paymentMethod === PaymentMethod.UPI || d.paymentMethod === PaymentMethod.NET_BANKING || d.paymentMethod === PaymentMethod.CARD)) {
         const dupTx = await tx.feePayment.findFirst({
           where: {
             schoolId,
@@ -104,8 +142,19 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      const [latestPay, totalPayCount] = await Promise.all([
+        tx.feePayment.findFirst({
+          where: { schoolId, receiptNumber: { startsWith: yearPrefix } },
+          orderBy: { receiptNumber: "desc" },
+          select: { receiptNumber: true },
+        }),
+        tx.feePayment.count({ where: { schoolId } }),
+      ]);
+      const latestSeqMatch = latestPay?.receiptNumber.replace(yearPrefix, "");
+      const latestSeqNum = latestSeqMatch && /^\d+$/.test(latestSeqMatch) ? parseInt(latestSeqMatch, 10) : 0;
+      let nextSeq = Math.max(latestSeqNum, totalPayCount);
+
       const results = [];
-      let seqOffset = 0;
 
       for (const inv of invoices) {
         if (remainingBudget <= 0) break;
@@ -118,9 +167,9 @@ export async function POST(req: NextRequest) {
         const payAmt = Math.min(remainingBudget, balance);
         if (payAmt <= 0) continue;
 
-        seqOffset++;
-        const receiptNumber = `RCPT-${new Date().getFullYear()}-${String(baseSeq + seqOffset).padStart(5, "0")}`;
-        const newPaidAmount = alreadyPaid + payAmt;
+        nextSeq++;
+        const receiptNumber = `${yearPrefix}${String(nextSeq).padStart(5, "0")}`;
+        const newPaidAmount = Math.round((alreadyPaid + payAmt) * 100) / 100;
         const newStatus = newPaidAmount >= total ? InvoiceStatus.PAID : InvoiceStatus.PARTIAL;
 
         const created = await tx.feePayment.create({
@@ -134,8 +183,8 @@ export async function POST(req: NextRequest) {
             transactionRef:
               normalizedRef ??
               (d.paymentMethod === "CARD" ? `TXN-${Date.now().toString().slice(-8)}` : undefined),
-            chequeNumber: d.chequeNumber?.trim() || undefined,
-            chequeBank: d.chequeBank?.trim() || undefined,
+            chequeNumber: normalizedChequeNo || undefined,
+            chequeBank: normalizedChequeBank || undefined,
             status: PaymentStatus.SUCCESS,
             collectedById: session.userId,
             remarks: d.remarks,
@@ -233,5 +282,127 @@ export async function POST(req: NextRequest) {
     }
     console.error("Fee payment error:", err);
     return NextResponse.json({ error: "Payment failed" }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const session = await getSession();
+    if (
+      !session ||
+      (session.role !== Role.ACCOUNTANT &&
+        session.role !== Role.SCHOOL_ADMIN &&
+        !hasActivePermission(session, "fees.collect"))
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const schoolId = assertTenantId(session.schoolId);
+    const parsed = reverseSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Valid receipt ID, reason (min 5 chars), confirmation word, and account password are required." },
+        { status: 400 }
+      );
+    }
+
+    const d = parsed.data;
+    const expectedConfirm = d.action === "CHEQUE_BOUNCE" ? "BOUNCE" : "REVERSE";
+    if (d.confirmText.toUpperCase() !== expectedConfirm) {
+      return NextResponse.json(
+        { error: `Please type "${expectedConfirm}" to authorize this receipt reversal.` },
+        { status: 400 }
+      );
+    }
+
+    const actor = await prisma.user.findUnique({
+      where: { id: session.userId },
+      select: { id: true, email: true, passwordHash: true, isActive: true },
+    });
+    if (!actor || !actor.isActive) {
+      return NextResponse.json({ error: "Account is inactive." }, { status: 403 });
+    }
+    if (!(await verifyPassword(d.password, actor.passwordHash))) {
+      return NextResponse.json({ error: "Incorrect password. Authorization denied." }, { status: 403 });
+    }
+
+    const payment = await prisma.feePayment.findFirst({
+      where: { id: d.paymentId, schoolId },
+      include: { invoice: true },
+    });
+    if (!payment) {
+      return NextResponse.json({ error: "Payment receipt not found." }, { status: 404 });
+    }
+    if (payment.status !== PaymentStatus.SUCCESS) {
+      return NextResponse.json({ error: "Only active SUCCESS receipts can be reversed." }, { status: 400 });
+    }
+    if (d.action === "CHEQUE_BOUNCE" && payment.paymentMethod !== PaymentMethod.CHEQUE) {
+      return NextResponse.json({ error: "Cheque Bounce can only be marked on CHEQUE payments." }, { status: 400 });
+    }
+
+    const nextPaymentStatus =
+      d.action === "CHEQUE_BOUNCE" ? PaymentStatus.FAILED : PaymentStatus.REFUNDED;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const updatedPay = await tx.feePayment.update({
+        where: { id: payment.id },
+        data: {
+          status: nextPaymentStatus,
+          remarks: `${payment.remarks ? `${payment.remarks} · ` : ""}[${d.action}: ${d.reason}]`,
+        },
+      });
+
+      const activeAgg = await tx.feePayment.aggregate({
+        where: { invoiceId: payment.invoiceId, schoolId, status: PaymentStatus.SUCCESS },
+        _sum: { amount: true },
+      });
+      const newPaid = Math.round(Number(activeAgg._sum.amount ?? 0) * 100) / 100;
+      const total = Number(payment.invoice.totalAmount);
+      const todayStart = new Date(new Date().toISOString().slice(0, 10));
+      const newInvStatus =
+        payment.invoice.status === InvoiceStatus.WAIVED
+          ? InvoiceStatus.WAIVED
+          : newPaid >= total
+          ? InvoiceStatus.PAID
+          : newPaid > 0
+          ? InvoiceStatus.PARTIAL
+          : payment.invoice.dueDate < todayStart
+          ? InvoiceStatus.OVERDUE
+          : InvoiceStatus.PENDING;
+
+      const updatedInv = await tx.feeInvoice.update({
+        where: { id: payment.invoiceId },
+        data: { paidAmount: newPaid, status: newInvStatus },
+      });
+
+      return { updatedPay, updatedInv };
+    });
+
+    await recordAuditLog({
+      schoolId,
+      userId: session.userId,
+      action: "OVERRIDE",
+      entityType: "FEE_PAYMENT_REVERSED",
+      entityId: payment.id,
+      previousData: {
+        receiptNumber: payment.receiptNumber,
+        amount: Number(payment.amount),
+        status: payment.status,
+      },
+      newData: {
+        status: nextPaymentStatus,
+        invoiceStatus: updated.updatedInv.status,
+        invoicePaidAmount: Number(updated.updatedInv.paidAmount),
+        authorizedBy: actor.email,
+      },
+      reason: d.reason,
+    });
+
+    return NextResponse.json({
+      payment: updated.updatedPay,
+      invoice: updated.updatedInv,
+    });
+  } catch (err) {
+    console.error("Receipt reversal error:", err);
+    return NextResponse.json({ error: "Failed to reverse receipt." }, { status: 500 });
   }
 }

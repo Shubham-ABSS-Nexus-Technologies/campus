@@ -167,3 +167,121 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Failed to update late fee." }, { status: 500 });
   }
 }
+
+export async function PUT(req: NextRequest) {
+  try {
+    const session = await getSession();
+    if (
+      !session ||
+      (session.role !== Role.ACCOUNTANT &&
+        session.role !== Role.SCHOOL_ADMIN &&
+        !hasActivePermission(session, "fees.collect"))
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const schoolId = assertTenantId(session.schoolId);
+    const body = await req.json().catch(() => ({}));
+    const classLevelId = typeof body.classLevelId === "string" ? body.classLevelId : "ALL";
+    const academicYearId = typeof body.academicYearId === "string" ? body.academicYearId : undefined;
+
+    const todayMidnight = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+
+    const [structures, overdueCandidates] = await Promise.all([
+      prisma.feeStructure.findMany({
+        where: { schoolId, ...(academicYearId ? { academicYearId } : {}) },
+        select: { academicYearId: true, classLevelId: true, lateFeePerDay: true, maxLateFee: true },
+      }),
+      prisma.feeInvoice.findMany({
+        where: {
+          schoolId,
+          ...(academicYearId ? { academicYearId } : {}),
+          status: { in: [InvoiceStatus.PENDING, InvoiceStatus.PARTIAL, InvoiceStatus.OVERDUE] },
+          dueDate: { lt: todayMidnight },
+          ...(classLevelId !== "ALL"
+            ? { student: { section: { classLevelId } } }
+            : {}),
+        },
+        include: {
+          student: { select: { section: { select: { classLevelId: true } } } },
+        },
+      }),
+    ]);
+
+    const ruleByKey = new Map<string, { perDay: number; maxCap: number }>();
+    for (const s of structures) {
+      const k = `${s.academicYearId}::${s.classLevelId}`;
+      const perDay = Number(s.lateFeePerDay ?? 0);
+      const maxCap = Number(s.maxLateFee ?? 0);
+      const prev = ruleByKey.get(k);
+      if (!prev || perDay > prev.perDay) {
+        ruleByKey.set(k, { perDay, maxCap });
+      }
+    }
+
+    let updatedCount = 0;
+    let overdueMarkedCount = 0;
+    let totalLateAdded = 0;
+
+    await prisma.$transaction(async (tx) => {
+      for (const inv of overdueCandidates) {
+        const key = `${inv.academicYearId}::${inv.student.section.classLevelId}`;
+        const rule = ruleByKey.get(key);
+        const daysLate = Math.max(0, Math.floor((todayMidnight.getTime() - inv.dueDate.getTime()) / 86400000));
+        const perDay = rule?.perDay ?? 0;
+        const maxCap = rule?.maxCap ?? 0;
+
+        const currentLate = Number(inv.lateFeeAmount);
+        const computedLate =
+          perDay > 0 && daysLate > 0
+            ? Math.round((maxCap > 0 ? Math.min(daysLate * perDay, maxCap) : daysLate * perDay) * 100) / 100
+            : currentLate;
+
+        const targetLate = Math.max(currentLate, computedLate);
+        const base = Number(inv.baseAmount);
+        const disc = Number(inv.discountAmount);
+        const paid = Number(inv.paidAmount);
+        const newTotal = Math.max(0, Math.round((base - disc + targetLate) * 100) / 100);
+        const needsOverdueFlag = inv.status === InvoiceStatus.PENDING;
+
+        if (targetLate > currentLate || needsOverdueFlag) {
+          const nextStatus =
+            paid >= newTotal
+              ? InvoiceStatus.PAID
+              : paid > 0
+              ? InvoiceStatus.PARTIAL
+              : InvoiceStatus.OVERDUE;
+
+          await tx.feeInvoice.update({
+            where: { id: inv.id },
+            data: {
+              lateFeeAmount: targetLate,
+              totalAmount: newTotal,
+              status: nextStatus,
+            },
+          });
+          updatedCount++;
+          if (needsOverdueFlag && nextStatus === InvoiceStatus.OVERDUE) overdueMarkedCount++;
+          totalLateAdded += Math.max(0, targetLate - currentLate);
+        }
+      }
+    });
+
+    await recordAuditLog({
+      schoolId,
+      userId: session.userId,
+      action: "UPDATE",
+      entityType: "AUTO_LATE_FEE_SYNC",
+      entityId: classLevelId,
+      newData: { updatedCount, overdueMarkedCount, totalLateAdded: Math.round(totalLateAdded * 100) / 100 },
+    });
+
+    return NextResponse.json({
+      updatedCount,
+      overdueMarkedCount,
+      totalLateAdded: Math.round(totalLateAdded * 100) / 100,
+    });
+  } catch (err) {
+    console.error("Auto late fee sync error:", err);
+    return NextResponse.json({ error: "Failed to sync late fees." }, { status: 500 });
+  }
+}

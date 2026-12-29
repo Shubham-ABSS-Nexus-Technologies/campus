@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Award,
   BarChart3,
+  Bell,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -17,6 +18,8 @@ import {
   Plus,
   Printer,
   Receipt,
+  RefreshCw,
+  RotateCcw,
   Search,
   ShieldAlert,
   Trash2,
@@ -76,6 +79,7 @@ interface ConcessionRow {
 
 interface InvoiceRow {
   id: string;
+  academicYearId?: string;
   studentId: string;
   invoiceNumber: string;
   title: string;
@@ -98,6 +102,8 @@ interface PaymentRow {
   invoiceId: string;
   receiptNumber: string;
   studentName: string;
+  admissionNumber?: string;
+  className?: string;
   amount: number;
   paymentMethod: string;
   transactionRef: string | null;
@@ -107,8 +113,24 @@ interface PaymentRow {
   paidAt: string;
   invoiceNumber: string;
   invoiceTitle: string;
+  discountAmount?: number;
+  lateFeeAmount?: number;
   collectorName: string;
-  feeItems: string[];
+  feeItems: Array<{ name: string; amount: number } | string>;
+}
+
+function getPaymentFeeItemLabels(items: PaymentRow["feeItems"]): string[] {
+  return items.map((it) => (typeof it === "string" ? it : it.name));
+}
+
+function toReceiptLineItems(
+  items: PaymentRow["feeItems"],
+  fallbackTitle: string,
+  fallbackAmount: number
+): Array<{ name: string; amount: number }> {
+  const structured = items.filter((it): it is { name: string; amount: number } => typeof it !== "string");
+  if (structured.length > 0) return structured;
+  return [{ name: fallbackTitle, amount: fallbackAmount }];
 }
 
 const FREQ_MULTIPLIER: Record<string, number> = {
@@ -131,6 +153,7 @@ export function AccountantFeesClient({
   initialConcessions,
   initialInvoices,
   initialPayments,
+  allTimeCollectionSummary,
 }: {
   isCollege?: boolean;
   schoolName: string;
@@ -143,6 +166,11 @@ export function AccountantFeesClient({
   initialConcessions: ConcessionRow[];
   initialInvoices: InvoiceRow[];
   initialPayments: PaymentRow[];
+  allTimeCollectionSummary?: {
+    totalCollected: number;
+    totalReceipts: number;
+    modeBreakdown: Record<string, number>;
+  };
 }) {
   const [tab, setTab] = useState<"lookup" | "structures" | "scholarships" | "invoices" | "collections" | "reports" | "bill-format">("lookup");
   const [structures, setStructures] = useState(initialStructures);
@@ -158,7 +186,21 @@ export function AccountantFeesClient({
   // Student Lookup & Counter Desk State
   const [studentSearch, setStudentSearch] = useState("");
   const [classFilter, setClassFilter] = useState("ALL");
+  const [studentFinderShowAll, setStudentFinderShowAll] = useState(false);
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id ?? "");
+
+  // Payment Reversal / Cheque Bounce Modal State
+  const [reversePay, setReversePay] = useState<PaymentRow | null>(null);
+  const [reverseAction, setReverseAction] = useState<"REVERSE" | "CHEQUE_BOUNCE">("REVERSE");
+  const [reverseReason, setReverseReason] = useState("");
+  const [reverseConfirmText, setReverseConfirmText] = useState("");
+  const [reversePassword, setReversePassword] = useState("");
+  const [reverseError, setReverseError] = useState("");
+  const [reverseBusy, setReverseBusy] = useState(false);
+
+  // Auto Late Fee Sync & Due Reminders State
+  const [lateSyncBusy, setLateSyncBusy] = useState(false);
+  const [reminderBusyId, setReminderBusyId] = useState<string | null>(null);
 
   // Payment Collection Modal State (single invoice OR batch "all pending invoices")
   const [collectingTarget, setCollectingTarget] = useState<{
@@ -273,11 +315,17 @@ export function AccountantFeesClient({
   const [templateSaving, setTemplateSaving] = useState(false);
   const [templateUploading, setTemplateUploading] = useState(false);
 
-  // School-wide invoice filter
+  // School-wide invoice & Collections filters
   const [invoiceSearch, setInvoiceSearch] = useState("");
   const [invoiceStatusFilter, setInvoiceStatusFilter] = useState("ALL");
+  const [collectionPreset, setCollectionPreset] = useState<"TODAY" | "THIS_MONTH" | "ALL" | "CUSTOM">("ALL");
+  const [collectionModeFilter, setCollectionModeFilter] = useState<string>("ALL");
+  const [collectionFromDate, setCollectionFromDate] = useState(new Date().toISOString().slice(0, 10));
+  const [collectionToDate, setCollectionToDate] = useState(new Date().toISOString().slice(0, 10));
+  const [collectionSearch, setCollectionSearch] = useState("");
 
   // Due & Fee Reports Tab State
+  const [reportYearFilter, setReportYearFilter] = useState<string>("ALL");
   const [reportView, setReportView] = useState<"STUDENTS" | "CLASS_SUMMARY">("STUDENTS");
   const [reportClassFilter, setReportClassFilter] = useState("ALL");
   const [reportStatusFilter, setReportStatusFilter] = useState<"WITH_DUE" | "OVERDUE" | "PAID_FULL" | "ALL">("WITH_DUE");
@@ -322,6 +370,7 @@ export function AccountantFeesClient({
 
     for (const inv of invoices) {
       if (inv.status === "WAIVED") continue;
+      if (reportYearFilter !== "ALL" && inv.academicYearId && inv.academicYearId !== reportYearFilter) continue;
       const entry = invStats.get(inv.studentId) ?? {
         billed: 0,
         paid: 0,
@@ -367,7 +416,7 @@ export function AccountantFeesClient({
         ...s,
       };
     });
-  }, [students, invoices, todayIso]);
+  }, [students, invoices, todayIso, reportYearFilter]);
 
   const filteredReportStudents = useMemo(() => {
     const q = reportSearch.trim().toLowerCase();
@@ -621,9 +670,16 @@ export function AccountantFeesClient({
     return Array.from(grouped.entries());
   }, [structures]);
 
+  const [sessionCollectedDelta, setSessionCollectedDelta] = useState<{ total: number; count: number; byMode: Record<string, number> }>({
+    total: 0,
+    count: 0,
+    byMode: {},
+  });
+
   const filteredAllInvoices = useMemo(() => {
     const q = invoiceSearch.trim().toLowerCase();
     return invoices.filter((inv) => {
+      if (reportYearFilter !== "ALL" && inv.academicYearId && inv.academicYearId !== reportYearFilter) return false;
       if (invoiceStatusFilter !== "ALL" && inv.status !== invoiceStatusFilter) return false;
       if (!q) return true;
       return (
@@ -633,16 +689,79 @@ export function AccountantFeesClient({
         inv.title.toLowerCase().includes(q)
       );
     });
-  }, [invoices, invoiceSearch, invoiceStatusFilter]);
+  }, [invoices, invoiceSearch, invoiceStatusFilter, reportYearFilter]);
 
-  const dailyTotal = payments.reduce((sum, p) => sum + p.amount, 0);
+  const filteredCollections = useMemo(() => {
+    const q = collectionSearch.trim().toLowerCase();
+    const monthPrefix = todayIso.slice(0, 7);
+    return payments.filter((p) => {
+      const pDate = p.paidAt.slice(0, 10);
+      if (collectionPreset === "TODAY" && pDate !== todayIso) return false;
+      if (collectionPreset === "THIS_MONTH" && !pDate.startsWith(monthPrefix)) return false;
+      if (collectionPreset === "CUSTOM") {
+        if (collectionFromDate && pDate < collectionFromDate) return false;
+        if (collectionToDate && pDate > collectionToDate) return false;
+      }
+      if (collectionModeFilter !== "ALL" && p.paymentMethod !== collectionModeFilter) return false;
+      if (!q) return true;
+      return (
+        p.receiptNumber.toLowerCase().includes(q) ||
+        p.studentName.toLowerCase().includes(q) ||
+        (p.admissionNumber ?? "").toLowerCase().includes(q) ||
+        p.invoiceNumber.toLowerCase().includes(q) ||
+        (p.transactionRef ?? "").toLowerCase().includes(q) ||
+        (p.chequeNumber ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [
+    payments,
+    collectionPreset,
+    collectionFromDate,
+    collectionToDate,
+    collectionModeFilter,
+    collectionSearch,
+    todayIso,
+  ]);
+
+  const exactAllTimeTotal =
+    (allTimeCollectionSummary?.totalCollected ?? payments.reduce((sum, p) => sum + p.amount, 0)) +
+    sessionCollectedDelta.total;
+  const exactAllTimeReceipts =
+    (allTimeCollectionSummary?.totalReceipts ?? payments.length) + sessionCollectedDelta.count;
+
+  const todayCollectedTotal = useMemo(
+    () => payments.filter((p) => p.paidAt.slice(0, 10) === todayIso).reduce((s, p) => s + p.amount, 0),
+    [payments, todayIso]
+  );
+
+  const dailyTotal = exactAllTimeTotal;
+  const filteredCollectionTotal = useMemo(
+    () => filteredCollections.reduce((sum, p) => sum + p.amount, 0),
+    [filteredCollections]
+  );
   const modeBreakdown = useMemo(() => {
-    const acc: Record<string, number> = {};
-    for (const p of payments) {
-      acc[p.paymentMethod] = (acc[p.paymentMethod] ?? 0) + p.amount;
+    const base: Record<string, number> = {};
+    if (collectionPreset === "ALL" && collectionModeFilter === "ALL" && !collectionSearch.trim() && allTimeCollectionSummary) {
+      for (const [k, v] of Object.entries(allTimeCollectionSummary.modeBreakdown)) {
+        base[k] = v + (sessionCollectedDelta.byMode[k] ?? 0);
+      }
+      for (const [k, v] of Object.entries(sessionCollectedDelta.byMode)) {
+        if (base[k] === undefined) base[k] = v;
+      }
+      return base;
     }
-    return acc;
-  }, [payments]);
+    for (const p of filteredCollections) {
+      base[p.paymentMethod] = (base[p.paymentMethod] ?? 0) + p.amount;
+    }
+    return base;
+  }, [
+    filteredCollections,
+    collectionPreset,
+    collectionModeFilter,
+    collectionSearch,
+    allTimeCollectionSummary,
+    sessionCollectedDelta,
+  ]);
 
   function getSuggestedLateFee(inv: InvoiceRow): { daysLate: number; suggested: number } {
     if (inv.status === "PAID" || inv.status === "WAIVED") return { daysLate: 0, suggested: 0 };
@@ -762,6 +881,8 @@ export function AccountantFeesClient({
           invoiceId: sp.invoiceId,
           receiptNumber: sp.receiptNumber,
           studentName: collectingTarget.studentName,
+          admissionNumber: collectingTarget.admissionNumber,
+          className: collectingTarget.className,
           amount: Number(sp.amount),
           paymentMethod: payMethod,
           transactionRef: sp.transactionRef ?? null,
@@ -771,14 +892,24 @@ export function AccountantFeesClient({
           paidAt: sp.paidAt ?? new Date().toISOString(),
           invoiceNumber: matchedInv.invoiceNumber,
           invoiceTitle: matchedInv.title,
+          discountAmount: matchedInv.discountAmount,
+          lateFeeAmount: matchedInv.lateFeeAmount,
           collectorName: "Fee Desk (You)",
-          feeItems: matchedInv.items.map((it) => it.name),
+          feeItems: matchedInv.items,
         };
       });
 
       setPayments((prev) => [...newPayRows, ...prev]);
 
       const totalPaidVal = Number(data.totalPaid ?? data.payment.amount);
+      setSessionCollectedDelta((prev) => ({
+        total: prev.total + totalPaidVal,
+        count: prev.count + newPayRows.length,
+        byMode: {
+          ...prev.byMode,
+          [payMethod]: (prev.byMode[payMethod] ?? 0) + totalPaidVal,
+        },
+      }));
       const settledInvoiceIds = new Set(settledList.map((s) => s.invoiceId));
       const settledInvoices = collectingTarget.invoices.filter((inv) => settledInvoiceIds.has(inv.id));
       const allReceiptNumbers = settledList.map((s) => s.receiptNumber).join(", ");
@@ -1226,6 +1357,158 @@ export function AccountantFeesClient({
     }
   }
 
+  async function handleDeleteUnpaidInvoice(inv: InvoiceRow) {
+    if (inv.paidAmount > 0 || inv.status === "PAID") {
+      setErrMsg("Paid or partially paid bills cannot be deleted. Reverse payments first.");
+      return;
+    }
+    if (!window.confirm(`Delete unpaid bill ${inv.invoiceNumber} (${inv.title} — ${formatCurrencyINR(inv.totalAmount)})? This action is audit-logged.`)) {
+      return;
+    }
+    setErrMsg("");
+    setMsg("");
+    const res = await fetch(`/api/fees/invoices?id=${encodeURIComponent(inv.id)}`, { method: "DELETE" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setErrMsg(data.error ?? "Could not delete invoice.");
+      return;
+    }
+    setInvoices((prev) => prev.filter((x) => x.id !== inv.id));
+    setMsg(`Unpaid bill ${inv.invoiceNumber} deleted and audit-logged.`);
+  }
+
+  function openReverseModal(p: PaymentRow, defaultAction: "REVERSE" | "CHEQUE_BOUNCE" = "REVERSE") {
+    setErrMsg("");
+    setReversePay(p);
+    setReverseAction(p.paymentMethod === "CHEQUE" ? defaultAction : "REVERSE");
+    setReverseReason("");
+    setReverseConfirmText("");
+    setReversePassword("");
+    setReverseError("");
+  }
+
+  async function handleConfirmReversePayment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reversePay) return;
+    setReverseError("");
+    const expectedWord = reverseAction === "CHEQUE_BOUNCE" ? "BOUNCE" : "REVERSE";
+    if (reverseReason.trim().length < 5) {
+      setReverseError("Enter a clear reason (minimum 5 characters).");
+      return;
+    }
+    if (reverseConfirmText.trim().toUpperCase() !== expectedWord) {
+      setReverseError(`Please type ${expectedWord} to confirm.`);
+      return;
+    }
+    if (!reversePassword) {
+      setReverseError("Account password is required.");
+      return;
+    }
+
+    setReverseBusy(true);
+    try {
+      const res = await fetch("/api/fees/pay", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paymentId: reversePay.id,
+          action: reverseAction,
+          reason: reverseReason.trim(),
+          confirmText: reverseConfirmText.trim(),
+          password: reversePassword,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setReverseError(data.error ?? "Could not reverse receipt.");
+        return;
+      }
+
+      setPayments((prev) => prev.filter((x) => x.id !== reversePay.id));
+      if (data.invoice) {
+        setInvoices((prev) =>
+          prev.map((inv) =>
+            inv.id === reversePay.invoiceId
+              ? {
+                  ...inv,
+                  paidAmount: Number(data.invoice.paidAmount),
+                  status: data.invoice.status,
+                }
+              : inv
+          )
+        );
+      }
+      setSessionCollectedDelta((prev) => ({
+        total: prev.total - reversePay.amount,
+        count: prev.count - 1,
+        byMode: {
+          ...prev.byMode,
+          [reversePay.paymentMethod]: (prev.byMode[reversePay.paymentMethod] ?? 0) - reversePay.amount,
+        },
+      }));
+      setMsg(
+        `${reverseAction === "CHEQUE_BOUNCE" ? "Cheque Bounce marked" : "Receipt reversed"} on ${reversePay.receiptNumber} (${formatCurrencyINR(reversePay.amount)}).`
+      );
+      setReversePay(null);
+      setReversePassword("");
+    } finally {
+      setReverseBusy(false);
+    }
+  }
+
+  async function handleSyncAutoLateFees(targetClassId = "ALL") {
+    setLateSyncBusy(true);
+    setErrMsg("");
+    setMsg("");
+    try {
+      const res = await fetch("/api/fees/fines", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          classLevelId: targetClassId,
+          academicYearId: reportYearFilter !== "ALL" ? reportYearFilter : undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrMsg(data.error ?? "Failed to sync late fees.");
+        return;
+      }
+      setMsg(
+        `Auto Late-Fee Sync complete: ${data.updatedCount ?? 0} invoice(s) updated (${data.overdueMarkedCount ?? 0} marked OVERDUE, +${formatCurrencyINR(data.totalLateAdded ?? 0)} added). Reloading...`
+      );
+      if ((data.updatedCount ?? 0) > 0) {
+        window.location.reload();
+      }
+    } finally {
+      setLateSyncBusy(false);
+    }
+  }
+
+  async function handleSendDueReminders(studentIds: string[], singleStudentKey?: string) {
+    if (studentIds.length === 0) return;
+    setReminderBusyId(singleStudentKey ?? "BULK");
+    setErrMsg("");
+    setMsg("");
+    try {
+      const res = await fetch("/api/fees/reminders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          studentIds.length === 1 ? { studentId: studentIds[0] } : { studentIds: studentIds.slice(0, 50) }
+        ),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrMsg(data.error ?? "Failed to send fee reminder.");
+        return;
+      }
+      setMsg(`Fee due reminder dispatched to ${data.sentCount ?? 0} parent(s)/student(s) via Email & WhatsApp (${data.skippedCount ?? 0} skipped).`);
+    } finally {
+      setReminderBusyId(null);
+    }
+  }
+
   async function handleCreateFeeHead(e: React.FormEvent) {
     e.preventDefault();
     setErrMsg("");
@@ -1497,7 +1780,7 @@ export function AccountantFeesClient({
 
               <div className="max-h-[580px] space-y-1.5 overflow-y-auto pr-1">
                 {filteredStudents.length > 0 ? (
-                  filteredStudents.map((stu) => {
+                  (studentFinderShowAll ? filteredStudents : filteredStudents.slice(0, 80)).map((stu) => {
                     const totals = studentDueMap.get(stu.id) ?? { billed: 0, paid: 0, due: 0, discount: 0, fines: 0 };
                     const isSelected = selectedStudent?.id === stu.id;
                     return (
@@ -1531,6 +1814,18 @@ export function AccountantFeesClient({
                   <p className="py-6 text-center text-xs text-slate-500">No matching students found.</p>
                 )}
               </div>
+              {!studentFinderShowAll && filteredStudents.length > 80 && (
+                <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500">
+                  <span>Showing 80 of {filteredStudents.length} students</span>
+                  <button
+                    type="button"
+                    onClick={() => setStudentFinderShowAll(true)}
+                    className="font-semibold text-red-700 hover:underline cursor-pointer"
+                  >
+                    Show All
+                  </button>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -1575,6 +1870,17 @@ export function AccountantFeesClient({
                         {selectedStudentPendingInvoices.length > 0 && (
                           <Button size="sm" onClick={openCollectAllModal}>
                             <CreditCard className="h-3.5 w-3.5" /> Pay All Pending ({formatCurrencyINR(selectedStudentTotals.due)})
+                          </Button>
+                        )}
+                        {selectedStudentTotals.due > 0 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={reminderBusyId === selectedStudent.id}
+                            onClick={() => handleSendDueReminders([selectedStudent.id], selectedStudent.id)}
+                          >
+                            <Bell className="h-3.5 w-3.5 text-red-600" />{" "}
+                            {reminderBusyId === selectedStudent.id ? "Sending..." : "Remind Parent"}
                           </Button>
                         )}
                         <Button
@@ -1785,6 +2091,16 @@ export function AccountantFeesClient({
                                     <Button size="sm" variant="ghost" onClick={() => openWaiveModal(inv)}>
                                       Waive
                                     </Button>
+                                    {inv.paidAmount === 0 && (
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => handleDeleteUnpaidInvoice(inv)}
+                                        title="Delete Unpaid Mistake Bill"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5 text-red-600" />
+                                      </Button>
+                                    )}
                                   </>
                                 )}
                               </div>
@@ -1900,7 +2216,7 @@ export function AccountantFeesClient({
                                   <td className="py-2.5 pr-3">
                                     <div className="font-semibold text-slate-900">{p.invoiceTitle}</div>
                                     <div className="text-[11px] text-slate-500">
-                                      {p.feeItems.length > 0 ? p.feeItems.join(", ") : p.invoiceNumber}
+                                      {p.feeItems.length > 0 ? getPaymentFeeItemLabels(p.feeItems).join(", ") : p.invoiceNumber}
                                     </div>
                                   </td>
                                   <td className="py-2.5 pr-3">
@@ -1913,7 +2229,7 @@ export function AccountantFeesClient({
                                   </td>
                                   <td className="py-2.5 pr-3 text-slate-600">{p.collectorName}</td>
                                   <td className="py-2.5 pr-3 font-bold text-emerald-700">{formatCurrencyINR(p.amount)}</td>
-                                  <td className="py-2.5 text-right">
+                                  <td className="py-2.5 text-right whitespace-nowrap space-x-1">
                                     <Button
                                       size="sm"
                                       variant="outline"
@@ -1930,17 +2246,26 @@ export function AccountantFeesClient({
                                           paymentMethod: p.paymentMethod,
                                           transactionRef: p.transactionRef ?? p.chequeNumber ?? null,
                                           amount: p.amount,
-                                          discountAmount: parentInv?.discountAmount,
-                                          lateFeeAmount: parentInv?.lateFeeAmount,
+                                          discountAmount: parentInv?.discountAmount ?? p.discountAmount,
+                                          lateFeeAmount: parentInv?.lateFeeAmount ?? p.lateFeeAmount,
                                           items:
                                             parentInv?.items.length
                                               ? parentInv.items
-                                              : [{ name: p.invoiceTitle, amount: p.amount }],
+                                              : toReceiptLineItems(p.feeItems, p.invoiceTitle, p.amount),
                                           billFormat,
                                         })
                                       }
+                                      title="Print Receipt"
                                     >
                                       <Printer className="h-3.5 w-3.5" />
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => openReverseModal(p, p.paymentMethod === "CHEQUE" ? "CHEQUE_BOUNCE" : "REVERSE")}
+                                      title={p.paymentMethod === "CHEQUE" ? "Mark Cheque Bounce / Reverse" : "Reverse / Refund Receipt"}
+                                    >
+                                      <RotateCcw className="h-3.5 w-3.5 text-red-600" />
                                     </Button>
                                   </td>
                                 </tr>
@@ -2647,19 +2972,36 @@ export function AccountantFeesClient({
           <CardHeader className="flex-wrap gap-3">
             <CardTitle>All Fee Invoices ({filteredAllInvoices.length})</CardTitle>
             <div className="flex flex-wrap gap-2 ml-auto">
+              <Select value={reportYearFilter} onChange={(e) => setReportYearFilter(e.target.value)} className="w-full sm:w-36">
+                <option value="ALL">All Sessions</option>
+                {years.map((y) => (
+                  <option key={y.id} value={y.id}>{y.name}</option>
+                ))}
+              </Select>
               <Input
-                className="w-full sm:w-56"
+                className="w-full sm:w-52"
                 placeholder="Search student / invoice..."
                 value={invoiceSearch}
                 onChange={(e) => setInvoiceSearch(e.target.value)}
               />
-              <Select value={invoiceStatusFilter} onChange={(e) => setInvoiceStatusFilter(e.target.value)}>
+              <Select value={invoiceStatusFilter} onChange={(e) => setInvoiceStatusFilter(e.target.value)} className="w-full sm:w-36">
                 <option value="ALL">All Statuses</option>
                 <option value="PENDING">Pending</option>
                 <option value="PARTIAL">Partial</option>
+                <option value="OVERDUE">Overdue</option>
                 <option value="PAID">Paid</option>
                 <option value="WAIVED">Waived</option>
               </Select>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={lateSyncBusy}
+                onClick={() => handleSyncAutoLateFees("ALL")}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${lateSyncBusy ? "animate-spin" : ""}`} />{" "}
+                {lateSyncBusy ? "Syncing..." : "Sync Auto Late Fees"}
+              </Button>
             </div>
           </CardHeader>
           <CardContent>
@@ -2717,7 +3059,7 @@ export function AccountantFeesClient({
                           {inv.status}
                         </Badge>
                       </td>
-                      <td className="py-2.5 text-right space-x-1.5">
+                      <td className="py-2.5 text-right space-x-1.5 whitespace-nowrap">
                         {inv.status !== "PAID" && inv.status !== "WAIVED" && (
                           <>
                             <Button size="sm" onClick={() => openSingleCollectModal(inv)}>
@@ -2726,6 +3068,16 @@ export function AccountantFeesClient({
                             <Button size="sm" variant="ghost" onClick={() => openWaiveModal(inv)}>
                               Waive
                             </Button>
+                            {inv.paidAmount === 0 && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => handleDeleteUnpaidInvoice(inv)}
+                                title="Delete Unpaid Mistake Bill"
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-red-600" />
+                              </Button>
+                            )}
                           </>
                         )}
                       </td>
@@ -2743,54 +3095,198 @@ export function AccountantFeesClient({
       {/* =================================================================== */}
       {tab === "collections" && (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-7">
+            <Card className="border-emerald-200 bg-emerald-50/40">
+              <CardContent className="p-4">
+                <p className="text-[11px] font-medium text-emerald-700">All-Time Collected ({exactAllTimeReceipts})</p>
+                <p className="text-lg font-bold text-emerald-800">{formatCurrencyINR(exactAllTimeTotal)}</p>
+              </CardContent>
+            </Card>
             <Card>
               <CardContent className="p-4">
-                <p className="text-xs text-slate-500">Total Collected</p>
-                <p className="text-lg font-bold text-emerald-700">{formatCurrencyINR(dailyTotal)}</p>
+                <p className="text-[11px] text-slate-500">Today ({todayIso})</p>
+                <p className="text-lg font-bold text-slate-900">{formatCurrencyINR(todayCollectedTotal)}</p>
               </CardContent>
             </Card>
             {["CASH", "UPI", "CARD", "CHEQUE", "NET_BANKING"].map((mode) => (
               <Card key={mode}>
                 <CardContent className="p-4">
-                  <p className="text-xs text-slate-500">{mode}</p>
-                  <p className="text-lg font-bold text-slate-900">{formatCurrencyINR(modeBreakdown[mode] ?? 0)}</p>
+                  <p className="text-[11px] text-slate-500">{mode}</p>
+                  <p className="text-base font-bold text-slate-900">{formatCurrencyINR(modeBreakdown[mode] ?? 0)}</p>
                 </CardContent>
               </Card>
             ))}
           </div>
 
           <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Receipt className="h-5 w-5 text-emerald-600" />
-                Recent Fee Receipts ({payments.length})
-              </CardTitle>
-              <Badge variant="success">
-                <IndianRupee className="mr-1 h-3 w-3" /> Total: {formatCurrencyINR(dailyTotal)}
-              </Badge>
+            <CardHeader className="flex-wrap gap-3">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <Receipt className="h-5 w-5 text-emerald-600" />
+                  Fee Receipts &amp; Collections ({filteredCollections.length})
+                </CardTitle>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Showing {filteredCollections.length} matching receipt(s) · Filtered Sum:{" "}
+                  <strong className="text-emerald-700">{formatCurrencyINR(filteredCollectionTotal)}</strong>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 ml-auto">
+                <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
+                  {(
+                    [
+                      ["TODAY", "Today"],
+                      ["THIS_MONTH", "This Month"],
+                      ["ALL", "All Loaded"],
+                      ["CUSTOM", "Custom"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setCollectionPreset(key)}
+                      className={`px-2.5 py-1 rounded-md cursor-pointer ${
+                        collectionPreset === key ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+                    const lines = [
+                      ["Receipt #", "Date", "Student", "Adm #", "Class", "Invoice #", "Title", "Method", "UTR / Cheque", "Collector", "Amount"].join(","),
+                      ...filteredCollections.map((p) =>
+                        [
+                          esc(p.receiptNumber),
+                          p.paidAt.slice(0, 10),
+                          esc(p.studentName),
+                          esc(p.admissionNumber ?? ""),
+                          esc(p.className ?? ""),
+                          esc(p.invoiceNumber),
+                          esc(p.invoiceTitle),
+                          p.paymentMethod,
+                          esc(p.transactionRef ?? (p.chequeNumber ? `${p.chequeNumber} (${p.chequeBank ?? ""})` : "")),
+                          esc(p.collectorName),
+                          p.amount.toFixed(2),
+                        ].join(",")
+                      ),
+                    ];
+                    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `Collections_${collectionPreset}_${todayIso}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  <Download className="h-3.5 w-3.5" /> CSV
+                </Button>
+              </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                <Input
+                  placeholder="Search Receipt #, Student, Adm #, UTR..."
+                  value={collectionSearch}
+                  onChange={(e) => setCollectionSearch(e.target.value)}
+                />
+                <Select value={collectionModeFilter} onChange={(e) => setCollectionModeFilter(e.target.value)}>
+                  <option value="ALL">All Payment Modes</option>
+                  <option value="CASH">Cash</option>
+                  <option value="UPI">UPI</option>
+                  <option value="CARD">Card</option>
+                  <option value="NET_BANKING">Net Banking</option>
+                  <option value="CHEQUE">Cheque</option>
+                </Select>
+                {collectionPreset === "CUSTOM" && (
+                  <>
+                    <Input type="date" value={collectionFromDate} onChange={(e) => setCollectionFromDate(e.target.value)} />
+                    <Input type="date" value={collectionToDate} onChange={(e) => setCollectionToDate(e.target.value)} />
+                  </>
+                )}
+              </div>
+
               <div className="divide-y divide-slate-100">
-                {payments.map((p) => (
-                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-                    <div>
-                      <span className="font-mono text-xs font-semibold text-blue-700">{p.receiptNumber}</span>
-                      <span className="ml-2 font-medium text-slate-900">{p.studentName}</span>
-                      <span className="ml-2 text-xs text-slate-500">
-                        ({p.invoiceTitle}{p.feeItems.length ? ` — ${p.feeItems.join(", ")}` : ""})
-                      </span>
-                      {p.transactionRef && (
-                        <span className="ml-2 font-mono text-[11px] text-slate-500">UTR: {p.transactionRef}</span>
-                      )}
+                {filteredCollections.map((p) => {
+                  const stuMeta = studentMetaById.get(p.studentId);
+                  const parentInv = invoices.find((i) => i.id === p.invoiceId);
+                  return (
+                    <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                      <div>
+                        <span className="font-mono text-xs font-semibold text-blue-700">{p.receiptNumber}</span>
+                        <span className="ml-2 font-medium text-slate-900">{p.studentName}</span>
+                        {(p.className || stuMeta?.className) && (
+                          <span className="ml-1.5 text-xs text-slate-500">
+                            ({p.className ?? stuMeta?.className} · {p.admissionNumber ?? stuMeta?.admissionNumber})
+                          </span>
+                        )}
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {p.invoiceTitle}
+                          {p.feeItems.length > 0 ? ` — ${getPaymentFeeItemLabels(p.feeItems).join(", ")}` : ""}
+                          {p.transactionRef && <span className="ml-2 font-mono">· UTR: {p.transactionRef}</span>}
+                          {p.chequeNumber && (
+                            <span className="ml-2 font-mono">
+                              · Cheque: {p.chequeNumber} ({p.chequeBank ?? ""})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline">{p.paymentMethod}</Badge>
+                        <span className="text-xs text-slate-400">{formatDateShort(p.paidAt)}</span>
+                        <span className="font-bold text-emerald-700">{formatCurrencyINR(p.amount)}</span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setActiveReceipt({
+                              schoolName,
+                              receiptNumber: p.receiptNumber,
+                              invoiceNumber: p.invoiceNumber,
+                              title: p.invoiceTitle,
+                              studentName: p.studentName,
+                              admissionNumber: p.admissionNumber ?? stuMeta?.admissionNumber ?? "—",
+                              className: p.className ?? stuMeta?.className ?? "—",
+                              paidAt: p.paidAt,
+                              paymentMethod: p.paymentMethod,
+                              transactionRef: p.transactionRef ?? p.chequeNumber ?? null,
+                              amount: p.amount,
+                              discountAmount: parentInv?.discountAmount ?? p.discountAmount,
+                              lateFeeAmount: parentInv?.lateFeeAmount ?? p.lateFeeAmount,
+                              items:
+                                parentInv?.items.length
+                                  ? parentInv.items
+                                  : toReceiptLineItems(p.feeItems, p.invoiceTitle, p.amount),
+                              billFormat,
+                            })
+                          }
+                          title="Print Official Receipt"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => openReverseModal(p, p.paymentMethod === "CHEQUE" ? "CHEQUE_BOUNCE" : "REVERSE")}
+                          title={p.paymentMethod === "CHEQUE" ? "Mark Cheque Bounce" : "Reverse / Refund Receipt"}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5 text-red-600" />
+                        </Button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <Badge variant="outline">{p.paymentMethod}</Badge>
-                      <span className="text-xs text-slate-400">{formatDateShort(p.paidAt)}</span>
-                      <span className="font-bold text-emerald-700">{formatCurrencyINR(p.amount)}</span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
+                {filteredCollections.length === 0 && (
+                  <p className="py-8 text-center text-sm text-slate-500">
+                    No receipts match the selected date / mode / search filters.
+                  </p>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -2870,6 +3366,51 @@ export function AccountantFeesClient({
                     Class Summary ({reportClassSummary.length})
                   </button>
                 </div>
+
+                <Select
+                  value={reportYearFilter}
+                  onChange={(e) => setReportYearFilter(e.target.value)}
+                  className="w-36 h-8 text-xs"
+                >
+                  <option value="ALL">All Sessions</option>
+                  {years.map((y) => (
+                    <option key={y.id} value={y.id}>
+                      {y.name}
+                    </option>
+                  ))}
+                </Select>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={lateSyncBusy}
+                  onClick={() => handleSyncAutoLateFees(reportClassFilter)}
+                  title="Calculate late fee from Fee Structure rules on overdue bills"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${lateSyncBusy ? "animate-spin" : ""}`} /> Sync Late Fees
+                </Button>
+
+                {filteredReportStudents.some((r) => r.due > 0) && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={reminderBusyId === "BULK"}
+                    onClick={() =>
+                      handleSendDueReminders(
+                        filteredReportStudents
+                          .filter((r) => r.due > 0)
+                          .slice(0, 25)
+                          .map((r) => r.student.id),
+                        "BULK"
+                      )
+                    }
+                  >
+                    <Bell className="h-3.5 w-3.5 text-red-600" />{" "}
+                    {reminderBusyId === "BULK" ? "Sending..." : "Remind Top 25 Due"}
+                  </Button>
+                )}
 
                 <Button
                   type="button"
@@ -3152,7 +3693,18 @@ export function AccountantFeesClient({
                                 </div>
                               )}
                             </td>
-                            <td className="py-2.5 text-right whitespace-nowrap">
+                            <td className="py-2.5 text-right whitespace-nowrap space-x-1">
+                              {r.due > 0 && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={reminderBusyId === r.student.id}
+                                  onClick={() => handleSendDueReminders([r.student.id], r.student.id)}
+                                  title="Send Due Fee Reminder (Email / WhatsApp)"
+                                >
+                                  <Bell className="h-3.5 w-3.5 text-amber-600" />
+                                </Button>
+                              )}
                               <Button
                                 size="sm"
                                 variant={r.due > 0 ? "default" : "outline"}
@@ -3424,11 +3976,12 @@ export function AccountantFeesClient({
 
             <form onSubmit={submitCollectPayment} className="space-y-3">
               <div>
-                <label className="text-xs font-semibold text-slate-600">Amount Paying Now (Supports Partial)</label>
+                <label className="text-xs font-semibold text-slate-600">Amount Paying Now (Supports Partial &amp; Decimals)</label>
                 <Input
                   type="number"
                   required
-                  min="1"
+                  step="0.01"
+                  min={collectingTarget.totalBalance < 1 ? "0.01" : "1"}
                   max={Math.max(1, collectingTarget.totalBalance)}
                   value={payAmount}
                   onChange={(e) => setPayAmount(e.target.value)}
@@ -3709,6 +4262,127 @@ export function AccountantFeesClient({
                   disabled={waiveBusy}
                 >
                   {waiveBusy ? "Verifying..." : "Confirm Fee Waiver"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* SECURE RECEIPT REVERSE / CHEQUE BOUNCE MODAL                        */}
+      {/* =================================================================== */}
+      {reversePay && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600 border border-red-100">
+                  <RotateCcw className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Reverse / Cheque Bounce Receipt</h3>
+                  <p className="text-xs text-slate-500">
+                    {reversePay.receiptNumber} · {reversePay.studentName} ({formatCurrencyINR(reversePay.amount)})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReversePay(null)}
+                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {reversePay.paymentMethod === "CHEQUE" && (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReverseAction("CHEQUE_BOUNCE")}
+                  className={`rounded-lg border px-3 py-2 text-xs font-semibold cursor-pointer ${
+                    reverseAction === "CHEQUE_BOUNCE"
+                      ? "border-red-600 bg-red-50 text-red-800"
+                      : "border-slate-200 bg-white text-slate-600"
+                  }`}
+                >
+                  Mark Cheque Bounce
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReverseAction("REVERSE")}
+                  className={`rounded-lg border px-3 py-2 text-xs font-semibold cursor-pointer ${
+                    reverseAction === "REVERSE"
+                      ? "border-red-600 bg-red-50 text-red-800"
+                      : "border-slate-200 bg-white text-slate-600"
+                  }`}
+                >
+                  Reverse / Refund
+                </button>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              This will restore <strong>{formatCurrencyINR(reversePay.amount)}</strong> back as due balance on invoice{" "}
+              <strong>{reversePay.invoiceNumber}</strong> and log your authorization permanently.
+            </div>
+
+            {reverseError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                {reverseError}
+              </div>
+            )}
+
+            <form onSubmit={handleConfirmReversePayment} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Reason * (min 5 chars)
+                </label>
+                <Input
+                  required
+                  value={reverseReason}
+                  onChange={(e) => setReverseReason(e.target.value)}
+                  placeholder="e.g. Cheque returned / Wrong amount entered"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Type{" "}
+                  <span className="font-mono font-bold text-red-700">
+                    {reverseAction === "CHEQUE_BOUNCE" ? "BOUNCE" : "REVERSE"}
+                  </span>{" "}
+                  to confirm *
+                </label>
+                <Input
+                  required
+                  value={reverseConfirmText}
+                  onChange={(e) => setReverseConfirmText(e.target.value)}
+                  placeholder={`Type ${reverseAction === "CHEQUE_BOUNCE" ? "BOUNCE" : "REVERSE"}`}
+                  className="font-mono uppercase"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Your Account Password *
+                </label>
+                <Input
+                  type="password"
+                  required
+                  value={reversePassword}
+                  onChange={(e) => setReversePassword(e.target.value)}
+                  placeholder="Enter your login password"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                <Button type="button" variant="outline" className="flex-1" onClick={() => setReversePay(null)} disabled={reverseBusy}>
+                  Cancel
+                </Button>
+                <Button type="submit" className="flex-1 bg-red-600 hover:bg-red-700 text-white" disabled={reverseBusy}>
+                  {reverseBusy ? "Processing..." : reverseAction === "CHEQUE_BOUNCE" ? "Confirm Bounce" : "Confirm Reversal"}
                 </Button>
               </div>
             </form>

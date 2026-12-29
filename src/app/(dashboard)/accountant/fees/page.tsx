@@ -17,7 +17,7 @@ export default async function AccountantFeesPage() {
   }
   const schoolId = assertTenantId(session.schoolId);
 
-  const [school, structures, feeHeads, classLevels, years, students, concessions, invoices, payments] = await Promise.all([
+  const [school, structures, feeHeads, classLevels, years, students, concessions, invoices, payments, paymentMethodGroups] = await Promise.all([
     prisma.school.findUnique({
       where: { id: schoolId },
       select: {
@@ -66,18 +66,33 @@ export default async function AccountantFeesPage() {
     prisma.feePayment.findMany({
       where: { schoolId, status: "SUCCESS" },
       include: {
-        student: { select: { firstName: true, lastName: true } },
+        student: {
+          select: {
+            firstName: true,
+            lastName: true,
+            admissionNumber: true,
+            section: { select: { name: true, classLevel: { select: { name: true } } } },
+          },
+        },
         invoice: {
           select: {
             invoiceNumber: true,
             title: true,
-            items: { include: { feeHead: { select: { name: true } } } },
+            discountAmount: true,
+            lateFeeAmount: true,
+            items: { select: { amount: true, feeHead: { select: { name: true } } } },
           },
         },
         collectedBy: { select: { name: true } },
       },
       orderBy: { paidAt: "desc" },
-      take: 150,
+      take: 500,
+    }),
+    prisma.feePayment.groupBy({
+      by: ["paymentMethod"],
+      where: { schoolId, status: "SUCCESS" },
+      _sum: { amount: true },
+      _count: { _all: true },
     }),
   ]);
 
@@ -162,6 +177,7 @@ export default async function AccountantFeesPage() {
         }))}
         initialInvoices={invoices.map((inv) => ({
           id: inv.id,
+          academicYearId: inv.academicYearId,
           studentId: inv.studentId,
           invoiceNumber: inv.invoiceNumber,
           title: inv.title,
@@ -177,12 +193,21 @@ export default async function AccountantFeesPage() {
           className: `${inv.student.section.classLevel.name}-${inv.student.section.name}`,
           items: inv.items.map((it) => ({ name: it.feeHead.name, amount: Number(it.amount) })),
         }))}
+        allTimeCollectionSummary={{
+          totalCollected: paymentMethodGroups.reduce((s, g) => s + Number(g._sum.amount ?? 0), 0),
+          totalReceipts: paymentMethodGroups.reduce((s, g) => s + g._count._all, 0),
+          modeBreakdown: Object.fromEntries(
+            paymentMethodGroups.map((g) => [g.paymentMethod, Number(g._sum.amount ?? 0)])
+          ),
+        }}
         initialPayments={payments.map((p) => ({
           id: p.id,
           studentId: p.studentId,
           invoiceId: p.invoiceId,
           receiptNumber: p.receiptNumber,
           studentName: `${p.student.firstName} ${p.student.lastName}`,
+          admissionNumber: p.student.admissionNumber,
+          className: `${p.student.section.classLevel.name}-${p.student.section.name}`,
           amount: Number(p.amount),
           paymentMethod: p.paymentMethod,
           transactionRef: p.transactionRef,
@@ -192,8 +217,10 @@ export default async function AccountantFeesPage() {
           paidAt: p.paidAt.toISOString(),
           invoiceNumber: p.invoice.invoiceNumber,
           invoiceTitle: p.invoice.title,
+          discountAmount: Number(p.invoice.discountAmount ?? 0),
+          lateFeeAmount: Number(p.invoice.lateFeeAmount ?? 0),
           collectorName: p.collectedBy?.name ?? "Online / Auto",
-          feeItems: p.invoice.items.map((it) => it.feeHead.name),
+          feeItems: p.invoice.items.map((it) => ({ name: it.feeHead.name, amount: Number(it.amount) })),
         }))}
       />
     </div>
