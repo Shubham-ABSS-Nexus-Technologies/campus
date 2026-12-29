@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { Save, Trash2, AlertTriangle, Eye, EyeOff, ShieldAlert, CheckCircle2, X } from "lucide-react";
+import React, { useState } from "react";
+import { Save, Trash2, AlertTriangle, Eye, EyeOff, ShieldAlert } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { getAppDomain } from "@/lib/host";
 import { type InstitutionTypeValue } from "@/lib/institution";
@@ -11,6 +11,7 @@ import {
   normalizeTierKey,
   SAAS_MODULE_CATALOG,
 } from "@/lib/plan-config";
+import { showTopToast } from "@/lib/toast";
 import { formatCurrencyINR } from "@/lib/utils";
 import { BrandingUploadField } from "@/components/ui/BrandingUploadField";
 
@@ -39,36 +40,12 @@ interface TenantRow {
 
 export function SuperAdminControlsClient({ initialSchools }: { initialSchools: TenantRow[] }) {
   const [schools, setSchools] = useState(initialSchools);
-  const [msg, setMsg] = useState("");
-  const [errMsg, setErrMsg] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TenantRow | null>(null);
   const [confirmSlug, setConfirmSlug] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    };
-  }, []);
-
-  function showTopPopup(type: "success" | "error", text: string) {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    if (type === "success") {
-      setErrMsg("");
-      setMsg(text);
-    } else {
-      setMsg("");
-      setErrMsg(text);
-    }
-    toastTimerRef.current = setTimeout(() => {
-      setMsg("");
-      setErrMsg("");
-    }, 4000);
-  }
 
   const domain = getAppDomain();
   const displayDomain = domain === "localhost" ? "campuscore.website" : domain;
@@ -103,7 +80,6 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
   }
 
   async function saveSchool(s: TenantRow) {
-    setErrMsg("");
     setSavingId(s.id);
     try {
       const res = await fetch("/api/schools", {
@@ -130,13 +106,13 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
         }),
       });
       if (res.ok) {
-        showTopPopup("success", `Saved SaaS configuration for ${s.name}.`);
+        showTopToast("success", `Saved SaaS configuration for ${s.name}.`);
       } else {
         const data = await res.json().catch(() => ({}));
-        showTopPopup("error", data.error ?? `Failed to save settings for ${s.name}.`);
+        showTopToast("error", data.error ?? `Failed to save settings for ${s.name}.`);
       }
     } catch {
-      showTopPopup("error", `Network error while saving settings for ${s.name}.`);
+      showTopToast("error", `Network error while saving settings for ${s.name}.`);
     } finally {
       setSavingId(null);
     }
@@ -144,8 +120,6 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
 
   async function handleConfirmDelete() {
     if (!deleteTarget) return;
-    setErrMsg("");
-    setMsg("");
     setDeleting(true);
     try {
       const res = await fetch("/api/schools", {
@@ -159,16 +133,16 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrMsg(data.error ?? "Failed to delete school.");
+        showTopToast("error", data.error ?? "Failed to delete school.");
         return;
       }
       setSchools((prev) => prev.filter((item) => item.id !== deleteTarget.id));
-      showTopPopup("success", `Permanently deleted "${deleteTarget.name}" (${deleteTarget.slug}) and all its data.`);
+      showTopToast("success", `Permanently deleted "${deleteTarget.name}" (${deleteTarget.slug}) and all its data.`);
       setDeleteTarget(null);
       setConfirmSlug("");
       setAdminPassword("");
     } catch {
-      setErrMsg("Network error while deleting school.");
+      showTopToast("error", "Network error while deleting school.");
     } finally {
       setDeleting(false);
     }
@@ -176,36 +150,6 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
 
   return (
     <div className="space-y-4">
-      {(msg || errMsg) && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed top-5 left-1/2 z-[100] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-xl transition-all animate-in fade-in slide-in-from-top-4 duration-200 ${
-            errMsg
-              ? "border-red-300 bg-red-600 text-white"
-              : "border-emerald-300 bg-emerald-600 text-white"
-          }`}
-        >
-          {errMsg ? (
-            <AlertTriangle className="h-5 w-5 shrink-0 text-white" />
-          ) : (
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-white" />
-          )}
-          <span className="flex-1">{errMsg || msg}</span>
-          <button
-            type="button"
-            aria-label="Dismiss notification"
-            onClick={() => {
-              if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-              setMsg("");
-              setErrMsg("");
-            }}
-            className="rounded-lg p-1 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
       {schools.map((s) => {
         const tierKey = normalizeTierKey(s.subscriptionPlan);
         const est = calculateSubscriptionAmount({
@@ -428,7 +372,6 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
                       setDeleteTarget(s);
                       setConfirmSlug("");
                       setAdminPassword("");
-                      setErrMsg("");
                     }}
                   >
                     <Trash2 className="h-3.5 w-3.5" /> Delete School...
