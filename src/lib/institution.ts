@@ -51,7 +51,9 @@ export function getStudentNavItems(flags: TenantModuleFlags): NavItem[] {
     { label: "Study Materials", href: "/student/academics", icon: "FileSpreadsheet", group: "Academics" },
     { label: "Homework & Assignments", href: "/student/homework", icon: "FileText", group: "Academics" },
     { label: "Examinations", href: "/student/exams?tab=datesheet", icon: "GraduationCap", group: "Exams & Results" },
-    { label: "Online Quizzes", href: "/student/quizzes", icon: "ShieldCheck", group: "Exams & Results" },
+    ...(flags.hasOnlineExam
+      ? [{ label: "Online Quizzes", href: "/student/quizzes", icon: "ShieldCheck", group: "Exams & Results" }]
+      : []),
     { label: "Results & NEP Report", href: "/student/results", icon: "Award", group: "Exams & Results" },
   ];
 

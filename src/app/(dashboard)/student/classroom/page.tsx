@@ -17,7 +17,19 @@ export default async function StudentClassroomPage({
 
   const { schoolId, student, flags } = await getStudentContext();
 
-  const [subjects, syllabusTopics] = await Promise.all([
+  const [classSubjects, timetableSlots, allSchoolSubjects, syllabusTopics] = await Promise.all([
+    student
+      ? prisma.classSubject.findMany({
+          where: { schoolId, classLevelId: student.section.classLevelId },
+          include: { subject: { select: { id: true, name: true, code: true } } },
+        })
+      : Promise.resolve([]),
+    student
+      ? prisma.timetableSlot.findMany({
+          where: { schoolId, sectionId: student.sectionId },
+          include: { subject: { select: { id: true, name: true, code: true } } },
+        })
+      : Promise.resolve([]),
     prisma.subject.findMany({
       where: { schoolId },
       select: { id: true, name: true, code: true },
@@ -30,6 +42,14 @@ export default async function StudentClassroomPage({
         })
       : [],
   ]);
+
+  const classSubjMap = new Map<string, { id: string; name: string; code: string }>();
+  for (const cs of classSubjects) classSubjMap.set(cs.subject.id, cs.subject);
+  for (const ts of timetableSlots) classSubjMap.set(ts.subject.id, ts.subject);
+  const subjects =
+    classSubjMap.size > 0
+      ? Array.from(classSubjMap.values()).sort((a, b) => a.name.localeCompare(b.name))
+      : allSchoolSubjects;
 
   const classLabel = student ? `${student.section.classLevel.name} - ${student.section.name}` : "Student Class";
 

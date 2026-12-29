@@ -9,7 +9,7 @@ export default async function StudentMessagesPage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const params = await searchParams;
-  const { session, schoolId, flags } = await getStudentContext();
+  const { session, schoolId, student, flags } = await getStudentContext();
 
   const [teachers, directMessages, notices] = await Promise.all([
     prisma.user.findMany({
@@ -26,7 +26,11 @@ export default async function StudentMessagesPage({
       take: 30,
     }),
     prisma.notice.findMany({
-      where: { schoolId },
+      where: {
+        schoolId,
+        audience: { has: Role.STUDENT },
+        ...(student ? { OR: [{ targetSectionId: null }, { targetSectionId: student.sectionId }] } : {}),
+      },
       orderBy: { publishedAt: "desc" },
       take: 25,
     }),

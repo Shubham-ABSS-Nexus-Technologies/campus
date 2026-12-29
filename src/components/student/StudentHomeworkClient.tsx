@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { CheckCircle2, Clock, ExternalLink, FileText, Search } from "lucide-react";
+import { CheckCircle2, Clock, ExternalLink, FileText, MessageSquareQuote, Paperclip, Search } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
 import { FileUploadButton } from "@/components/ui/FileUploadButton";
+import { showTopToast } from "@/lib/toast";
 
 export interface StudentHomeworkRow {
   id: string;
@@ -11,9 +12,12 @@ export interface StudentHomeworkRow {
   description: string;
   subjectName: string;
   dueDate: string;
+  teacherAttachmentUrl?: string | null;
   submitted: boolean;
   submissionStatus?: string;
-  attachmentUrl?: string | null;
+  submissionAttachmentUrl?: string | null;
+  submissionNote?: string | null;
+  teacherFeedback?: string | null;
 }
 
 export function StudentHomeworkClient({
@@ -29,7 +33,6 @@ export function StudentHomeworkClient({
   const [hwNotes, setHwNotes] = useState<Record<string, string>>({});
   const [hwFiles, setHwFiles] = useState<Record<string, string>>({});
   const [submittingId, setSubmittingId] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const pendingCount = hwList.filter((h) => !h.submitted).length;
   const submittedCount = hwList.filter((h) => h.submitted).length;
@@ -46,20 +49,21 @@ export function StudentHomeworkClient({
 
   async function submitHomework(homeworkId: string) {
     setSubmittingId(homeworkId);
-    setMsg(null);
     try {
+      const note = hwNotes[homeworkId] || "Submitted online";
+      const fileUrl = hwFiles[homeworkId] || undefined;
       const res = await fetch("/api/communication/homework", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           homeworkId,
-          content: hwNotes[homeworkId] || "Submitted online",
-          attachmentUrl: hwFiles[homeworkId] || undefined,
+          content: note,
+          attachmentUrl: fileUrl,
         }),
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        setMsg({ ok: false, text: d.error ?? "Failed to submit homework." });
+        showTopToast("error", d.error ?? "Failed to submit homework.");
         return;
       }
       setHwList((prev) =>
@@ -69,12 +73,13 @@ export function StudentHomeworkClient({
                 ...item,
                 submitted: true,
                 submissionStatus: "SUBMITTED",
-                attachmentUrl: hwFiles[homeworkId] ?? item.attachmentUrl,
+                submissionNote: note,
+                submissionAttachmentUrl: fileUrl ?? item.submissionAttachmentUrl,
               }
             : item
         )
       );
-      setMsg({ ok: true, text: "Assignment submitted successfully!" });
+      showTopToast("success", "Assignment submitted successfully!");
     } finally {
       setSubmittingId(null);
     }
@@ -87,19 +92,9 @@ export function StudentHomeworkClient({
           {isCollege ? "Assignments & Coursework" : "Homework & Assignments"}
         </h1>
         <p className="text-sm text-slate-500">
-          View pending tasks, attach solution PDFs or photos, and track teacher submission status.
+          Download teacher worksheets, attach solution PDFs or photos, and view teacher grading feedback.
         </p>
       </div>
-
-      {msg && (
-        <div
-          className={`rounded-lg border px-4 py-2.5 text-xs font-semibold ${
-            msg.ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-700"
-          }`}
-        >
-          {msg.text}
-        </div>
-      )}
 
       {/* KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-3">
@@ -172,19 +167,43 @@ export function StudentHomeworkClient({
                   </Badge>
                 </div>
                 <p className="text-xs text-slate-600">{hw.description}</p>
-                <p className="text-[11px] text-slate-400">
-                  Due: {new Date(hw.dueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
-                </p>
-                {hw.attachmentUrl && (
-                  <a
-                    href={hw.attachmentUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
-                  >
-                    View Uploaded File <ExternalLink className="h-3 w-3" />
-                  </a>
+
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                  <span>
+                    Due: {new Date(hw.dueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                  </span>
+                  {hw.teacherAttachmentUrl && (
+                    <a
+                      href={hw.teacherAttachmentUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-100"
+                    >
+                      <Paperclip className="h-3 w-3" /> Teacher Worksheet <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                  {hw.submissionAttachmentUrl && (
+                    <a
+                      href={hw.submissionAttachmentUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-100"
+                    >
+                      My Submitted File <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+
+                {hw.teacherFeedback && (
+                  <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
+                    <MessageSquareQuote className="h-4 w-4 shrink-0 text-emerald-700 mt-0.5" />
+                    <div>
+                      <span className="font-semibold">Teacher Feedback: </span>
+                      <span>{hw.teacherFeedback}</span>
+                    </div>
+                  </div>
                 )}
+
                 {!hw.submitted && (
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <Input

@@ -11,7 +11,7 @@ import {
   ArrowRight,
   GraduationCap,
 } from "lucide-react";
-import { DayOfWeek } from "@prisma/client";
+import { DayOfWeek, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getStudentContext } from "@/lib/student-context";
 import { Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui/primitives";
@@ -23,14 +23,14 @@ export default async function StudentDashboard() {
   const isCollege = flags.institutionType === "COLLEGE";
   const todayDow = DAY_MAP[new Date().getDay()];
 
-  const [attendance, slots, homeworks, invoices, notices, nextExam, latestMarks] = await Promise.all([
+  const [attGroups, slots, homeworks, invoices, notices, nextExam, latestMarks] = await Promise.all([
     student
-      ? prisma.attendanceRecord.findMany({
+      ? prisma.attendanceRecord.groupBy({
+          by: ["status"],
           where: { schoolId, studentId: student.id },
-          orderBy: { date: "desc" },
-          take: 45,
+          _count: { _all: true },
         })
-      : [],
+      : Promise.resolve([]),
     student && todayDow !== "SUNDAY"
       ? prisma.timetableSlot.findMany({
           where: { schoolId, sectionId: student.sectionId, dayOfWeek: todayDow as DayOfWeek },
@@ -53,7 +53,11 @@ export default async function StudentDashboard() {
         })
       : [],
     prisma.notice.findMany({
-      where: { schoolId },
+      where: {
+        schoolId,
+        audience: { has: Role.STUDENT },
+        ...(student ? { OR: [{ targetSectionId: null }, { targetSectionId: student.sectionId }] } : {}),
+      },
       orderBy: { publishedAt: "desc" },
       take: 4,
     }),
@@ -74,8 +78,14 @@ export default async function StudentDashboard() {
       : [],
   ]);
 
-  const totalDays = attendance.length;
-  const presentDays = attendance.filter((a) => a.status === "PRESENT" || a.status === "LATE").length;
+  let totalDays = 0;
+  let presentDays = 0;
+  for (const g of attGroups) {
+    totalDays += g._count._all;
+    if (g.status === "PRESENT" || g.status === "LATE") {
+      presentDays += g._count._all;
+    }
+  }
   const attendancePct = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 0;
 
   const pendingFeeTotal = invoices.reduce(
@@ -413,16 +423,9 @@ export default async function StudentDashboard() {
                   </div>
                 ))
               ) : (
-                <div className="space-y-2">
-                  <div className="rounded-lg border border-slate-100 p-3">
-                    <Badge variant="outline">Mathematics</Badge>
-                    <p className="text-xs font-semibold text-slate-900 mt-1">Quadratic Equations Ex 4.2 (Q1–Q8)</p>
-                  </div>
-                  <div className="rounded-lg border border-slate-100 p-3">
-                    <Badge variant="outline">Science</Badge>
-                    <p className="text-xs font-semibold text-slate-900 mt-1">Draw &amp; label Reflex Arc diagram</p>
-                  </div>
-                </div>
+                <p className="text-sm text-slate-500 py-3">
+                  No homework assigned for your class yet.
+                </p>
               )}
             </CardContent>
           </Card>

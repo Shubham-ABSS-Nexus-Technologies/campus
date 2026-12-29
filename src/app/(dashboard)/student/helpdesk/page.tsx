@@ -1,2 +1,5 @@
-import TeacherHelpdeskPage from "../../teacher/helpdesk/page";
-export default TeacherHelpdeskPage;
+import { redirect } from "next/navigation";
+
+export default function StudentHelpdeskRedirectPage() {
+  redirect("/student/support?tab=tickets");
+}

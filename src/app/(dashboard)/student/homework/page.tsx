@@ -25,9 +25,12 @@ export default async function StudentHomeworkPage() {
         description: h.description,
         subjectName: h.subject.name,
         dueDate: h.dueDate.toISOString(),
+        teacherAttachmentUrl: h.attachmentUrls[0] ?? null,
         submitted: h.submissions.length > 0,
         submissionStatus: h.submissions[0]?.status,
-        attachmentUrl: h.submissions[0]?.attachmentUrls?.[0] ?? null,
+        submissionAttachmentUrl: h.submissions[0]?.attachmentUrls?.[0] ?? null,
+        submissionNote: h.submissions[0]?.content ?? null,
+        teacherFeedback: h.submissions[0]?.feedback ?? null,
       }))}
     />
   );
