@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyShortLivedToken } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 
 interface ResetPayload {
   userId: string;
@@ -10,6 +11,15 @@ interface ResetPayload {
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req.headers);
+    const rl = await checkDistributedRateLimit(`reset-pw:${ip}`, 10, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many password reset attempts. Please wait a minute." },
+        { status: 429 }
+      );
+    }
+
     const { token, newPassword } = await req.json();
     if (!token || typeof newPassword !== "string" || newPassword.length < 6) {
       return NextResponse.json(
@@ -26,9 +36,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const targetUser = await prisma.user.findUnique({
+      where: { id: payload.userId },
+      select: { id: true, isActive: true },
+    });
+    if (!targetUser || !targetUser.isActive) {
+      return NextResponse.json(
+        { error: "Account is inactive or not found." },
+        { status: 400 }
+      );
+    }
+
     const passwordHash = await hashPassword(newPassword);
     await prisma.user.update({
-      where: { id: payload.userId },
+      where: { id: targetUser.id },
       data: {
         passwordHash,
         failedLoginAttempts: 0,

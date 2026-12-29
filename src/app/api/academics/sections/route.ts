@@ -54,14 +54,38 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
     }
 
+    const [year, cls, teacher] = await Promise.all([
+      prisma.academicYear.findFirst({
+        where: { id: parsed.data.academicYearId, schoolId },
+        select: { id: true },
+      }),
+      prisma.classLevel.findFirst({
+        where: { id: parsed.data.classLevelId, schoolId },
+        select: { id: true },
+      }),
+      parsed.data.classTeacherId
+        ? prisma.staffProfile.findFirst({
+            where: { id: parsed.data.classTeacherId, schoolId },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    if (!year || !cls || (parsed.data.classTeacherId && !teacher)) {
+      return NextResponse.json(
+        { error: "Academic year, class level, or teacher not found in this institution." },
+        { status: 403 }
+      );
+    }
+
     const section = await prisma.section.create({
       data: {
         schoolId,
-        academicYearId: parsed.data.academicYearId,
-        classLevelId: parsed.data.classLevelId,
+        academicYearId: year.id,
+        classLevelId: cls.id,
         name: parsed.data.name.toUpperCase(),
         capacity: parsed.data.capacity,
-        classTeacherId: parsed.data.classTeacherId || null,
+        classTeacherId: teacher ? teacher.id : null,
       },
     });
     return NextResponse.json({ section }, { status: 201 });

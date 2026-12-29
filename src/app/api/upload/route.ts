@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
     const safePrefix = schoolId.replace(/[^a-zA-Z0-9_-]/g, "");
     const safeCat = category.replace(/[^a-zA-Z0-9_-]/g, "");
     const ext = path.extname(safeName).toLowerCase() || ".bin";
-    const filename = `${safePrefix}-${safeCat}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
+    const filename = `priv-${safePrefix}-${safeCat}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
     await writeFile(path.join(uploadDir, filename), buffer);
 
     const url = `/api/uploads/${filename}`;

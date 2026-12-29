@@ -31,21 +31,38 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "ALLOCATE") {
+      const roomId = String(body.roomId ?? "").trim();
+      const studentId = String(body.studentId ?? "").trim();
+      if (!roomId || !studentId) {
+        return NextResponse.json({ error: "roomId and studentId are required." }, { status: 400 });
+      }
+
+      const [room, student] = await Promise.all([
+        prisma.hostelRoom.findFirst({ where: { id: roomId, schoolId }, select: { id: true } }),
+        prisma.studentProfile.findFirst({ where: { id: studentId, schoolId }, select: { id: true } }),
+      ]);
+      if (!room || !student) {
+        return NextResponse.json(
+          { error: "Hostel room or student not found in your institution." },
+          { status: 404 }
+        );
+      }
+
       const alloc = await prisma.$transaction(async (tx) => {
         // Hostel residents cannot hold a Bus Transport pass simultaneously
         await tx.studentTransport.deleteMany({
-          where: { schoolId, studentId: String(body.studentId) },
+          where: { schoolId, studentId: student.id },
         });
         const created = await tx.hostelAllocation.create({
           data: {
             schoolId,
-            roomId: body.roomId,
-            studentId: body.studentId,
+            roomId: room.id,
+            studentId: student.id,
             bedNumber: body.bedNumber ?? "B1",
           },
         });
-        await tx.hostelRoom.update({
-          where: { id: body.roomId },
+        await tx.hostelRoom.updateMany({
+          where: { id: room.id, schoolId },
           data: { occupiedBeds: { increment: 1 } },
         });
         return created;

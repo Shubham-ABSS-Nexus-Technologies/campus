@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Role } from "@prisma/client";
 import { readFile } from "fs/promises";
 import path from "path";
+import { getSession } from "@/lib/auth";
 
 const MIME_BY_EXT: Record<string, string> = {
   ".png": "image/png",
@@ -13,6 +15,18 @@ const MIME_BY_EXT: Record<string, string> = {
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ".mp4": "video/mp4",
 };
+
+const PRIVATE_DOC_EXTS = new Set([".pdf", ".csv", ".txt", ".docx", ".mp4"]);
+const PRIVATE_CAT_RE =
+  /-(general|student|student-photo|homework|document|documents|material|materials|admission|assignment|medical|certificate)-\d{13}-[a-f0-9]{8}\./i;
+
+function isPrivateUpload(filename: string, ext: string): boolean {
+  return (
+    filename.startsWith("priv-") ||
+    PRIVATE_DOC_EXTS.has(ext) ||
+    PRIVATE_CAT_RE.test(filename)
+  );
+}
 
 export async function GET(
   _req: NextRequest,
@@ -29,6 +43,23 @@ export async function GET(
     return NextResponse.json({ error: "Unsupported file type" }, { status: 400 });
   }
 
+  const requiresAuth = isPrivateUpload(filename, ext);
+  if (requiresAuth) {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (session.role !== Role.SUPER_ADMIN) {
+      const cleanSchool = (session.schoolId ?? "").replace(/[^a-zA-Z0-9_-]/g, "");
+      const belongsToSchool =
+        Boolean(cleanSchool) &&
+        (filename.startsWith(`priv-${cleanSchool}-`) || filename.startsWith(`${cleanSchool}-`));
+      if (!belongsToSchool) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    }
+  }
+
   const candidateDirs = [
     process.env.UPLOAD_DIR?.trim() || "/home/ubuntu/campuscore-uploads",
     path.join(process.cwd(), ".uploads"),
@@ -42,7 +73,9 @@ export async function GET(
         headers: {
           "Content-Type": contentType,
           "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "public, max-age=31536000, immutable",
+          "Cache-Control": requiresAuth
+            ? "private, max-age=3600"
+            : "public, max-age=31536000, immutable",
         },
       });
     } catch {

@@ -4,12 +4,12 @@ import { hashPassword, verifyPassword } from "@/lib/password";
 import { signShortLivedToken } from "@/lib/auth";
 import { getRequestOrigin } from "@/lib/host";
 import { sendEmail, sendPasswordResetLinkEmail } from "@/lib/email";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req.headers);
-    const rl = checkRateLimit(`forgot:${ip}`, 10, 60_000);
+    const rl = await checkDistributedRateLimit(`forgot:${ip}`, 10, 60_000);
     if (!rl.allowed) {
       return NextResponse.json({ error: "Too many requests. Wait a minute." }, { status: 429 });
     }
