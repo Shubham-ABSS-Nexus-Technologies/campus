@@ -11,6 +11,9 @@ import { provisionSchoolDefaults } from "@/lib/school-defaults";
 import { invalidateTenantCache } from "@/lib/tenant-cache";
 import { getPlanPreset } from "@/lib/plan-config";
 import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
+import { readdir, unlink } from "fs/promises";
+import path from "path";
+import { logInfo } from "@/lib/logger";
 
 const createSchoolSchema = z.object({
   name: z.string().min(3),
@@ -291,7 +294,42 @@ export async function DELETE(req: NextRequest) {
       await tx.onlineExamAttempt.deleteMany({ where: { schoolId: id } });
       await tx.lmsProgress.deleteMany({ where: { schoolId: id } });
       await tx.userRoleAssignment.deleteMany({ where: { schoolId: id } });
+      await tx.backgroundJob.deleteMany({ where: { schoolId: id } });
+      await tx.idempotencyRecord.deleteMany({ where: { scope: { contains: `:${id}:` } } });
       await tx.school.delete({ where: { id } });
+    });
+
+    invalidateTenantCache(school.id, school.slug);
+
+    // Purge uploaded local files belonging to this deleted school
+    const safePrefix = school.id.replace(/[^a-zA-Z0-9_-]/g, "");
+    let deletedFilesCount = 0;
+    if (safePrefix) {
+      const uploadDirs = Array.from(
+        new Set([
+          process.env.UPLOAD_DIR?.trim() || "/home/ubuntu/campuscore-uploads",
+          path.join(process.cwd(), ".uploads"),
+        ])
+      );
+      for (const dir of uploadDirs) {
+        const files = await readdir(dir).catch(() => [] as string[]);
+        for (const file of files) {
+          if (file.startsWith(`${safePrefix}-`)) {
+            await unlink(path.join(dir, file))
+              .then(() => {
+                deletedFilesCount++;
+              })
+              .catch(() => {});
+          }
+        }
+      }
+    }
+
+    logInfo({
+      event: "school_deleted_cleanup",
+      schoolId: school.id,
+      userId: session.userId,
+      meta: { slug: school.slug, deletedFilesCount },
     });
 
     return NextResponse.json({
@@ -299,6 +337,7 @@ export async function DELETE(req: NextRequest) {
       id: school.id,
       name: school.name,
       slug: school.slug,
+      deletedFilesCount,
     });
   } catch (err) {
     console.error("Delete school error:", err);

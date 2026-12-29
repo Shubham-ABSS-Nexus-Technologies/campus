@@ -1,11 +1,12 @@
 import { execFile } from "child_process";
-import { mkdir, readdir, stat, unlink, writeFile } from "fs/promises";
+import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { promisify } from "util";
 import zlib from "zlib";
 import { PrismaClient } from "@prisma/client";
 import { createS3PresignedPutUrl, isCloudStorageConfigured } from "../src/lib/storage";
 import { fetchWithTimeout } from "../src/lib/timeout";
+import { pruneOldBackups } from "../src/lib/backup-prune";
 
 const execFileAsync = promisify(execFile);
 const RETENTION_COUNT = 14;
@@ -19,24 +20,6 @@ async function resolveBackupDir(): Promise<string> {
     const localFallback = path.join(process.cwd(), ".backups");
     await mkdir(localFallback, { recursive: true });
     return localFallback;
-  }
-}
-
-async function pruneOldBackups(dir: string) {
-  const entries = await readdir(dir);
-  const backupFiles = entries.filter((f) => f.endsWith(".sql.gz") || f.endsWith(".json.gz"));
-  if (backupFiles.length <= RETENTION_COUNT) return;
-
-  const withTimes = await Promise.all(
-    backupFiles.map(async (name) => {
-      const full = path.join(dir, name);
-      const st = await stat(full);
-      return { name, full, mtimeMs: st.mtimeMs };
-    })
-  );
-  withTimes.sort((a, b) => b.mtimeMs - a.mtimeMs);
-  for (const stale of withTimes.slice(RETENTION_COUNT)) {
-    await unlink(stale.full).catch(() => {});
   }
 }
 

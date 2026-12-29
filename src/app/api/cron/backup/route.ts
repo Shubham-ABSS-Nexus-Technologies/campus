@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { logError, logInfo, observeApi } from "@/lib/logger";
 import { createS3PresignedPutUrl, isCloudStorageConfigured } from "@/lib/storage";
 import { fetchWithTimeout } from "@/lib/timeout";
+import { pruneOldBackups } from "@/lib/backup-prune";
 
 async function resolveBackupDir(): Promise<string> {
   const configured = process.env.BACKUP_DIR?.trim() || "/home/ubuntu/campuscore-backups";
@@ -57,6 +58,7 @@ export async function POST(req: NextRequest) {
       const dir = await resolveBackupDir();
       const localPath = path.join(dir, fileName);
       await writeFile(localPath, gzBuffer);
+      await pruneOldBackups(dir);
 
       let s3Uploaded = false;
       if (isCloudStorageConfigured()) {

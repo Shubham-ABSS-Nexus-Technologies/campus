@@ -11,6 +11,8 @@ import { getApiLatencyStats, recordApiMetric } from "../src/lib/logger";
 import { getCircuitBreakerSnapshot, withCircuitBreaker } from "../src/lib/circuit-breaker";
 import { redisDel, redisGetJson, redisSetJson } from "../src/lib/redis";
 import { checkDistributedRateLimit } from "../src/lib/rate-limit";
+import { pruneOldBackups } from "../src/lib/backup-prune";
+import os from "node:os";
 
 function loadDotEnvIfNeeded() {
   if (process.env.DATABASE_URL) return;
@@ -174,6 +176,24 @@ async function main() {
     assert.equal(first.allowed, true);
     assert.equal(second.allowed, true);
     assert.equal(third.allowed, false);
+  });
+
+  await test("Backup retention prunes files older than 14 days", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-prune-"));
+    try {
+      const oldFile = path.join(tmpDir, "campuscore-snapshot-old.json.gz");
+      const freshFile = path.join(tmpDir, "campuscore-snapshot-fresh.json.gz");
+      fs.writeFileSync(oldFile, "old");
+      fs.writeFileSync(freshFile, "fresh");
+      const fifteenDaysAgo = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000);
+      fs.utimesSync(oldFile, fifteenDaysAgo, fifteenDaysAgo);
+      const removed = await pruneOldBackups(tmpDir, 14, 14 * 24 * 60 * 60 * 1000);
+      assert.equal(removed, 1);
+      assert.equal(fs.existsSync(oldFile), false);
+      assert.equal(fs.existsSync(freshFile), true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   const requireDb = process.env.REQUIRE_DB_TESTS === "1";
