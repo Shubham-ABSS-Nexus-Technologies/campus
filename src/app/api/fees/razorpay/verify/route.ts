@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { InvoiceStatus, PaymentStatus, Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { recordAuditLog } from "@/lib/audit";
 import { sendFeeReceiptEmail } from "@/lib/mail";
 
@@ -10,6 +11,10 @@ export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "ONLINE_PAYMENTS");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const { invoiceId, invoiceIds, razorpay_order_id, razorpay_payment_id, razorpay_signature } =
       await req.json();
 

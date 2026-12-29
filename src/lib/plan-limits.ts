@@ -38,7 +38,10 @@ export async function checkStudentSeatLimit(schoolId: string, incomingCount = 1)
     school?.subscriptionPlan,
     school?.institutionType === "COLLEGE" ? "COLLEGE" : "SCHOOL"
   );
-  const maxStudents = Math.max(school?.studentCap ?? plan.maxStudents, plan.maxStudents);
+  const maxStudents =
+    typeof school?.studentCap === "number" && school.studentCap > 0
+      ? school.studentCap
+      : plan.maxStudents;
   const allowed = activeStudents + incomingCount <= maxStudents;
 
   return {

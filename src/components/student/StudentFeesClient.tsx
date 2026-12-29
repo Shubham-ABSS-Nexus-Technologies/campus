@@ -46,6 +46,7 @@ function loadRazorpayScript(): Promise<boolean> {
 
 export function StudentFeesClient({
   isCollege,
+  onlinePaymentsEnabled = true,
   schoolName = "CampusCore School",
   studentName = "Student",
   admissionNumber = "N/A",
@@ -60,6 +61,7 @@ export function StudentFeesClient({
   payments: initialPayments,
 }: {
   isCollege: boolean;
+  onlinePaymentsEnabled?: boolean;
   schoolName?: string;
   studentName?: string;
   admissionNumber?: string;
@@ -342,9 +344,9 @@ export function StudentFeesClient({
           }))}
           mode="STUDENT"
           busyMonthKey={busyMonthKey}
-          onPayMonth={handlePayDueMonth}
-          onPaySelected={handlePaySelectedMonths}
-          onPayAllDue={handlePayAllDueMonths}
+          onPayMonth={onlinePaymentsEnabled ? handlePayDueMonth : undefined}
+          onPaySelected={onlinePaymentsEnabled ? handlePaySelectedMonths : undefined}
+          onPayAllDue={onlinePaymentsEnabled ? handlePayAllDueMonths : undefined}
         />
       )}
 
@@ -373,9 +375,13 @@ export function StudentFeesClient({
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="text-lg font-bold text-slate-900">₹{balance.toLocaleString("en-IN")}</span>
-                      <Button size="sm" disabled={payingId !== null} onClick={() => handlePayBatch([inv])}>
-                        {payingId === inv.id ? "Processing..." : "Pay Now"}
-                      </Button>
+                      {onlinePaymentsEnabled ? (
+                        <Button size="sm" disabled={payingId !== null} onClick={() => handlePayBatch([inv])}>
+                          {payingId === inv.id ? "Processing..." : "Pay Now"}
+                        </Button>
+                      ) : (
+                        <Badge variant="outline">Pay at School Counter</Badge>
+                      )}
                     </div>
                   </CardContent>
                 </Card>

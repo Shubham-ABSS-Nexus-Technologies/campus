@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { getSession } from "@/lib/auth";
 import { computeMonthlyScheduleEstimates } from "@/lib/fee-schedule";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { isModuleEnabledForTenant } from "@/lib/plan-config";
 import { ParentFeesClient } from "@/components/modules/ParentFeesClient";
 
 export default async function ParentFeesPage() {
@@ -35,6 +36,8 @@ export default async function ParentFeesPage() {
       select: {
         name: true,
         institutionType: true,
+        subscriptionPlan: true,
+        enabledModules: true,
         logoUrl: true,
         address: true,
         phone: true,
@@ -107,6 +110,7 @@ export default async function ParentFeesPage() {
       </div>
       <ParentFeesClient
         isCollege={school?.institutionType === "COLLEGE"}
+        onlinePaymentsEnabled={isModuleEnabledForTenant(school, "ONLINE_PAYMENTS")}
         schoolName={school?.name ?? session.schoolName ?? "CampusCore School"}
         childSchedules={childSchedules}
         billFormat={{

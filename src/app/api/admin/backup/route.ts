@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { recordAuditLog } from "@/lib/audit";
 import { decryptField, maskAadhaar } from "@/lib/crypto";
 
@@ -9,6 +10,10 @@ export async function GET() {
   try {
     const session = await requireAuth([Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "MULTI_BRANCH");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
 
     const [
       school,

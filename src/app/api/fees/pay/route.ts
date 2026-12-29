@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSession, hasActivePermission } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { recordAuditLog } from "@/lib/audit";
 import { sendFeeReceiptEmail } from "@/lib/mail";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
@@ -48,6 +49,10 @@ export async function POST(req: NextRequest) {
       );
     }
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "FEES");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const rawBody = await req.text();
     return withIdempotency(
       req,
@@ -318,6 +323,10 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "FEES");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const parsed = reverseSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(

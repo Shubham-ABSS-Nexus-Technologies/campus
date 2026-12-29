@@ -2,12 +2,17 @@ import { NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { logAudit } from "@/lib/audit";
 
 export async function GET() {
   try {
     const session = await requireAuth([Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "MULTI_BRANCH");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
 
     const [school, users, classLevels, attendanceRecords, feeInvoices, examMarks] =
       await Promise.all([

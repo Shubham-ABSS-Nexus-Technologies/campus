@@ -75,7 +75,13 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
     const next = exists
       ? s.enabledModules.filter((m) => m !== mod)
       : [...s.enabledModules, mod];
-    updateLocal(s.id, { enabledModules: next });
+    const flagSync: Partial<TenantRow> = {};
+    if (mod === "HOSTEL") flagSync.hasHostel = !exists;
+    if (mod === "TRANSPORT") flagSync.hasTransport = !exists;
+    if (mod === "LIBRARY") flagSync.hasLibrary = !exists;
+    if (mod === "ONLINE_EXAMS") flagSync.hasOnlineExam = !exists;
+    if (mod === "PLACEMENTS") flagSync.hasPlacements = !exists;
+    updateLocal(s.id, { enabledModules: next, ...flagSync });
   }
 
   function applyPlanPreset(s: TenantRow, nextPlan: string, nextType: InstitutionTypeValue) {

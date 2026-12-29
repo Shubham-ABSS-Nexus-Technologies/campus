@@ -9,7 +9,7 @@ import { getRequestHost } from "@/lib/host";
 import { sendTenantWelcomeEmail } from "@/lib/mail";
 import { provisionSchoolDefaults } from "@/lib/school-defaults";
 import { invalidateTenantCache } from "@/lib/tenant-cache";
-import { getPlanPreset } from "@/lib/plan-config";
+import { ALL_SAAS_MODULE_KEYS, getPlanPreset } from "@/lib/plan-config";
 import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 import { readdir, unlink } from "fs/promises";
 import path from "path";
@@ -208,11 +208,17 @@ export async function PATCH(req: NextRequest) {
       primaryColor,
     } = await req.json();
 
+    const sanitizedModules = Array.isArray(enabledModules)
+      ? enabledModules.filter((m): m is (typeof ALL_SAAS_MODULE_KEYS)[number] =>
+          ALL_SAAS_MODULE_KEYS.includes(m)
+        )
+      : undefined;
+
     const updated = await prisma.school.update({
       where: { id },
       data: {
         ...(typeof isActive === "boolean" ? { isActive } : {}),
-        ...(Array.isArray(enabledModules) ? { enabledModules } : {}),
+        ...(sanitizedModules ? { enabledModules: sanitizedModules } : {}),
         ...(typeof subscriptionPlan === "string" ? { subscriptionPlan } : {}),
         ...(typeof studentCap === "number" ? { studentCap } : {}),
         ...(subscriptionExpiresAt
@@ -220,6 +226,16 @@ export async function PATCH(req: NextRequest) {
           : {}),
         ...(institutionType === "SCHOOL" || institutionType === "COLLEGE"
           ? { institutionType }
+          : {}),
+        ...(sanitizedModules
+          ? {
+              hasHostel: sanitizedModules.includes("HOSTEL"),
+              hasTransport: sanitizedModules.includes("TRANSPORT"),
+              hasPlacements: sanitizedModules.includes("PLACEMENTS"),
+              hasOnlineExam: sanitizedModules.includes("ONLINE_EXAMS"),
+              hasLibrary: sanitizedModules.includes("LIBRARY"),
+              hasClubs: sanitizedModules.includes("COMMUNICATION"),
+            }
           : {}),
         ...(typeof hasHostel === "boolean" ? { hasHostel } : {}),
         ...(typeof hasTransport === "boolean" ? { hasTransport } : {}),

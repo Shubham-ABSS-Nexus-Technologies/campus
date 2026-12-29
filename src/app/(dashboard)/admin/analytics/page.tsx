@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { getSession } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { getCachedSchoolById } from "@/lib/tenant-cache";
+import { isModuleEnabledForTenant } from "@/lib/plan-config";
 import { AdminAnalyticsClient } from "@/components/modules/AdminAnalyticsClient";
 
 export default async function AdminAnalyticsPage() {
@@ -9,7 +11,8 @@ export default async function AdminAnalyticsPage() {
   if (!session || session.role !== Role.SCHOOL_ADMIN) redirect("/login");
   const schoolId = assertTenantId(session.schoolId);
 
-  const [attendance, examMarks, overdueInvoices] = await Promise.all([
+  const [school, attendance, examMarks, overdueInvoices] = await Promise.all([
+    getCachedSchoolById(schoolId),
     prisma.attendanceRecord.findMany({
       where: { schoolId },
       select: {
@@ -93,6 +96,7 @@ export default async function AdminAnalyticsPage() {
         </p>
       </div>
       <AdminAnalyticsClient
+        remindersEnabled={isModuleEnabledForTenant(school, "ONLINE_PAYMENTS")}
         classAttendance={Array.from(classAgg.entries()).map(([className, v]) => ({
           className,
           pct: Math.round((v.present / v.total) * 100),

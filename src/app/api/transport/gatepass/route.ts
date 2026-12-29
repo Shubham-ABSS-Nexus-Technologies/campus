@@ -3,6 +3,7 @@ import { GatePassStatus, GatePassType, Role } from "@prisma/client";
 import { z } from "zod";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
@@ -19,6 +20,10 @@ export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.GATEKEEPER, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "TRANSPORT");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
       defaultLimit: 60,
       maxLimit: 300,
@@ -69,6 +74,10 @@ export async function POST(req: NextRequest) {
     }
 
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "TRANSPORT");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const parsed = createPassSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
@@ -149,6 +158,10 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "TRANSPORT");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const body = await req.json();
 
     if (body.action === "APPROVE" || body.action === "REJECT") {

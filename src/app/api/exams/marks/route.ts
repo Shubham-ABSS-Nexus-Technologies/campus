@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { calculateCbseGrade } from "@/lib/grading";
 import { recordAuditLog } from "@/lib/audit";
 import { getTeacherAccessScope } from "@/lib/security";
@@ -24,6 +25,10 @@ export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth([Role.SCHOOL_ADMIN, Role.TEACHER]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "EXAMS");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const examScheduleId = req.nextUrl.searchParams.get("examScheduleId");
     if (!examScheduleId) {
       return NextResponse.json({ error: "examScheduleId required" }, { status: 400 });
@@ -92,6 +97,10 @@ export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth([Role.SCHOOL_ADMIN, Role.TEACHER]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "EXAMS");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const parsed = marksEntrySchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });

@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { AttendanceStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
@@ -27,6 +28,10 @@ export async function POST(req: NextRequest) {
     }
 
     const schoolId = apiKey.schoolId;
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "BIOMETRIC");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const body = await req.json();
     const punches = Array.isArray(body?.punches) ? body.punches : Array.isArray(body) ? body : [];
 

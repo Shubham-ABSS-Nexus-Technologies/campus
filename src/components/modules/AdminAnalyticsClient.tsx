@@ -17,11 +17,13 @@ interface DefaulterRow {
 }
 
 export function AdminAnalyticsClient({
+  remindersEnabled = true,
   classAttendance,
   lowAttendanceStudents,
   subjectPerformance,
   defaulters,
 }: {
+  remindersEnabled?: boolean;
   classAttendance: Array<{ className: string; pct: number }>;
   lowAttendanceStudents: Array<{ id: string; name: string; className: string; pct: number }>;
   subjectPerformance: Array<{ subject: string; avgPct: number; passRate: number }>;
@@ -207,14 +209,18 @@ export function AdminAnalyticsClient({
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="font-bold text-red-600">{formatCurrencyINR(d.dueAmount)}</span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={sentIds.has(d.invoiceId)}
-                    onClick={() => sendReminder(d)}
-                  >
-                    <Mail className="h-3.5 w-3.5" /> {sentIds.has(d.invoiceId) ? "Sent" : "Send Reminder"}
-                  </Button>
+                  {remindersEnabled ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={sentIds.has(d.invoiceId)}
+                      onClick={() => sendReminder(d)}
+                    >
+                      <Mail className="h-3.5 w-3.5" /> {sentIds.has(d.invoiceId) ? "Sent" : "Send Reminder"}
+                    </Button>
+                  ) : (
+                    <Badge variant="outline">Growth Plan for Reminders</Badge>
+                  )}
                 </div>
               </div>
             ))

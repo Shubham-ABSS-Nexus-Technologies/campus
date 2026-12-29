@@ -16,6 +16,7 @@ import {
 import { getSession } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { getCachedSchoolById } from "@/lib/tenant-cache";
+import { getRequiredModuleForRoute, isModuleEnabledForTenant } from "@/lib/plan-config";
 import { Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui/primitives";
 import { formatCurrencyINR } from "@/lib/utils";
 
@@ -263,9 +264,11 @@ export default async function SchoolAdminDashboard() {
               <p className="text-xs font-medium text-slate-500">Total Expenses</p>
               <p className="text-2xl font-bold text-slate-900 mt-1">{formatCurrencyINR(totalExpenses)}</p>
             </div>
-            <Link href="/admin/expenses" className="text-xs font-semibold text-red-600 hover:underline">
-              Ledger →
-            </Link>
+            {isModuleEnabledForTenant(schoolBrand, "PAYROLL") && (
+              <Link href="/admin/expenses" className="text-xs font-semibold text-red-600 hover:underline">
+                Ledger →
+              </Link>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -278,9 +281,11 @@ export default async function SchoolAdminDashboard() {
               <Calendar className="h-4 w-4 text-red-600" />
               Upcoming Examinations
             </CardTitle>
-            <Link href="/admin/exams" className="text-xs font-semibold text-red-600 hover:underline">
-              Manage →
-            </Link>
+            {isModuleEnabledForTenant(schoolBrand, "EXAMS") && (
+              <Link href="/admin/exams" className="text-xs font-semibold text-red-600 hover:underline">
+                Manage →
+              </Link>
+            )}
           </CardHeader>
           <CardContent className="space-y-2.5">
             {upcomingExams.length > 0 ? (
@@ -361,7 +366,12 @@ export default async function SchoolAdminDashboard() {
           { label: "Parent Directory", href: "/admin/parents" },
           { label: "Communication Hub", href: "/admin/communication" },
           { label: "Events, Inventory & CMS", href: "/admin/campus-hub" },
-        ].map((item) => (
+        ]
+          .filter((item) => {
+            const reqMod = getRequiredModuleForRoute(item.href);
+            return !reqMod || isModuleEnabledForTenant(schoolBrand, reqMod);
+          })
+          .map((item) => (
           <Link
             key={item.href}
             href={item.href}

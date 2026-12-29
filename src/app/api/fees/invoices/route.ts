@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSession, hasActivePermission, requireAuth } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { recordAuditLog } from "@/lib/audit";
 import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
@@ -29,6 +30,10 @@ export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth([Role.ACCOUNTANT, Role.SCHOOL_ADMIN, Role.PARENT, Role.STUDENT]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "FEES");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
       defaultLimit: 100,
       maxLimit: 500,
@@ -89,6 +94,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "FEES");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const parsed = createInvoiceSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -194,6 +203,10 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "FEES");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const { invoiceId, action, reason, confirmText, password } = await req.json();
 
     const existing = await prisma.feeInvoice.findFirst({
@@ -290,6 +303,10 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "FEES");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const id = req.nextUrl.searchParams.get("id");
     if (!id) {
       return NextResponse.json({ error: "Missing invoice id" }, { status: 400 });

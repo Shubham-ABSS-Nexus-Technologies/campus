@@ -250,7 +250,8 @@ export function MonthlyFeeCalendar({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {dueSlots.length > 0 && (
+            {dueSlots.length > 0 &&
+              (mode === "ACCOUNTANT" ? Boolean(onCollectSelected) : Boolean(onPaySelected)) && (
               <Button
                 size="sm"
                 variant="outline"
@@ -349,8 +350,15 @@ export function MonthlyFeeCalendar({
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
-                      <label className={`flex items-start gap-2 ${isPayable ? "cursor-pointer" : ""}`}>
-                        {isPayable && (
+                      <label
+                        className={`flex items-start gap-2 ${
+                          isPayable && (mode === "ACCOUNTANT" ? Boolean(onCollectSelected) : Boolean(onPaySelected))
+                            ? "cursor-pointer"
+                            : ""
+                        }`}
+                      >
+                        {isPayable &&
+                          (mode === "ACCOUNTANT" ? Boolean(onCollectSelected) : Boolean(onPaySelected)) && (
                           <input
                             type="checkbox"
                             checked={isChecked}

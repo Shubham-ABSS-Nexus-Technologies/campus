@@ -14,6 +14,7 @@ import { redisDel, redisGetJson, redisSetJson } from "../src/lib/redis";
 import { checkDistributedRateLimit } from "../src/lib/rate-limit";
 import { pruneOldBackups } from "../src/lib/backup-prune";
 import { getSenderAddress } from "../src/lib/mail";
+import { getRequiredModuleForRoute, isModuleEnabledForTenant } from "../src/lib/plan-config";
 import os from "node:os";
 
 function loadDotEnvIfNeeded() {
@@ -221,6 +222,22 @@ async function main() {
     assert.ok(getSenderAddress("noreply").includes("noreply@"));
     assert.ok(getSenderAddress("support").includes("support@"));
     assert.ok(getSenderAddress("contact").includes("contact@"));
+  });
+
+  await test("SaaS module enforcement strictly respects enabledModules without bypass", () => {
+    const customSchool = {
+      subscriptionPlan: "GROWTH",
+      institutionType: "SCHOOL",
+      enabledModules: ["ACADEMICS", "FEES"],
+    };
+    assert.equal(isModuleEnabledForTenant(customSchool, "ACADEMICS"), true);
+    assert.equal(isModuleEnabledForTenant(customSchool, "FEES"), true);
+    assert.equal(isModuleEnabledForTenant(customSchool, "TRANSPORT"), false);
+    assert.equal(isModuleEnabledForTenant(customSchool, "PAYROLL"), false);
+    assert.equal(isModuleEnabledForTenant(customSchool, "AI_ASSISTANT"), false);
+    assert.equal(getRequiredModuleForRoute("/admin/backup"), "MULTI_BRANCH");
+    assert.equal(getRequiredModuleForRoute("/accountant/fees"), "FEES");
+    assert.equal(getRequiredModuleForRoute("/admin/billing"), null);
   });
 
   const requireDb = process.env.REQUIRE_DB_TESTS === "1";

@@ -310,19 +310,6 @@ export function calculateSubscriptionAmount(params: {
   };
 }
 
-const LEGACY_10_MODULES = new Set([
-  "ACADEMICS",
-  "ADMISSIONS",
-  "ATTENDANCE",
-  "FEES",
-  "EXAMS",
-  "COMMUNICATION",
-  "TRANSPORT",
-  "LIBRARY",
-  "PAYROLL",
-  "AI_ASSISTANT",
-]);
-
 export function isModuleEnabledForTenant(
   school: {
     subscriptionPlan?: string | null;
@@ -332,24 +319,54 @@ export function isModuleEnabledForTenant(
   moduleKey: SaasModuleKey
 ): boolean {
   if (!school) return true;
-  const mods = school.enabledModules ?? [];
-  if (mods.includes(moduleKey)) return true;
-
-  // Backward compatibility for legacy seeded Growth/Enterprise rows that only stored the original 10 keys
-  const tier = normalizeTierKey(school.subscriptionPlan);
-  const hasOnlyLegacyKeys = mods.length > 0 && mods.every((k) => LEGACY_10_MODULES.has(k));
-  if (hasOnlyLegacyKeys && tier !== "STARTER") {
-    const preset = getPlanSpec(
-      school.subscriptionPlan,
-      school.institutionType === "COLLEGE" ? "COLLEGE" : "SCHOOL"
-    );
-    return preset.enabledModules.includes(moduleKey);
+  if (Array.isArray(school.enabledModules)) {
+    return school.enabledModules.includes(moduleKey);
   }
-  return false;
+  const preset = getPlanSpec(
+    school.subscriptionPlan,
+    school.institutionType === "COLLEGE" ? "COLLEGE" : "SCHOOL"
+  );
+  return preset.enabledModules.includes(moduleKey);
 }
 
 export function getRequiredModuleForRoute(pathname: string): SaasModuleKey | null {
   const path = pathname.split("?")[0];
+  // Always accessible on every plan: home hubs, billing/upgrade, security, audit, settings, staff directory
+  if (
+    path === "/admin" ||
+    path === "/teacher" ||
+    path === "/student" ||
+    path === "/parent" ||
+    path === "/accountant" ||
+    path.startsWith("/admin/billing") ||
+    path.startsWith("/admin/settings") ||
+    path.startsWith("/admin/audit-logs") ||
+    path.startsWith("/admin/analytics") ||
+    path.startsWith("/admin/staff") ||
+    path.startsWith("/profile") ||
+    path.startsWith("/student/profile") ||
+    path.startsWith("/student/settings") ||
+    path.startsWith("/teacher/profile") ||
+    path.startsWith("/teacher/settings") ||
+    path.startsWith("/parent/profile") ||
+    path.startsWith("/parent/settings")
+  ) {
+    return null;
+  }
+
+  // Enterprise (₹340+)
+  if (
+    path.startsWith("/admin/ai-assistant") ||
+    path.startsWith("/teacher/ai-assistant") ||
+    path.startsWith("/teacher/ai-tools")
+  ) {
+    return "AI_ASSISTANT";
+  }
+  if (path.startsWith("/ops/group-overview") || path.startsWith("/admin/backup")) {
+    return "MULTI_BRANCH";
+  }
+
+  // Growth (₹240+)
   if (
     path.startsWith("/admin/transport") ||
     path.startsWith("/ops/driver") ||
@@ -359,7 +376,7 @@ export function getRequiredModuleForRoute(pathname: string): SaasModuleKey | nul
   ) {
     return "TRANSPORT";
   }
-  if (path.startsWith("/admin/library") || path.startsWith("/student/library")) {
+  if (path.startsWith("/admin/library") || path.startsWith("/teacher/library") || path.startsWith("/student/library")) {
     return "LIBRARY";
   }
   if (
@@ -370,17 +387,11 @@ export function getRequiredModuleForRoute(pathname: string): SaasModuleKey | nul
     path.startsWith("/accountant/inventory") ||
     path.startsWith("/admin/inventory") ||
     path.startsWith("/ops/hr") ||
+    path.startsWith("/staff/payslips") ||
     path.startsWith("/accountant/integrations") ||
     path.startsWith("/admin/integrations")
   ) {
     return "PAYROLL";
-  }
-  if (
-    path.startsWith("/admin/ai-assistant") ||
-    path.startsWith("/teacher/ai-assistant") ||
-    path.startsWith("/teacher/ai-tools")
-  ) {
-    return "AI_ASSISTANT";
   }
   if (path.startsWith("/ops/hostel") || path.startsWith("/student/hostel")) {
     return "HOSTEL";
@@ -401,8 +412,91 @@ export function getRequiredModuleForRoute(pathname: string): SaasModuleKey | nul
   ) {
     return "PLACEMENTS";
   }
-  if (path.startsWith("/ops/group-overview")) {
-    return "MULTI_BRANCH";
+
+  // Core (₹150+ Starter — still enforceable if Super Admin turns off)
+  if (
+    path.startsWith("/admin/academics") ||
+    path.startsWith("/admin/timetable") ||
+    path.startsWith("/calendar") ||
+    path.startsWith("/teacher/classes") ||
+    path.startsWith("/teacher/materials") ||
+    path.startsWith("/student/classroom") ||
+    path.startsWith("/student/timetable") ||
+    path.startsWith("/student/academics") ||
+    path.startsWith("/student/lms") ||
+    path.startsWith("/student/calendar") ||
+    path.startsWith("/parent/academics")
+  ) {
+    return "ACADEMICS";
   }
+  if (
+    path.startsWith("/admin/admissions") ||
+    path.startsWith("/admin/students") ||
+    path.startsWith("/admin/parents") ||
+    path.startsWith("/admin/import") ||
+    path.startsWith("/admin/promotion") ||
+    path.startsWith("/admin/certificates") ||
+    path.startsWith("/certificates") ||
+    path.startsWith("/ops/front-desk") ||
+    path.startsWith("/teacher/students") ||
+    path.startsWith("/student/id-card") ||
+    path.startsWith("/student/certificates")
+  ) {
+    return "ADMISSIONS";
+  }
+  if (
+    path.startsWith("/admin/attendance") ||
+    path.startsWith("/teacher/attendance") ||
+    path.startsWith("/teacher/hr") ||
+    path.startsWith("/student/attendance") ||
+    path.startsWith("/leaves")
+  ) {
+    return "ATTENDANCE";
+  }
+  if (
+    path.startsWith("/accountant/fees") ||
+    path.startsWith("/accountant/daybook") ||
+    path.startsWith("/accountant/concessions") ||
+    path.startsWith("/student/fees") ||
+    path.startsWith("/parent/fees")
+  ) {
+    return "FEES";
+  }
+  if (
+    path.startsWith("/admin/exams") ||
+    path.startsWith("/teacher/exams") ||
+    path.startsWith("/teacher/marks") ||
+    path.startsWith("/student/exams") ||
+    path.startsWith("/student/results") ||
+    path.startsWith("/student/transcript") ||
+    path.startsWith("/student/report-card") ||
+    path.startsWith("/parent/exams") ||
+    path.startsWith("/parent/results")
+  ) {
+    return "EXAMS";
+  }
+  if (
+    path.startsWith("/admin/communication") ||
+    path.startsWith("/admin/helpdesk") ||
+    path.startsWith("/admin/campus-hub") ||
+    path.startsWith("/notices") ||
+    path.startsWith("/messages") ||
+    path.startsWith("/ptm") ||
+    path.startsWith("/ops/infirmary") ||
+    path.startsWith("/teacher/assignments") ||
+    path.startsWith("/teacher/homework") ||
+    path.startsWith("/teacher/messages") ||
+    path.startsWith("/teacher/helpdesk") ||
+    path.startsWith("/student/homework") ||
+    path.startsWith("/student/messages") ||
+    path.startsWith("/student/helpdesk") ||
+    path.startsWith("/student/support") ||
+    path.startsWith("/parent/notices") ||
+    path.startsWith("/parent/events") ||
+    path.startsWith("/parent/helpdesk")
+  ) {
+    return "COMMUNICATION";
+  }
+
   return null;
 }

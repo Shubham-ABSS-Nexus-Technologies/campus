@@ -3,6 +3,7 @@ import { AttendanceStatus, Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { invalidateTenantCache } from "@/lib/tenant-cache";
 import { sendAbsentAlertEmail } from "@/lib/mail";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
@@ -34,6 +35,10 @@ export async function GET(req: NextRequest) {
     try {
     const session = await requireAuth([Role.SCHOOL_ADMIN, Role.TEACHER]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "ATTENDANCE");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const sectionId = req.nextUrl.searchParams.get("sectionId");
     const rawSubjectId = req.nextUrl.searchParams.get("subjectId");
     const cleanSubjectId = rawSubjectId && rawSubjectId.trim() ? rawSubjectId.trim() : null;
@@ -165,6 +170,10 @@ export async function POST(req: NextRequest) {
     try {
     const session = await requireAuth([Role.SCHOOL_ADMIN, Role.TEACHER]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "ATTENDANCE");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const parsed = attendanceBatchSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -464,6 +473,10 @@ export async function PATCH(req: NextRequest) {
   try {
     const session = await requireAuth([Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "ATTENDANCE");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const parsed = modeSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid attendance mode" }, { status: 400 });

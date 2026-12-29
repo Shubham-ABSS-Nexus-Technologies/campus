@@ -3,6 +3,7 @@ import { InvoiceStatus, Role } from "@prisma/client";
 import { z } from "zod";
 import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { recordAuditLog } from "@/lib/audit";
 import { sendEmail } from "@/lib/mail";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
@@ -29,6 +30,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "ONLINE_PAYMENTS");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const parsed = reminderSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid student reminder request." }, { status: 400 });

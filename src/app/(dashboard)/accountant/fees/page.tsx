@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { isModuleEnabledForTenant } from "@/lib/plan-config";
 import { AccountantFeesClient } from "@/components/modules/AccountantFeesClient";
 import { BulkExcelImport } from "@/components/school/BulkExcelImport";
 
@@ -23,6 +24,8 @@ export default async function AccountantFeesPage() {
       select: {
         name: true,
         institutionType: true,
+        subscriptionPlan: true,
+        enabledModules: true,
         logoUrl: true,
         address: true,
         phone: true,
@@ -113,6 +116,7 @@ export default async function AccountantFeesPage() {
 
       <AccountantFeesClient
         isCollege={school?.institutionType === "COLLEGE"}
+        onlinePaymentsEnabled={isModuleEnabledForTenant(school, "ONLINE_PAYMENTS")}
         schoolName={school?.name ?? session.schoolName ?? "CampusCore School"}
         billFormat={{
           templateUrl: school?.receiptTemplateUrl ?? null,

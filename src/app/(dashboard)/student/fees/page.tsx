@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { computeMonthlyScheduleEstimates } from "@/lib/fee-schedule";
 import { getStudentContext } from "@/lib/student-context";
+import { isModuleEnabledForTenant } from "@/lib/plan-config";
 import { StudentFeesClient } from "@/components/student/StudentFeesClient";
 
 export default async function StudentFeesPage() {
@@ -83,6 +84,7 @@ export default async function StudentFeesPage() {
   return (
     <StudentFeesClient
       isCollege={flags.institutionType === "COLLEGE"}
+      onlinePaymentsEnabled={isModuleEnabledForTenant(school, "ONLINE_PAYMENTS")}
       schoolName={schoolBillMeta?.name ?? school.name}
       studentName={student ? `${student.firstName} ${student.lastName}` : "Student"}
       admissionNumber={student?.admissionNumber ?? "N/A"}

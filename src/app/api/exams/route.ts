@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const termSchema = z.object({
@@ -27,6 +28,10 @@ export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth();
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "EXAMS");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
       defaultLimit: 50,
       maxLimit: 200,
@@ -63,6 +68,10 @@ export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth([Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "EXAMS");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const body = await req.json();
 
     if (body.type === "TERM") {
@@ -110,6 +119,10 @@ export async function PATCH(req: NextRequest) {
   try {
     const session = await requireAuth([Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "EXAMS");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const { termId, isPublished } = await req.json();
     await prisma.examTerm.updateMany({
       where: { id: termId, schoolId },

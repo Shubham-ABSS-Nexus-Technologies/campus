@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 
 export async function GET() {
   try {
     const session = await requireAuth();
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "TRANSPORT");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const routes = await prisma.busRoute.findMany({
       where: { schoolId, isActive: true },
       orderBy: { routeName: "asc" },
@@ -26,6 +31,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "TRANSPORT");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const { routeId, latitude, longitude, speed, currentStop, tripStatus } = await req.json();
 
     await prisma.busRoute.updateMany({

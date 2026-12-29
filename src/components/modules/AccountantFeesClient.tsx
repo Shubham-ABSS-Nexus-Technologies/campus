@@ -142,6 +142,7 @@ function toReceiptLineItems(
 
 export function AccountantFeesClient({
   isCollege = false,
+  onlinePaymentsEnabled = true,
   schoolName,
   billFormat: initialBillFormat,
   structures: initialStructures,
@@ -155,6 +156,7 @@ export function AccountantFeesClient({
   allTimeCollectionSummary,
 }: {
   isCollege?: boolean;
+  onlinePaymentsEnabled?: boolean;
   schoolName: string;
   billFormat: SchoolBillFormatProps;
   structures: StructureRow[];
@@ -1984,7 +1986,7 @@ export function AccountantFeesClient({
                             <CreditCard className="h-3.5 w-3.5" /> Pay Billed Pending ({formatCurrencyINR(selectedStudentTotals.invoiceDue)})
                           </Button>
                         )}
-                        {selectedStudentTotals.invoiceDue > 0 && (
+                        {onlinePaymentsEnabled && selectedStudentTotals.invoiceDue > 0 && (
                           <Button
                             size="sm"
                             variant="outline"
@@ -3522,7 +3524,7 @@ export function AccountantFeesClient({
                   <RefreshCw className={`h-3.5 w-3.5 ${lateSyncBusy ? "animate-spin" : ""}`} /> Sync Late Fees
                 </Button>
 
-                {filteredReportStudents.some((r) => r.due > 0) && (
+                {onlinePaymentsEnabled && filteredReportStudents.some((r) => r.due > 0) && (
                   <Button
                     type="button"
                     size="sm"
@@ -3824,7 +3826,7 @@ export function AccountantFeesClient({
                               )}
                             </td>
                             <td className="py-2.5 text-right whitespace-nowrap space-x-1">
-                              {r.due > 0 && (
+                              {onlinePaymentsEnabled && r.due > 0 && (
                                 <Button
                                   size="sm"
                                   variant="outline"

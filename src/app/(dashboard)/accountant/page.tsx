@@ -4,6 +4,8 @@ import { Role } from "@prisma/client";
 import { IndianRupee, AlertCircle, Receipt, ArrowRight, Download } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { getCachedSchoolById } from "@/lib/tenant-cache";
+import { isModuleEnabledForTenant } from "@/lib/plan-config";
 import { Card, CardContent, CardHeader, CardTitle, Badge } from "@/components/ui/primitives";
 import { formatCurrencyINR } from "@/lib/utils";
 
@@ -18,7 +20,8 @@ export default async function AccountantDashboard() {
   today.setHours(0, 0, 0, 0);
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
 
-  const [feeAgg, todayAgg, monthAgg, payrollAgg, expenseAgg, pendingInvoices, recentPayments, topDefaulters] = await Promise.all([
+  const [school, feeAgg, todayAgg, monthAgg, payrollAgg, expenseAgg, pendingInvoices, recentPayments, topDefaulters] = await Promise.all([
+    getCachedSchoolById(schoolId),
     prisma.feePayment.aggregate({
       where: { schoolId, status: "SUCCESS" },
       _sum: { amount: true },
@@ -98,12 +101,14 @@ export default async function AccountantDashboard() {
           >
             Open Fee Desk <ArrowRight className="h-3.5 w-3.5" />
           </Link>
-          <Link
-            href="/accountant/integrations"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <Download className="h-3.5 w-3.5" /> Tally Export
-          </Link>
+          {isModuleEnabledForTenant(school, "PAYROLL") && (
+            <Link
+              href="/accountant/integrations"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Download className="h-3.5 w-3.5" /> Tally Export
+            </Link>
+          )}
         </div>
       </div>
 
@@ -225,18 +230,22 @@ export default async function AccountantDashboard() {
               >
                 Scholarships
               </Link>
-              <Link
-                href="/accountant/payroll"
-                className="rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Staff Payroll
-              </Link>
-              <Link
-                href="/accountant/expenses"
-                className="rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Expense Ledger
-              </Link>
+              {isModuleEnabledForTenant(school, "PAYROLL") && (
+                <>
+                  <Link
+                    href="/accountant/payroll"
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Staff Payroll
+                  </Link>
+                  <Link
+                    href="/accountant/expenses"
+                    className="rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Expense Ledger
+                  </Link>
+                </>
+              )}
             </div>
           </CardContent>
         </Card>

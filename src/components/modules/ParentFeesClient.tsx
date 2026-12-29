@@ -60,12 +60,14 @@ function loadRazorpayScript(): Promise<boolean> {
 
 export function ParentFeesClient({
   isCollege = false,
+  onlinePaymentsEnabled = true,
   schoolName,
   childSchedules = [],
   billFormat,
   initialInvoices,
 }: {
   isCollege?: boolean;
+  onlinePaymentsEnabled?: boolean;
   schoolName: string;
   childSchedules?: ChildScheduleMeta[];
   billFormat?: SchoolBillFormatProps;
@@ -285,9 +287,9 @@ export function ParentFeesClient({
             }))}
             mode="PARENT"
             busyMonthKey={busyMonthKey}
-            onPayMonth={(slot) => handlePayDueMonth(child.studentId, slot)}
-            onPaySelected={(slots) => handlePaySelectedMonths(child.studentId, slots)}
-            onPayAllDue={(cycle, half) => handlePayAllDue(child.studentId, cycle, half)}
+            onPayMonth={onlinePaymentsEnabled ? (slot) => handlePayDueMonth(child.studentId, slot) : undefined}
+            onPaySelected={onlinePaymentsEnabled ? (slots) => handlePaySelectedMonths(child.studentId, slots) : undefined}
+            onPayAllDue={onlinePaymentsEnabled ? (cycle, half) => handlePayAllDue(child.studentId, cycle, half) : undefined}
           />
         );
       })}
@@ -321,10 +323,13 @@ export function ParentFeesClient({
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    {balance > 0 && inv.status !== "WAIVED" && (
+                    {balance > 0 && inv.status !== "WAIVED" && onlinePaymentsEnabled && (
                       <Button size="sm" disabled={paying} onClick={() => initiateBatchPayment([inv])}>
                         <CreditCard className="h-4 w-4" /> Pay {formatCurrencyINR(balance)} Online
                       </Button>
+                    )}
+                    {balance > 0 && inv.status !== "WAIVED" && !onlinePaymentsEnabled && (
+                      <Badge variant="outline">Pay at School Counter</Badge>
                     )}
                     {inv.payments.length > 0 && inv.paidAmount > 0 && (
                       <Button

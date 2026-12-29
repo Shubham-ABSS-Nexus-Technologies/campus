@@ -76,16 +76,20 @@ export default async function DashboardLayout({
     }
   }
 
+  const mods = activeSchool?.enabledModules;
+  const hasMod = (k: string, flag: boolean) =>
+    Array.isArray(mods) ? mods.includes(k) && flag : flag;
+
   const tenantModules: TenantModuleFlags | null = activeSchool
     ? {
         institutionType: activeSchool.institutionType,
-        hasHostel: activeSchool.hasHostel,
-        hasTransport: activeSchool.hasTransport,
-        hasCourseRegistration: activeSchool.hasCourseRegistration,
-        hasPlacements: activeSchool.hasPlacements,
-        hasOnlineExam: activeSchool.hasOnlineExam,
-        hasClubs: activeSchool.hasClubs,
-        hasLibrary: activeSchool.hasLibrary,
+        hasHostel: hasMod("HOSTEL", activeSchool.hasHostel),
+        hasTransport: hasMod("TRANSPORT", activeSchool.hasTransport),
+        hasCourseRegistration: hasMod("PLACEMENTS", activeSchool.hasCourseRegistration),
+        hasPlacements: hasMod("PLACEMENTS", activeSchool.hasPlacements),
+        hasOnlineExam: hasMod("ONLINE_EXAMS", activeSchool.hasOnlineExam),
+        hasClubs: hasMod("COMMUNICATION", activeSchool.hasClubs),
+        hasLibrary: hasMod("LIBRARY", activeSchool.hasLibrary),
       }
     : null;
 
