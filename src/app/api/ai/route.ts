@@ -4,38 +4,32 @@ import { requireAuth } from "@/lib/auth";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { generateQuestionPaper, generateStudentRemarks } from "@/lib/ai/provider";
-import { checkRateLimit } from "@/lib/rate-limit";
-
-const DAILY_SCHOOL_AI_QUOTA = 50;
+import { checkDistributedRateLimit } from "@/lib/rate-limit";
+import { checkAiSpendingCaps } from "@/lib/ai/guard";
+import { observeApi } from "@/lib/logger";
 
 export async function POST(req: NextRequest) {
-  try {
-    const session = await requireAuth([Role.TEACHER, Role.SCHOOL_ADMIN]);
-    const schoolId = assertTenantId(session.schoolId);
-    const modCheck = await assertSchoolModuleEnabled(schoolId, "AI_ASSISTANT");
-    if (!modCheck.ok) {
-      return NextResponse.json({ error: modCheck.error }, { status: 403 });
-    }
+  return observeApi({ route: "/api/ai", method: "POST" }, async () => {
+    try {
+      const session = await requireAuth([Role.TEACHER, Role.SCHOOL_ADMIN]);
+      const schoolId = assertTenantId(session.schoolId);
+      const modCheck = await assertSchoolModuleEnabled(schoolId, "AI_ASSISTANT");
+      if (!modCheck.ok) {
+        return NextResponse.json({ error: modCheck.error }, { status: 403 });
+      }
 
-    const rl = checkRateLimit(`ai:${schoolId}:${session.userId}`, 15, 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        { error: "AI rate limit exceeded. Please wait a minute." },
-        { status: 429 }
-      );
-    }
+      const rl = await checkDistributedRateLimit(`ai:${schoolId}:${session.userId}`, 15, 60_000);
+      if (!rl.allowed) {
+        return NextResponse.json(
+          { error: "AI rate limit exceeded. Please wait a minute." },
+          { status: 429 }
+        );
+      }
 
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayUsage = await prisma.aiGenerationLog.count({
-      where: { schoolId, createdAt: { gte: todayStart } },
-    });
-    if (todayUsage >= DAILY_SCHOOL_AI_QUOTA) {
-      return NextResponse.json(
-        { error: `Daily school AI quota (${DAILY_SCHOOL_AI_QUOTA}) reached.` },
-        { status: 429 }
-      );
-    }
+      const cap = await checkAiSpendingCaps(schoolId);
+      if (!cap.allowed) {
+        return NextResponse.json({ error: cap.error }, { status: 429 });
+      }
 
     const body = await req.json();
 
@@ -69,9 +63,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ result });
     }
 
-    return NextResponse.json({ error: "Unsupported AI feature" }, { status: 400 });
-  } catch (err) {
-    console.error("AI API error:", err);
-    return NextResponse.json({ error: "AI generation failed" }, { status: 500 });
-  }
+      return NextResponse.json({ error: "Unsupported AI feature" }, { status: 400 });
+    } catch (err) {
+      console.error("AI API error:", err);
+      return NextResponse.json({ error: "AI generation failed" }, { status: 500 });
+    }
+  });
 }

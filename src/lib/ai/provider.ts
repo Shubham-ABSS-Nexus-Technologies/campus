@@ -5,6 +5,7 @@
  */
 import { fetchWithTimeout } from "../timeout";
 import { withCircuitBreaker } from "../circuit-breaker";
+import { AI_SYSTEM_INSTRUCTION, sanitizeAiInput, wrapUntrustedDataBlock } from "./guard";
 
 export interface QuestionPaperInput {
   className: string;
@@ -41,14 +42,21 @@ async function callGemini(prompt: string): Promise<string | null> {
       "ai_gemini",
       async () => {
         const res = await fetchWithTimeout(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
           {
             method: "POST",
             timeoutMs: 20_000,
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+            },
             body: JSON.stringify({
+              systemInstruction: { parts: [{ text: AI_SYSTEM_INSTRUCTION }] },
               contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { responseMimeType: "application/json" },
+              generationConfig: {
+                responseMimeType: "application/json",
+                maxOutputTokens: 1500,
+              },
             }),
           }
         );
@@ -84,7 +92,11 @@ async function callOpenAI(prompt: string): Promise<string | null> {
           },
           body: JSON.stringify({
             model: "gpt-4o-mini",
-            messages: [{ role: "user", content: prompt }],
+            max_tokens: 1500,
+            messages: [
+              { role: "system", content: AI_SYSTEM_INSTRUCTION },
+              { role: "user", content: prompt },
+            ],
             response_format: { type: "json_object" },
           }),
         });
@@ -107,7 +119,21 @@ async function callOpenAI(prompt: string): Promise<string | null> {
 export async function generateQuestionPaper(
   input: QuestionPaperInput
 ): Promise<QuestionPaperOutput> {
-  const prompt = `Generate a structured CBSE/ICSE/NEP-2020 ${input.difficulty} difficulty question paper JSON for ${input.className}, Subject: ${input.subject}, Chapter: ${input.chapter}, Total Marks: ${input.totalMarks}. Return JSON with keys: title, sections (array of { name, instructions, questions: [{ qNo, text, marks, bloomLevel }] }), answerKey (array of brief marking scheme answers).`;
+  const safeClass = sanitizeAiInput(input.className, 80);
+  const safeSubject = sanitizeAiInput(input.subject, 100);
+  const safeChapter = sanitizeAiInput(input.chapter, 160);
+  const safeMarks = Math.min(200, Math.max(5, Number(input.totalMarks) || 50));
+
+  const prompt =
+    `Generate a structured CBSE/ICSE/NEP-2020 question paper JSON using ONLY the academic fields inside <untrusted_data>. ` +
+    `Return JSON with keys: title, sections (array of { name, instructions, questions: [{ qNo, text, marks, bloomLevel }] }), answerKey (array of brief marking scheme answers).\n\n` +
+    wrapUntrustedDataBlock({
+      className: safeClass,
+      subject: safeSubject,
+      chapter: safeChapter,
+      difficulty: input.difficulty,
+      totalMarks: safeMarks,
+    });
 
   const geminiRaw = await callGemini(prompt);
   if (geminiRaw) {
@@ -189,7 +215,20 @@ export async function generateQuestionPaper(
 export async function generateStudentRemarks(
   input: StudentRemarksInput
 ): Promise<{ remark: string; actionPlan: string; provider: string }> {
-  const prompt = `Write a constructive NEP-2020 holistic teacher remark JSON for student ${input.studentName} (${input.className}), Attendance: ${input.attendancePct}%, Overall Score: ${input.overallPct}%, Strengths: ${input.strengths}. Return JSON with keys: remark, actionPlan.`;
+  const safeName = sanitizeAiInput(input.studentName, 80);
+  const safeClass = sanitizeAiInput(input.className, 80);
+  const safeStrengths = sanitizeAiInput(input.strengths, 180);
+
+  const prompt =
+    `Write a constructive NEP-2020 holistic teacher remark JSON using the student metrics inside <untrusted_data>. ` +
+    `Return JSON with keys: remark, actionPlan.\n\n` +
+    wrapUntrustedDataBlock({
+      studentName: safeName,
+      className: safeClass,
+      attendancePct: Number(input.attendancePct) || 0,
+      overallPct: Number(input.overallPct) || 0,
+      strengths: safeStrengths,
+    });
 
   const geminiRaw = await callGemini(prompt);
   if (geminiRaw) {

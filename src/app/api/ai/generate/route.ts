@@ -3,19 +3,50 @@ import { AiFeature, Prisma, Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkDistributedRateLimit } from "@/lib/rate-limit";
 import { fetchWithTimeout } from "@/lib/timeout";
 import { observeApi } from "@/lib/logger";
 import { withCircuitBreaker } from "@/lib/circuit-breaker";
+import {
+  AI_SYSTEM_INSTRUCTION,
+  checkAiSpendingCaps,
+  sanitizeAiInput,
+  wrapUntrustedDataBlock,
+} from "@/lib/ai/guard";
 
 function buildPrompt(mode: string, payload: Record<string, string>): string {
   if (mode === "LESSON_PLAN") {
-    return `Create a structured classroom lesson plan for Subject: ${payload.subject}, Chapter: ${payload.chapter}, Duration: ${payload.duration || "45 mins"}, Learning Objectives: ${payload.objectives || "Concept mastery"}. Include Warm-up, Core Instruction, Activity, and Assessment.`;
+    return (
+      `Create a structured classroom lesson plan (Warm-up, Core Instruction, Activity, Assessment) using ONLY the fields inside <untrusted_data>.\n\n` +
+      wrapUntrustedDataBlock({
+        subject: sanitizeAiInput(payload.subject, 100),
+        chapter: sanitizeAiInput(payload.chapter, 140),
+        duration: sanitizeAiInput(payload.duration || "45 mins", 40),
+        objectives: sanitizeAiInput(payload.objectives || "Concept mastery", 220),
+      })
+    );
   }
   if (mode === "CIRCULAR") {
-    return `Write an official school/college circular on Topic: ${payload.topic}, Audience: ${payload.audience || "Parents & Students"}, Tone: ${payload.tone || "Formal"}. Include Subject, Date placeholder, Body, and Principal sign-off.`;
+    return (
+      `Write an official school/college circular (Subject, Date placeholder, Body, Principal sign-off) using ONLY the fields inside <untrusted_data>.\n\n` +
+      wrapUntrustedDataBlock({
+        topic: sanitizeAiInput(payload.topic, 160),
+        audience: sanitizeAiInput(payload.audience || "Parents & Students", 80),
+        tone: sanitizeAiInput(payload.tone || "Formal", 40),
+      })
+    );
   }
-  return `Generate a balanced ${payload.difficulty || "Medium"} Question Paper / Worksheet for Class: ${payload.className}, Subject: ${payload.subject}, Topic: ${payload.topic}, Question Types: ${payload.questionTypes || "MCQ, Short Answer, Long Answer"}, Total Marks: ${payload.totalMarks || "50"}. Include clear sections and answer key hints.`;
+  return (
+    `Generate a balanced Question Paper / Worksheet with clear sections and answer key hints using ONLY the fields inside <untrusted_data>.\n\n` +
+    wrapUntrustedDataBlock({
+      difficulty: sanitizeAiInput(payload.difficulty || "Medium", 30),
+      className: sanitizeAiInput(payload.className, 60),
+      subject: sanitizeAiInput(payload.subject, 100),
+      topic: sanitizeAiInput(payload.topic, 140),
+      questionTypes: sanitizeAiInput(payload.questionTypes || "MCQ, Short Answer, Long Answer", 120),
+      totalMarks: sanitizeAiInput(payload.totalMarks || "50", 20),
+    })
+  );
 }
 
 function buildFallbackTemplate(mode: string, payload: Record<string, string>): string {
@@ -38,8 +69,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: modCheck.error }, { status: 403 });
     }
 
-    if (!checkRateLimit(`ai-gen:${schoolId}:${session.userId}`, 15, 60_000).allowed) {
+    if (!(await checkDistributedRateLimit(`ai-gen:${schoolId}:${session.userId}`, 15, 60_000)).allowed) {
       return NextResponse.json({ error: "Rate limit exceeded. Please wait a minute." }, { status: 429 });
+    }
+
+    const cap = await checkAiSpendingCaps(schoolId);
+    if (!cap.allowed) {
+      return NextResponse.json({ error: cap.error }, { status: 429 });
     }
 
     const body = await req.json();
@@ -59,12 +95,19 @@ export async function POST(req: NextRequest) {
           "ai_gemini",
           async () => {
             const res = await fetchWithTimeout(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+              "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
               {
                 method: "POST",
                 timeoutMs: 20_000,
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+                headers: {
+                  "Content-Type": "application/json",
+                  "x-goog-api-key": geminiKey,
+                },
+                body: JSON.stringify({
+                  systemInstruction: { parts: [{ text: AI_SYSTEM_INSTRUCTION }] },
+                  contents: [{ parts: [{ text: prompt }] }],
+                  generationConfig: { maxOutputTokens: 1500 },
+                }),
               }
             );
             if (!res.ok) {
@@ -99,7 +142,11 @@ export async function POST(req: NextRequest) {
               },
               body: JSON.stringify({
                 model: "gpt-4o-mini",
-                messages: [{ role: "user", content: prompt }],
+                max_tokens: 1500,
+                messages: [
+                  { role: "system", content: AI_SYSTEM_INSTRUCTION },
+                  { role: "user", content: prompt },
+                ],
               }),
             });
             if (!res.ok) {

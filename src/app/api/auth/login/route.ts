@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { verifyPassword } from "@/lib/password";
+import { hashPassword, needsPasswordRehash, verifyPassword } from "@/lib/password";
 import { signSessionToken, SESSION_COOKIE_NAME, type RoleAssignmentClaim } from "@/lib/auth";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
 import { classifyHost, getRequestHost, getRequestProto } from "@/lib/host";
@@ -195,6 +195,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const upgradedHash = needsPasswordRehash(user.passwordHash)
+      ? await hashPassword(password)
+      : undefined;
+
     await prisma.$transaction([
       prisma.user.update({
         where: { id: user.id },
@@ -202,6 +206,7 @@ export async function POST(req: NextRequest) {
           lastLoginAt: new Date(),
           failedLoginAttempts: 0,
           lockedUntil: null,
+          ...(upgradedHash ? { passwordHash: upgradedHash } : {}),
         },
       }),
       prisma.loginActivity.create({
