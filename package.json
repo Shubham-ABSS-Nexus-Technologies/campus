@@ -21,8 +21,7 @@
     "jobs:process": "npx tsx scripts/process-jobs.ts",
     "verify:prod": "npx tsx scripts/verify-production.ts",
     "test:smoke": "npx tsx scripts/smoke-test.ts",
-    "test:integration": "npx tsx scripts/integration-tests.ts",
-    "test:email": "npx tsx scripts/test-email.ts"
+    "test:integration": "npx tsx scripts/integration-tests.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
