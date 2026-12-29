@@ -17,6 +17,7 @@ export async function createFullYearInvoiceForStudent(
     title?: string;
     dueDate?: Date;
     transportAnnualAmount?: number;
+    includeTransport?: boolean;
     applyScholarships?: boolean;
   }
 ) {
@@ -42,17 +43,18 @@ export async function createFullYearInvoiceForStudent(
   );
 
   const isHostelResident = student.hostelAllocations.length > 0;
+  const allowTransport = !isHostelResident && options?.includeTransport !== false;
   const studentAnnualTransport =
-    !isHostelResident && student.transport?.route?.isActive
+    allowTransport && student.transport?.route?.isActive
       ? Math.round(
           Number(student.transport.monthlyFee ?? student.transport.route.monthlyFee ?? 0) *
             activeMonthCount *
             100
         ) / 100
       : 0;
-  const effectiveTransportAnnual = isHostelResident
-    ? 0
-    : options?.transportAnnualAmount ?? studentAnnualTransport;
+  const effectiveTransportAnnual = allowTransport
+    ? options?.transportAnnualAmount ?? studentAnnualTransport
+    : 0;
 
   const title = options?.title?.trim() || `Full Academic Year Fee (${student.academicYear.name})`;
   const existing = await prisma.feeInvoice.findFirst({
@@ -84,7 +86,7 @@ export async function createFullYearInvoiceForStudent(
   ]);
 
   const items: Array<{ feeHeadId: string; amount: number }> = structures
-    .filter((s) => !(isHostelResident && s.feeHead.name.toLowerCase().includes("transport")))
+    .filter((s) => !(!allowTransport && s.feeHead.name.toLowerCase().includes("transport")))
     .map((s) => {
       const mult =
         s.frequency === FeeFrequency.MONTHLY
@@ -157,6 +159,51 @@ export async function createFullYearInvoiceForStudent(
   });
 
   return { created: true as const, invoice };
+}
+
+export async function createFullYearInvoicesBulk(params: {
+  schoolId: string;
+  academicYearId?: string;
+  classLevelId?: string; // "ALL" or specific id
+  includeTransport?: boolean;
+  applyScholarships?: boolean;
+  dueDate?: Date;
+}) {
+  const students = await prisma.studentProfile.findMany({
+    where: {
+      schoolId: params.schoolId,
+      status: "ACTIVE",
+      ...(params.academicYearId ? { academicYearId: params.academicYearId } : {}),
+      ...(params.classLevelId && params.classLevelId !== "ALL"
+        ? { section: { classLevelId: params.classLevelId } }
+        : {}),
+    },
+    select: { id: true },
+  });
+
+  let createdCount = 0;
+  let skippedCount = 0;
+  let totalBilled = 0;
+
+  for (const stu of students) {
+    const res = await createFullYearInvoiceForStudent(params.schoolId, stu.id, {
+      includeTransport: params.includeTransport,
+      applyScholarships: params.applyScholarships,
+      dueDate: params.dueDate,
+    });
+    if (res.created) {
+      createdCount++;
+      totalBilled += Number(res.invoice.totalAmount);
+    } else {
+      skippedCount++;
+    }
+  }
+
+  return {
+    createdCount,
+    skippedCount,
+    totalBilled: Math.round(totalBilled * 100) / 100,
+  };
 }
 
 export async function generateScheduleInvoices(params: {

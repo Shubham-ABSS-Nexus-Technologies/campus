@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   Award,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   CreditCard,
   Download,
   FileText,
@@ -236,7 +238,14 @@ export function AccountantFeesClient({
     autoApplyScholarship: true,
   });
 
-  // Full Year & Schedule Generation Busy
+  // Full Year & Schedule Generation State (used in Bulk Billing & Collection Desk read-only summary)
+  const [showAnnualEstimate, setShowAnnualEstimate] = useState(false);
+  const [fullYearMode, setFullYearMode] = useState<"CLASS" | "STUDENT">("CLASS");
+  const [fullYearStudentQuery, setFullYearStudentQuery] = useState("");
+  const [fullYearStudentId, setFullYearStudentId] = useState(students[0]?.id ?? "");
+  const [fullYearDueDate, setFullYearDueDate] = useState(
+    new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10)
+  );
   const [fullYearBusy, setFullYearBusy] = useState(false);
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const [busyMonthKey, setBusyMonthKey] = useState<string | null>(null);
@@ -644,23 +653,69 @@ export function AccountantFeesClient({
     }
   }
 
-  async function handleGenerateFullYearForStudent() {
-    if (!selectedStudent) return;
+  const fullYearPickerStudents = useMemo(() => {
+    const q = fullYearStudentQuery.trim().toLowerCase();
+    return students
+      .filter((s) => {
+        if (bulkForm.classLevelId !== "ALL" && s.classLevelId !== bulkForm.classLevelId) return false;
+        if (!q) return true;
+        return (
+          s.fullName.toLowerCase().includes(q) ||
+          s.admissionNumber.toLowerCase().includes(q) ||
+          String(s.rollNumber ?? "").toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 60);
+  }, [students, bulkForm.classLevelId, fullYearStudentQuery]);
+
+  const effectiveFullYearStudentId = useMemo(() => {
+    if (fullYearPickerStudents.some((s) => s.id === fullYearStudentId)) {
+      return fullYearStudentId;
+    }
+    return fullYearPickerStudents[0]?.id ?? "";
+  }, [fullYearPickerStudents, fullYearStudentId]);
+
+  async function handleGenerateFullYearBill() {
+    if (fullYearMode === "STUDENT" && !effectiveFullYearStudentId) {
+      setErrMsg("Select a student first for single-student Full-Year billing.");
+      return;
+    }
     setFullYearBusy(true);
     setErrMsg("");
     setMsg("");
     try {
+      const payload =
+        fullYearMode === "STUDENT"
+          ? {
+              studentId: effectiveFullYearStudentId,
+              includeTransport: bulkForm.includeTransport,
+              applyScholarships: bulkForm.applyScholarships,
+              dueDate: fullYearDueDate,
+            }
+          : {
+              classLevelId: bulkForm.classLevelId,
+              academicYearId: bulkForm.academicYearId,
+              includeTransport: bulkForm.includeTransport,
+              applyScholarships: bulkForm.applyScholarships,
+              dueDate: fullYearDueDate,
+            };
       const res = await fetch("/api/fees/invoices/full-year", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId: selectedStudent.id, applyScholarships: true }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) {
         setErrMsg(data.error ?? "Failed to generate full-year fee bill.");
         return;
       }
-      setMsg(`Full Academic Year fee bill (${data.invoice.invoiceNumber}) generated for ${selectedStudent.fullName}. Reloading...`);
+      if (fullYearMode === "STUDENT" && data.invoice) {
+        setMsg(`Full Academic Year fee bill (${data.invoice.invoiceNumber}) generated. Reloading...`);
+      } else {
+        setMsg(
+          `Full-Year Bills Generated: ${data.createdCount} invoice(s) created (${formatCurrencyINR(data.totalBilled ?? 0)}), ${data.skippedCount ?? 0} skipped/already billed. Reloading...`
+        );
+      }
       window.location.reload();
     } finally {
       setFullYearBusy(false);
@@ -1403,40 +1458,71 @@ export function AccountantFeesClient({
                       </div>
                     </div>
 
-                    {/* Full Academic Year Class Fee Plan & 1-Click Full-Year Bill */}
-                    <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <p className="text-xs font-bold uppercase text-indigo-900">
-                            Full Academic Year Fee Estimate ({selectedStudent.className})
-                          </p>
-                          <p className="text-xs text-indigo-700">
-                            {selectedStudentAnnualPlan.items.length > 0
-                              ? `Annual Gross: ${formatCurrencyINR(selectedStudentAnnualPlan.gross)} · After Scholarship: ${formatCurrencyINR(selectedStudentAnnualPlan.net)}`
-                              : "Configure Class Fee Structures to see full-year fee breakdown."}
-                          </p>
-                        </div>
-                        {selectedStudentAnnualPlan.items.length > 0 && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={fullYearBusy}
-                            onClick={handleGenerateFullYearForStudent}
+                    {/* Read-Only Collapsible Annual Fee Estimate Reference (Generation lives in Class Fee Setup & Bulk Billing) */}
+                    {selectedStudentAnnualPlan.items.length > 0 && (
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setShowAnnualEstimate((v) => !v)}
+                            className="inline-flex items-center gap-2 text-left text-xs text-slate-700 hover:text-slate-900 cursor-pointer"
                           >
-                            {fullYearBusy ? "Generating..." : "Generate Full-Year Fee Bill"}
-                          </Button>
+                            {showAnnualEstimate ? (
+                              <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
+                            )}
+                            <span className="font-semibold text-slate-800">
+                              Annual Fee Estimate ({selectedStudent.className} · {selectedStudentAnnualPlan.activeMonthCount} mo):
+                            </span>
+                            <span>
+                              Gross <strong>{formatCurrencyINR(selectedStudentAnnualPlan.gross)}</strong> · After Scholarship{" "}
+                              <strong className="text-indigo-700">{formatCurrencyINR(selectedStudentAnnualPlan.net)}</strong>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowAnnualEstimate((v) => !v)}
+                            className="text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                          >
+                            {showAnnualEstimate ? "Hide Breakdown" : "View Breakdown"}
+                          </button>
+                        </div>
+                        {showAnnualEstimate && (
+                          <div className="mt-2.5 pt-2.5 border-t border-slate-200/80 space-y-2">
+                            <div className="flex flex-wrap gap-2 text-[11px]">
+                              {selectedStudentAnnualPlan.items.map((it, idx) => (
+                                <span
+                                  key={idx}
+                                  className="rounded bg-white px-2.5 py-1 border border-slate-200 text-slate-700 font-medium"
+                                >
+                                  {it.name}: <strong>{formatCurrencyINR(it.annual)}</strong> ({it.detail})
+                                </span>
+                              ))}
+                            </div>
+                            <p className="text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
+                              <span>Need to issue a 1-time Full-Year consolidated invoice?</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setBulkForm((prev) => ({
+                                    ...prev,
+                                    classLevelId: selectedStudent.classLevelId,
+                                  }));
+                                  setFullYearStudentQuery("");
+                                  setFullYearMode("STUDENT");
+                                  setFullYearStudentId(selectedStudent.id);
+                                  setTab("structures");
+                                }}
+                                className="font-semibold text-indigo-700 hover:underline cursor-pointer"
+                              >
+                                Go to Class Fee Setup &amp; Bulk Billing →
+                              </button>
+                            </p>
+                          </div>
                         )}
                       </div>
-                      {selectedStudentAnnualPlan.items.length > 0 && (
-                        <div className="flex flex-wrap gap-2 text-[11px]">
-                          {selectedStudentAnnualPlan.items.map((it, idx) => (
-                            <span key={idx} className="rounded bg-white px-2.5 py-1 border border-indigo-100 text-slate-700 font-medium">
-                              {it.name}: <strong>{formatCurrencyINR(it.annual)}</strong> ({it.detail})
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                    )}
                   </CardContent>
                 </Card>
 
@@ -1564,7 +1650,15 @@ export function AccountantFeesClient({
                       })
                     ) : (
                       <p className="text-sm text-slate-500">
-                        No invoices generated for {selectedStudent.fullName} yet. Click &ldquo;Generate Full-Year Fee Bill&rdquo; above or add a custom fee bill below.
+                        No invoices generated for {selectedStudent.fullName} yet. Click a due month above, open{" "}
+                        <button
+                          type="button"
+                          onClick={() => setTab("structures")}
+                          className="font-semibold text-red-700 hover:underline cursor-pointer"
+                        >
+                          Class Fee Setup &amp; Bulk Billing
+                        </button>{" "}
+                        to generate class/full-year bills, or add a custom fee bill below.
                       </p>
                     )}
 
@@ -1933,7 +2027,7 @@ export function AccountantFeesClient({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-bold uppercase text-indigo-900">
-                      Auto-Generate Full Monthly Schedule (Prorated by Each Student&apos;s Joining Month)
+                      Option A: Auto-Generate Full Monthly Schedule (Prorated by Each Student&apos;s Joining Month)
                     </p>
                     <p className="text-xs text-indigo-700 mt-0.5">
                       {isCollege
@@ -1977,6 +2071,120 @@ export function AccountantFeesClient({
                         : "Generate 12-Month Class Schedule"}
                     </Button>
                   </div>
+                </div>
+              </div>
+
+              <div className="mt-4 rounded-xl border border-purple-200 bg-purple-50/50 p-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase text-purple-900">
+                      Option B: Generate Full-Year Fee Bill (Single Consolidated Annual Invoice)
+                    </p>
+                    <p className="text-xs text-purple-700 mt-0.5">
+                      Creates 1 consolidated Full Academic Year bill per student (prorated by joining month, with Transport &amp; Scholarship % applied). Already billed students are skipped.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 rounded-lg border border-purple-200 bg-white p-1">
+                    <button
+                      type="button"
+                      onClick={() => setFullYearMode("CLASS")}
+                      className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${
+                        fullYearMode === "CLASS" ? "bg-purple-700 text-white" : "text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      Entire Target Class
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFullYearMode("STUDENT")}
+                      className={`px-2.5 py-1 rounded text-xs font-semibold cursor-pointer ${
+                        fullYearMode === "STUDENT" ? "bg-purple-700 text-white" : "text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      Single Student
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-4 items-end">
+                  {fullYearMode === "STUDENT" ? (
+                    <>
+                      <div className="sm:col-span-2">
+                        <label className="text-xs font-semibold text-purple-900">
+                          Search Student by ERP / Admission # or Name
+                        </label>
+                        <div className="flex gap-2 mt-1">
+                          <Input
+                            placeholder="Search ERP # / Name..."
+                            value={fullYearStudentQuery}
+                            onChange={(e) => {
+                              setFullYearStudentQuery(e.target.value);
+                              const q = e.target.value.trim().toLowerCase();
+                              const firstMatch = students.find(
+                                (s) =>
+                                  (bulkForm.classLevelId === "ALL" || s.classLevelId === bulkForm.classLevelId) &&
+                                  (!q ||
+                                    s.fullName.toLowerCase().includes(q) ||
+                                    s.admissionNumber.toLowerCase().includes(q))
+                              );
+                              if (firstMatch) setFullYearStudentId(firstMatch.id);
+                            }}
+                            className="h-9 text-xs bg-white"
+                          />
+                          <Select
+                            value={effectiveFullYearStudentId}
+                            onChange={(e) => setFullYearStudentId(e.target.value)}
+                            className="h-9 text-xs bg-white"
+                          >
+                            {fullYearPickerStudents.length === 0 ? (
+                              <option value="">No matching student</option>
+                            ) : (
+                              fullYearPickerStudents.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.admissionNumber} · {s.fullName} ({s.className})
+                                </option>
+                              ))
+                            )}
+                          </Select>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="sm:col-span-2 rounded-lg border border-purple-200 bg-white px-3 py-2 text-xs text-slate-700">
+                      Target Scope:{" "}
+                      <strong>
+                        {bulkForm.classLevelId === "ALL"
+                          ? "All Classes"
+                          : classLevels.find((c) => c.id === bulkForm.classLevelId)?.name ?? "Selected Class"}
+                      </strong>{" "}
+                      ({students.filter((s) => bulkForm.classLevelId === "ALL" || s.classLevelId === bulkForm.classLevelId).length} student(s))
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="text-xs font-semibold text-purple-900">Full-Year Due Date</label>
+                    <Input
+                      type="date"
+                      value={fullYearDueDate}
+                      onChange={(e) => setFullYearDueDate(e.target.value)}
+                      className="h-9 text-xs bg-white mt-1"
+                    />
+                  </div>
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={fullYearBusy}
+                    onClick={handleGenerateFullYearBill}
+                    className="h-9 border-purple-400 text-purple-900 hover:bg-purple-100"
+                  >
+                    {fullYearBusy
+                      ? "Generating..."
+                      : fullYearMode === "STUDENT"
+                      ? "Generate Full-Year Fee Bill"
+                      : "Generate Full-Year Bills for Class"}
+                  </Button>
                 </div>
               </div>
             </CardContent>
