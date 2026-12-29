@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { Role } from "@prisma/client";
 import { getSession } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { getRequestOrigin } from "@/lib/host";
@@ -20,12 +21,24 @@ export default async function PrintCertificatePage({
     include: {
       school: { select: { name: true, address: true, city: true, board: true, logoUrl: true } },
       student: {
-        include: { section: { include: { classLevel: true, academicYear: true } } },
+        include: {
+          parents: { include: { parent: { select: { userId: true } } } },
+          section: { include: { classLevel: true, academicYear: true } },
+        },
       },
     },
   });
 
   if (!cert) notFound();
+
+  const isPrivileged = session.role === Role.SCHOOL_ADMIN || session.role === Role.TEACHER;
+  const isOwnerStudent = session.role === Role.STUDENT && cert.student.userId === session.userId;
+  const isLinkedParent =
+    session.role === Role.PARENT &&
+    cert.student.parents.some((p) => p.parent.userId === session.userId);
+  if (!isPrivileged && !isOwnerStudent && !isLinkedParent) {
+    notFound();
+  }
 
   const hdrs = await headers();
   const verifyUrl = `${getRequestOrigin(hdrs)}/verify/certificate/${encodeURIComponent(cert.certificateNo)}`;

@@ -41,6 +41,15 @@ export default async function StudentReportCardPage({
       where: { schoolId, userId: session.userId },
       include: { section: { include: { classLevel: true, academicYear: true } } },
     });
+  } else if (session.role === Role.PARENT) {
+    student = await prisma.studentProfile.findFirst({
+      where: {
+        schoolId,
+        ...(sp.studentId ? { id: sp.studentId } : {}),
+        parents: { some: { parent: { schoolId, userId: session.userId } } },
+      },
+      include: { section: { include: { classLevel: true, academicYear: true } } },
+    });
   } else if (sp.studentId) {
     student = await prisma.studentProfile.findFirst({
       where: { schoolId, id: sp.studentId },
