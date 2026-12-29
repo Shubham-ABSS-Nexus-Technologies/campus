@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Award,
+  BarChart3,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -143,7 +144,7 @@ export function AccountantFeesClient({
   initialInvoices: InvoiceRow[];
   initialPayments: PaymentRow[];
 }) {
-  const [tab, setTab] = useState<"lookup" | "structures" | "scholarships" | "invoices" | "collections" | "bill-format">("lookup");
+  const [tab, setTab] = useState<"lookup" | "structures" | "scholarships" | "invoices" | "collections" | "reports" | "bill-format">("lookup");
   const [structures, setStructures] = useState(initialStructures);
   const [feeHeads, setFeeHeads] = useState(initialFeeHeads);
   const [concessions, setConcessions] = useState(initialConcessions);
@@ -276,9 +277,18 @@ export function AccountantFeesClient({
   const [invoiceSearch, setInvoiceSearch] = useState("");
   const [invoiceStatusFilter, setInvoiceStatusFilter] = useState("ALL");
 
+  // Due & Fee Reports Tab State
+  const [reportView, setReportView] = useState<"STUDENTS" | "CLASS_SUMMARY">("STUDENTS");
+  const [reportClassFilter, setReportClassFilter] = useState("ALL");
+  const [reportStatusFilter, setReportStatusFilter] = useState<"WITH_DUE" | "OVERDUE" | "PAID_FULL" | "ALL">("WITH_DUE");
+  const [reportSearch, setReportSearch] = useState("");
+  const [reportMinDue, setReportMinDue] = useState("");
+  const [reportSort, setReportSort] = useState<"DUE_DESC" | "NAME_ASC" | "CLASS_ASC" | "PENDING_DESC">("DUE_DESC");
+  const [reportShowAll, setReportShowAll] = useState(false);
+
   const todayIso = new Date().toISOString().slice(0, 10);
 
-  // Computed Student Dues Map
+  // Computed Student Dues Map & Full Due Report Dataset
   const studentDueMap = useMemo(() => {
     const map = new Map<string, { billed: number; paid: number; due: number; discount: number; fines: number }>();
     for (const inv of invoices) {
@@ -293,6 +303,157 @@ export function AccountantFeesClient({
     }
     return map;
   }, [invoices]);
+
+  const studentReportRows = useMemo(() => {
+    const invStats = new Map<
+      string,
+      {
+        billed: number;
+        paid: number;
+        due: number;
+        discount: number;
+        fines: number;
+        pendingCount: number;
+        overdueCount: number;
+        overdueAmount: number;
+        pendingTitles: string[];
+      }
+    >();
+
+    for (const inv of invoices) {
+      if (inv.status === "WAIVED") continue;
+      const entry = invStats.get(inv.studentId) ?? {
+        billed: 0,
+        paid: 0,
+        due: 0,
+        discount: 0,
+        fines: 0,
+        pendingCount: 0,
+        overdueCount: 0,
+        overdueAmount: 0,
+        pendingTitles: [],
+      };
+      const bal = Math.max(0, inv.totalAmount - inv.paidAmount);
+      entry.billed += inv.totalAmount;
+      entry.paid += inv.paidAmount;
+      entry.discount += inv.discountAmount;
+      entry.fines += inv.lateFeeAmount;
+      entry.due += bal;
+      if (bal > 0 && inv.status !== "PAID") {
+        entry.pendingCount += 1;
+        entry.pendingTitles.push(inv.title);
+        if (inv.dueDate.slice(0, 10) < todayIso || inv.status === "OVERDUE") {
+          entry.overdueCount += 1;
+          entry.overdueAmount += bal;
+        }
+      }
+      invStats.set(inv.studentId, entry);
+    }
+
+    return students.map((stu) => {
+      const s = invStats.get(stu.id) ?? {
+        billed: 0,
+        paid: 0,
+        due: 0,
+        discount: 0,
+        fines: 0,
+        pendingCount: 0,
+        overdueCount: 0,
+        overdueAmount: 0,
+        pendingTitles: [],
+      };
+      return {
+        student: stu,
+        ...s,
+      };
+    });
+  }, [students, invoices, todayIso]);
+
+  const filteredReportStudents = useMemo(() => {
+    const q = reportSearch.trim().toLowerCase();
+    const minDueNum = Number(reportMinDue || 0);
+    const list = studentReportRows.filter((r) => {
+      if (reportClassFilter !== "ALL" && r.student.classLevelId !== reportClassFilter) return false;
+      if (reportStatusFilter === "WITH_DUE" && r.due <= 0) return false;
+      if (reportStatusFilter === "OVERDUE" && r.overdueAmount <= 0) return false;
+      if (reportStatusFilter === "PAID_FULL" && (r.due > 0 || r.billed <= 0)) return false;
+      if (minDueNum > 0 && r.due < minDueNum) return false;
+      if (!q) return true;
+      return (
+        r.student.fullName.toLowerCase().includes(q) ||
+        r.student.admissionNumber.toLowerCase().includes(q) ||
+        r.student.className.toLowerCase().includes(q) ||
+        r.student.phone.toLowerCase().includes(q) ||
+        String(r.student.rollNumber ?? "").toLowerCase().includes(q)
+      );
+    });
+
+    list.sort((a, b) => {
+      if (reportSort === "DUE_DESC") return b.due - a.due || a.student.fullName.localeCompare(b.student.fullName);
+      if (reportSort === "PENDING_DESC") return b.pendingCount - a.pendingCount || b.due - a.due;
+      if (reportSort === "CLASS_ASC") return a.student.className.localeCompare(b.student.className) || b.due - a.due;
+      return a.student.fullName.localeCompare(b.student.fullName);
+    });
+    return list;
+  }, [studentReportRows, reportClassFilter, reportStatusFilter, reportSearch, reportMinDue, reportSort]);
+
+  const reportTotals = useMemo(() => {
+    return filteredReportStudents.reduce(
+      (acc, r) => {
+        acc.students += 1;
+        if (r.due > 0) acc.withDue += 1;
+        if (r.overdueAmount > 0) acc.overdueStudents += 1;
+        acc.billed += r.billed;
+        acc.paid += r.paid;
+        acc.due += r.due;
+        acc.overdueAmount += r.overdueAmount;
+        acc.fines += r.fines;
+        return acc;
+      },
+      { students: 0, withDue: 0, overdueStudents: 0, billed: 0, paid: 0, due: 0, overdueAmount: 0, fines: 0 }
+    );
+  }, [filteredReportStudents]);
+
+  const reportClassSummary = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        classLevelId: string;
+        className: string;
+        totalStudents: number;
+        withDueCount: number;
+        overdueCount: number;
+        billed: number;
+        paid: number;
+        due: number;
+        overdueAmount: number;
+      }
+    >();
+
+    for (const r of studentReportRows) {
+      const cName = r.student.className.split("-")[0] || r.student.className;
+      const prev = map.get(r.student.classLevelId) ?? {
+        classLevelId: r.student.classLevelId,
+        className: cName,
+        totalStudents: 0,
+        withDueCount: 0,
+        overdueCount: 0,
+        billed: 0,
+        paid: 0,
+        due: 0,
+        overdueAmount: 0,
+      };
+      prev.totalStudents += 1;
+      if (r.due > 0) prev.withDueCount += 1;
+      if (r.overdueAmount > 0) prev.overdueCount += 1;
+      prev.billed += r.billed;
+      prev.paid += r.paid;
+      prev.due += r.due;
+      prev.overdueAmount += r.overdueAmount;
+      map.set(r.student.classLevelId, prev);
+    }
+    return Array.from(map.values());
+  }, [studentReportRows]);
 
   const filteredStudents = useMemo(() => {
     const q = studentSearch.trim().toLowerCase();
@@ -1278,6 +1439,9 @@ export function AccountantFeesClient({
         </Button>
         <Button variant={tab === "collections" ? "default" : "outline"} size="sm" onClick={() => setTab("collections")}>
           <Receipt className="h-3.5 w-3.5" /> Collections ({formatCurrencyINR(dailyTotal)})
+        </Button>
+        <Button variant={tab === "reports" ? "default" : "outline"} size="sm" onClick={() => setTab("reports")}>
+          <BarChart3 className="h-3.5 w-3.5" /> Due Reports
         </Button>
         <Button variant={tab === "bill-format" ? "default" : "outline"} size="sm" onClick={() => setTab("bill-format")}>
           <FileText className="h-3.5 w-3.5" /> Bill Format
@@ -2634,7 +2798,466 @@ export function AccountantFeesClient({
       )}
 
       {/* =================================================================== */}
-      {/* TAB 6: CUSTOM SCHOOL BILL / RECEIPT FORMAT UPLOADER                 */}
+      {/* TAB 6: STUDENT-WISE & CLASS-WISE DUE FEE REPORTS                    */}
+      {/* =================================================================== */}
+      {tab === "reports" && (
+        <div className="space-y-5">
+          {/* Dynamic KPI Strip */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-xs font-medium text-slate-500">Matched Students / With Due</p>
+                <p className="text-xl font-bold text-slate-900 mt-1">
+                  {reportTotals.students}{" "}
+                  <span className="text-sm font-semibold text-red-600">({reportTotals.withDue} pending)</span>
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-xs font-medium text-slate-500">Total Billed (Net)</p>
+                <p className="text-xl font-bold text-slate-900 mt-1">{formatCurrencyINR(reportTotals.billed)}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-xs font-medium text-emerald-700">Total Collected</p>
+                <p className="text-xl font-bold text-emerald-700 mt-1">{formatCurrencyINR(reportTotals.paid)}</p>
+              </CardContent>
+            </Card>
+            <Card className="border-red-200 bg-red-50/40">
+              <CardContent className="p-4">
+                <p className="text-xs font-semibold text-red-700">Total Balance Due Now</p>
+                <p className="text-xl font-bold text-red-700 mt-1">{formatCurrencyINR(reportTotals.due)}</p>
+                {reportTotals.overdueAmount > 0 && (
+                  <p className="text-[11px] font-medium text-red-600 mt-0.5">
+                    Overdue: {formatCurrencyINR(reportTotals.overdueAmount)} ({reportTotals.overdueStudents} students)
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader className="flex-wrap gap-3">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <BarChart3 className="h-5 w-5 text-red-600" />
+                  Student-Wise &amp; Class-Wise Due Fee Report
+                </CardTitle>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Har student ya class ka pending balance, overdue status, aur unpaid months turant dekhein, CSV/Excel export karein ya A4 register print karein.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 ml-auto">
+                <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setReportView("STUDENTS")}
+                    className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                      reportView === "STUDENTS" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Student-Wise ({filteredReportStudents.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportView("CLASS_SUMMARY")}
+                    className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                      reportView === "CLASS_SUMMARY" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Class Summary ({reportClassSummary.length})
+                  </button>
+                </div>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+                    const lines =
+                      reportView === "CLASS_SUMMARY"
+                        ? [
+                            ["Class", "Total Students", "Students With Due", "Overdue Students", "Total Billed", "Total Paid", "Balance Due", "Overdue Amount", "Collection %"].join(","),
+                            ...reportClassSummary.map((c) => {
+                              const pct = c.billed > 0 ? Math.round((c.paid / c.billed) * 100) : 100;
+                              return [
+                                esc(c.className),
+                                c.totalStudents,
+                                c.withDueCount,
+                                c.overdueCount,
+                                c.billed.toFixed(2),
+                                c.paid.toFixed(2),
+                                c.due.toFixed(2),
+                                c.overdueAmount.toFixed(2),
+                                `${pct}%`,
+                              ].join(",");
+                            }),
+                          ]
+                        : [
+                            ["ERP / Adm No", "Student Name", "Class", "Roll No", "Phone / Contact", "Pending Bills Count", "Pending Months / Invoices", "Total Billed", "Total Paid", "Fines", "Scholarship Discount", "Balance Due", "Overdue Amount"].join(","),
+                            ...filteredReportStudents.map((r) =>
+                              [
+                                esc(r.student.admissionNumber),
+                                esc(r.student.fullName),
+                                esc(r.student.className),
+                                r.student.rollNumber,
+                                esc(r.student.phone),
+                                r.pendingCount,
+                                esc(r.pendingTitles.join(" | ") || "None"),
+                                r.billed.toFixed(2),
+                                r.paid.toFixed(2),
+                                r.fines.toFixed(2),
+                                r.discount.toFixed(2),
+                                r.due.toFixed(2),
+                                r.overdueAmount.toFixed(2),
+                              ].join(",")
+                            ),
+                          ];
+                    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    const clsTag =
+                      reportClassFilter === "ALL"
+                        ? "AllClasses"
+                        : (classLevels.find((c) => c.id === reportClassFilter)?.name ?? "Class").replace(/\s+/g, "_");
+                    a.download =
+                      reportView === "CLASS_SUMMARY"
+                        ? `Class_Fee_Summary_${todayIso}.csv`
+                        : `Student_Due_Fees_${clsTag}_${todayIso}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  <Download className="h-3.5 w-3.5" /> Export CSV
+                </Button>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    const win = window.open("", "_blank", "width=1024,height=780");
+                    if (!win) {
+                      setErrMsg("Allow pop-ups to print the Due Fee Report register.");
+                      return;
+                    }
+                    const escHtml = (s: string | number) =>
+                      String(s)
+                        .replace(/&/g, "&amp;")
+                        .replace(/</g, "&lt;")
+                        .replace(/>/g, "&gt;")
+                        .replace(/"/g, "&quot;");
+                    const clsName =
+                      reportClassFilter === "ALL"
+                        ? "All Classes"
+                        : classLevels.find((c) => c.id === reportClassFilter)?.name ?? "Selected Class";
+                    const rowsHtml =
+                      reportView === "CLASS_SUMMARY"
+                        ? reportClassSummary
+                            .map((c) => {
+                              const pct = c.billed > 0 ? Math.round((c.paid / c.billed) * 100) : 100;
+                              return `<tr>
+                                <td><strong>${escHtml(c.className)}</strong></td>
+                                <td class="num">${c.totalStudents}</td>
+                                <td class="num">${c.withDueCount}</td>
+                                <td class="num">${formatCurrencyINR(c.billed)}</td>
+                                <td class="num">${formatCurrencyINR(c.paid)}</td>
+                                <td class="num due">${formatCurrencyINR(c.due)}</td>
+                                <td class="num">${pct}%</td>
+                              </tr>`;
+                            })
+                            .join("")
+                        : filteredReportStudents
+                            .map(
+                              (r, i) => `<tr>
+                                <td>${i + 1}</td>
+                                <td class="mono">${escHtml(r.student.admissionNumber)}</td>
+                                <td><strong>${escHtml(r.student.fullName)}</strong><br/><span class="muted">Roll #${escHtml(r.student.rollNumber)} · ${escHtml(r.student.phone)}</span></td>
+                                <td>${escHtml(r.student.className)}</td>
+                                <td class="muted">${r.pendingCount > 0 ? `${r.pendingCount} bill(s): ${escHtml(r.pendingTitles.slice(0, 3).join(", "))}${r.pendingTitles.length > 3 ? ` +${r.pendingTitles.length - 3} more` : ""}` : "Cleared"}</td>
+                                <td class="num">${formatCurrencyINR(r.billed)}</td>
+                                <td class="num">${formatCurrencyINR(r.paid)}</td>
+                                <td class="num due">${formatCurrencyINR(r.due)}</td>
+                              </tr>`
+                            )
+                            .join("");
+
+                    const tableHeader =
+                      reportView === "CLASS_SUMMARY"
+                        ? `<tr><th>Class</th><th class="num">Students</th><th class="num">With Due</th><th class="num">Billed</th><th class="num">Collected</th><th class="num">Balance Due</th><th class="num">Collection %</th></tr>`
+                        : `<tr><th>#</th><th>ERP #</th><th>Student &amp; Contact</th><th>Class</th><th>Pending Bills</th><th class="num">Billed</th><th class="num">Paid</th><th class="num">Due Now</th></tr>`;
+
+                    win.document.write(`<!DOCTYPE html>
+<html><head><title>Due Fee Report — ${escHtml(schoolName)}</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; margin: 24px; font-size: 12px; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 14px; }
+  .head h1 { margin: 0; font-size: 18px; }
+  .head p { margin: 3px 0 0; color: #475569; font-size: 11px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .kpi { border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; }
+  .kpi .lbl { font-size: 10px; color: #64748b; text-transform: uppercase; }
+  .kpi .val { font-size: 14px; font-weight: 700; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #f8fafc; font-size: 10px; text-transform: uppercase; color: #475569; border-top: 1px solid #cbd5e1; }
+  .num { text-align: right; white-space: nowrap; }
+  .due { color: #b91c1c; font-weight: 700; }
+  .mono { font-family: ui-monospace, monospace; font-size: 11px; }
+  .muted { color: #64748b; font-size: 10px; }
+  .foot { margin-top: 18px; font-size: 10px; color: #64748b; display: flex; justify-content: space-between; }
+  @media print { body { margin: 12px; } }
+</style></head>
+<body>
+  <div class="head">
+    <div>
+      <h1>${escHtml(schoolName)} — ${reportView === "CLASS_SUMMARY" ? "Class-Wise Fee Collection &amp; Due Summary" : "Student-Wise Outstanding Fee Register"}</h1>
+      <p>Scope: ${escHtml(clsName)} · Filter: ${escHtml(reportStatusFilter)} · Generated on ${escHtml(new Date().toLocaleString("en-IN"))}</p>
+    </div>
+    <div style="text-align:right"><strong>Official Fee Register</strong></div>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">Students (Pending)</div><div class="val">${reportTotals.students} (${reportTotals.withDue})</div></div>
+    <div class="kpi"><div class="lbl">Total Billed (Net)</div><div class="val">${formatCurrencyINR(reportTotals.billed)}</div></div>
+    <div class="kpi"><div class="lbl">Total Collected</div><div class="val">${formatCurrencyINR(reportTotals.paid)}</div></div>
+    <div class="kpi"><div class="lbl">Balance Due Now</div><div class="val" style="color:#b91c1c">${formatCurrencyINR(reportTotals.due)}</div></div>
+  </div>
+  <table><thead>${tableHeader}</thead><tbody>${rowsHtml}</tbody></table>
+  <div class="foot"><span>Generated via CampusCore ERP</span><span>Authorised Signatory / Accountant</span></div>
+  <script>window.onload = function(){ window.print(); };</script>
+</body></html>`);
+                    win.document.close();
+                  }}
+                >
+                  <Printer className="h-3.5 w-3.5" /> Print / Save PDF
+                </Button>
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-4">
+              {reportView === "STUDENTS" && (
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+                  <Input
+                    placeholder="Search Name, ERP #, Phone, Roll..."
+                    value={reportSearch}
+                    onChange={(e) => {
+                      setReportSearch(e.target.value);
+                      setReportShowAll(false);
+                    }}
+                  />
+                  <Select
+                    value={reportClassFilter}
+                    onChange={(e) => {
+                      setReportClassFilter(e.target.value);
+                      setReportShowAll(false);
+                    }}
+                  >
+                    <option value="ALL">All Classes</option>
+                    {classLevels.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                  <Select
+                    value={reportStatusFilter}
+                    onChange={(e) =>
+                      setReportStatusFilter(e.target.value as "WITH_DUE" | "OVERDUE" | "PAID_FULL" | "ALL")
+                    }
+                  >
+                    <option value="WITH_DUE">Students With Due (&gt; ₹0)</option>
+                    <option value="OVERDUE">Only Overdue (Past Due Date)</option>
+                    <option value="PAID_FULL">Fully Paid (₹0 Due)</option>
+                    <option value="ALL">All Active Students</option>
+                  </Select>
+                  <Input
+                    type="number"
+                    min="0"
+                    placeholder="Min Due ₹ (e.g. 1000)"
+                    value={reportMinDue}
+                    onChange={(e) => setReportMinDue(e.target.value)}
+                  />
+                  <Select
+                    value={reportSort}
+                    onChange={(e) =>
+                      setReportSort(e.target.value as "DUE_DESC" | "NAME_ASC" | "CLASS_ASC" | "PENDING_DESC")
+                    }
+                  >
+                    <option value="DUE_DESC">Sort: Highest Due First</option>
+                    <option value="PENDING_DESC">Sort: Most Unpaid Bills</option>
+                    <option value="CLASS_ASC">Sort: Class Order</option>
+                    <option value="NAME_ASC">Sort: Student Name A–Z</option>
+                  </Select>
+                </div>
+              )}
+
+              {reportView === "STUDENTS" ? (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                        <tr>
+                          <th className="py-2.5 pr-3">ERP #</th>
+                          <th className="py-2.5 pr-3">Student &amp; Contact</th>
+                          <th className="py-2.5 pr-3">Class</th>
+                          <th className="py-2.5 pr-3">Pending Bills / Months</th>
+                          <th className="py-2.5 pr-3 text-right">Billed</th>
+                          <th className="py-2.5 pr-3 text-right">Paid</th>
+                          <th className="py-2.5 pr-3 text-right">Due Now</th>
+                          <th className="py-2.5 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {(reportShowAll ? filteredReportStudents : filteredReportStudents.slice(0, 150)).map((r) => (
+                          <tr key={r.student.id} className="hover:bg-slate-50/70">
+                            <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                              {r.student.admissionNumber}
+                            </td>
+                            <td className="py-2.5 pr-3">
+                              <div className="font-semibold text-slate-900">{r.student.fullName}</div>
+                              <div className="text-[11px] text-slate-500">
+                                Roll #{r.student.rollNumber} · {r.student.phone}
+                              </div>
+                            </td>
+                            <td className="py-2.5 pr-3 text-xs font-medium text-slate-700 whitespace-nowrap">
+                              {r.student.className}
+                            </td>
+                            <td className="py-2.5 pr-3 text-xs text-slate-600 max-w-xs">
+                              {r.pendingCount > 0 ? (
+                                <div>
+                                  <span className="font-semibold text-slate-800">{r.pendingCount} bill(s):</span>{" "}
+                                  {r.pendingTitles.slice(0, 2).join(", ")}
+                                  {r.pendingTitles.length > 2 && ` +${r.pendingTitles.length - 2} more`}
+                                </div>
+                              ) : (
+                                <span className="text-emerald-700 font-medium">No pending bills</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 pr-3 text-right text-xs font-medium text-slate-700 whitespace-nowrap">
+                              {formatCurrencyINR(r.billed)}
+                            </td>
+                            <td className="py-2.5 pr-3 text-right text-xs font-medium text-emerald-700 whitespace-nowrap">
+                              {formatCurrencyINR(r.paid)}
+                            </td>
+                            <td className="py-2.5 pr-3 text-right whitespace-nowrap">
+                              <div className={`font-bold ${r.due > 0 ? "text-red-700" : "text-emerald-700"}`}>
+                                {formatCurrencyINR(r.due)}
+                              </div>
+                              {r.overdueAmount > 0 && (
+                                <div className="text-[10px] font-semibold text-red-600">
+                                  Overdue ({r.overdueCount})
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 text-right whitespace-nowrap">
+                              <Button
+                                size="sm"
+                                variant={r.due > 0 ? "default" : "outline"}
+                                onClick={() => {
+                                  setSelectedStudentId(r.student.id);
+                                  setTab("lookup");
+                                }}
+                              >
+                                {r.due > 0 ? "Collect Fee" : "View Ledger"}
+                              </Button>
+                            </td>
+                          </tr>
+                        ))}
+                        {filteredReportStudents.length === 0 && (
+                          <tr>
+                            <td colSpan={8} className="py-8 text-center text-sm text-slate-500">
+                              No students match the selected due report filters.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {!reportShowAll && filteredReportStudents.length > 150 && (
+                    <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
+                      <span>
+                        Showing top 150 of <strong>{filteredReportStudents.length}</strong> students (Export CSV &amp; Print PDF include all {filteredReportStudents.length}).
+                      </span>
+                      <Button size="sm" variant="outline" onClick={() => setReportShowAll(true)}>
+                        Show All {filteredReportStudents.length} Rows
+                      </Button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                      <tr>
+                        <th className="py-2.5 pr-3">Class</th>
+                        <th className="py-2.5 pr-3 text-right">Students</th>
+                        <th className="py-2.5 pr-3 text-right">With Due</th>
+                        <th className="py-2.5 pr-3 text-right">Billed (Net)</th>
+                        <th className="py-2.5 pr-3 text-right">Collected</th>
+                        <th className="py-2.5 pr-3 text-right">Balance Due</th>
+                        <th className="py-2.5 pr-3 text-right">Collection %</th>
+                        <th className="py-2.5 text-right">Drill Down</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {reportClassSummary.map((c) => {
+                        const pct = c.billed > 0 ? Math.round((c.paid / c.billed) * 100) : 100;
+                        return (
+                          <tr key={c.classLevelId} className="hover:bg-slate-50/70">
+                            <td className="py-2.5 pr-3 font-semibold text-slate-900">{c.className}</td>
+                            <td className="py-2.5 pr-3 text-right">{c.totalStudents}</td>
+                            <td className="py-2.5 pr-3 text-right">
+                              <span className={c.withDueCount > 0 ? "font-semibold text-red-700" : "text-emerald-700"}>
+                                {c.withDueCount}
+                              </span>
+                            </td>
+                            <td className="py-2.5 pr-3 text-right font-medium">{formatCurrencyINR(c.billed)}</td>
+                            <td className="py-2.5 pr-3 text-right font-medium text-emerald-700">
+                              {formatCurrencyINR(c.paid)}
+                            </td>
+                            <td className="py-2.5 pr-3 text-right font-bold text-red-700">
+                              {formatCurrencyINR(c.due)}
+                            </td>
+                            <td className="py-2.5 pr-3 text-right">
+                              <Badge variant={pct >= 80 ? "success" : pct >= 50 ? "warning" : "danger"}>{pct}%</Badge>
+                            </td>
+                            <td className="py-2.5 text-right">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setReportClassFilter(c.classLevelId);
+                                  setReportView("STUDENTS");
+                                }}
+                              >
+                                View Students →
+                              </Button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {reportClassSummary.length === 0 && (
+                        <tr>
+                          <td colSpan={8} className="py-8 text-center text-sm text-slate-500">
+                            No class data available.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB 7: CUSTOM SCHOOL BILL / RECEIPT FORMAT UPLOADER                 */}
       {/* =================================================================== */}
       {tab === "bill-format" && (
         <div className="grid gap-6 lg:grid-cols-2">
