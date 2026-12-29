@@ -118,7 +118,12 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
       const refreshed = await fetch("/api/schools").then((r) => r.json());
       setSchools(refreshed.schools ?? []);
       setShowForm(false);
-      showTopToast("success", `Onboarded ${data.credentials?.schoolName ?? form.name}!`);
+      showTopToast(
+        "success",
+        data.emailSent
+          ? `Onboarded ${data.credentials?.schoolName ?? form.name}! Welcome email sent from support.`
+          : `Onboarded ${data.credentials?.schoolName ?? form.name}! Share credentials manually (email skipped/failed).`
+      );
       setForm({
         name: "",
         slug: "",

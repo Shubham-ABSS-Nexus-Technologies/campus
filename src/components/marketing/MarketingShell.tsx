@@ -179,12 +179,20 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
               CampusCore
             </div>
             <p className="text-slate-400">White-Label School &amp; College ERP</p>
-            <a
-              href="mailto:support@campuscore.website"
-              className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white"
-            >
-              <Mail className="h-3.5 w-3.5 text-red-400" /> support@campuscore.website
-            </a>
+            <div className="flex flex-col space-y-1">
+              <a
+                href="mailto:support@campuscore.website"
+                className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white"
+              >
+                <Mail className="h-3.5 w-3.5 text-red-400" /> support@campuscore.website
+              </a>
+              <a
+                href="mailto:contact@campuscore.website"
+                className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white"
+              >
+                <Mail className="h-3.5 w-3.5 text-emerald-400" /> contact@campuscore.website
+              </a>
+            </div>
           </div>
 
           <div className="space-y-2">

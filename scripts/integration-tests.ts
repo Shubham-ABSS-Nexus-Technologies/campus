@@ -13,6 +13,7 @@ import { getCircuitBreakerSnapshot, withCircuitBreaker } from "../src/lib/circui
 import { redisDel, redisGetJson, redisSetJson } from "../src/lib/redis";
 import { checkDistributedRateLimit } from "../src/lib/rate-limit";
 import { pruneOldBackups } from "../src/lib/backup-prune";
+import { getSenderAddress } from "../src/lib/mail";
 import os from "node:os";
 
 function loadDotEnvIfNeeded() {
@@ -214,6 +215,12 @@ async function main() {
     assert.ok(wrapped.startsWith("<untrusted_data>\n"));
     assert.ok(wrapped.endsWith("\n</untrusted_data>"));
     assert.ok(!wrapped.slice("<untrusted_data>\n".length, -"\n</untrusted_data>".length).includes("</untrusted_data>"));
+  });
+
+  await test("Email sender router resolves distinct noreply, support & contact addresses", () => {
+    assert.ok(getSenderAddress("noreply").includes("noreply@"));
+    assert.ok(getSenderAddress("support").includes("support@"));
+    assert.ok(getSenderAddress("contact").includes("contact@"));
   });
 
   const requireDb = process.env.REQUIRE_DB_TESTS === "1";

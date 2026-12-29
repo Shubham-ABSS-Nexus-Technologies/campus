@@ -3,6 +3,7 @@ import { BoardType, LeadStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { sendDemoLeadEmails } from "@/lib/mail";
 
 const demoLeadSchema = z.object({
   schoolName: z.string().trim().min(2, "Please enter your school name."),
@@ -52,6 +53,20 @@ export async function POST(req: NextRequest) {
         notes: "Submitted via Book Free Demo form.",
       },
     });
+
+    try {
+      void sendDemoLeadEmails({
+        schoolName: lead.schoolName,
+        contactName: lead.contactName,
+        email: lead.email,
+        phone: lead.phone,
+        city: lead.city,
+        board: lead.board,
+        studentCount: lead.studentCount,
+      });
+    } catch (mailErr) {
+      console.error("Non-blocking public demo-lead mail error:", mailErr);
+    }
 
     return NextResponse.json({ ok: true, id: lead.id }, { status: 201 });
   } catch (err) {

@@ -152,14 +152,16 @@ export async function POST(req: NextRequest) {
 
     const portalUrl = buildSubdomainUrl(school.slug, "/login", getRequestHost(req.headers));
 
+    let emailSent = false;
     try {
-      void sendTenantWelcomeEmail({
+      const mailRes = await sendTenantWelcomeEmail({
         adminEmail: normalizedAdminEmail,
         adminName: d.adminName.trim(),
         schoolName: school.name,
         subdomainUrl: portalUrl,
         tempPassword: plainPassword,
       });
+      emailSent = mailRes.ok && !mailRes.skipped;
     } catch (mailErr) {
       console.error("Non-blocking school welcome email error:", mailErr);
     }
@@ -167,6 +169,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         school,
+        emailSent,
         credentials: {
           schoolName: school.name,
           portalUrl,

@@ -393,6 +393,12 @@ export function AboutPageClient() {
                   >
                     <Mail className="h-4 w-4 text-emerald-400" /> support@campuscore.website
                   </a>
+                  <a
+                    href="mailto:contact@campuscore.website"
+                    className="inline-flex items-center gap-1.5 hover:text-white"
+                  >
+                    <Mail className="h-4 w-4 text-sky-400" /> contact@campuscore.website
+                  </a>
                 </div>
                 <h2 className="text-2xl font-bold">
                   Have Questions About Data Privacy, Migration, or Custom Plans?
