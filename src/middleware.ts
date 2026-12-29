@@ -207,7 +207,8 @@ export async function middleware(request: NextRequest) {
       pathname === "/api/auth/google/callback" ||
       pathname.startsWith("/api/uploads/") ||
       (pathname === "/api/mobile/bootstrap" && request.method === "GET") ||
-      pathname.startsWith("/api/webhooks/")
+      pathname.startsWith("/api/webhooks/") ||
+      pathname.startsWith("/api/cron/")
     ) {
       return NextResponse.next({ request: { headers: requestHeaders } });
     }
