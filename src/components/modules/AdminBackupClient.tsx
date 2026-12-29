@@ -3,18 +3,53 @@
 import React, { useState } from "react";
 import { Download, ShieldCheck, Lock, CheckCircle2 } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
+import { showTopToast } from "@/lib/toast";
 
 export function AdminBackupClient({
   schoolName,
   stats,
+  initialPolicy,
 }: {
   schoolName: string;
   stats: { students: number; staff: number; parents: number; invoices: number };
+  initialPolicy: {
+    minPasswordLength: number;
+    sessionTtlDays: number;
+    enforceSecurityHeaders: boolean;
+  };
 }) {
-  const [minLength, setMinLength] = useState("6");
-  const [requireSpecial, setRequireSpecial] = useState(true);
-  const [sessionTimeout, setSessionTimeout] = useState("7 days");
+  const [minLength, setMinLength] = useState(String(initialPolicy.minPasswordLength));
+  const [requireSpecial, setRequireSpecial] = useState(initialPolicy.enforceSecurityHeaders);
+  const [sessionTimeout, setSessionTimeout] = useState(String(initialPolicy.sessionTtlDays));
+  const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
+
+  async function savePolicy() {
+    setSaving(true);
+    setSavedMsg("");
+    try {
+      const res = await fetch("/api/school/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          minPasswordLength: Number(minLength),
+          sessionTtlDays: Number(sessionTimeout),
+          enforceSecurityHeaders: requireSpecial,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setSavedMsg("Security policy saved.");
+        showTopToast("success", "Password & session security policy saved.");
+      } else {
+        showTopToast("error", data.error ?? "Failed to save security policy.");
+      }
+    } catch {
+      showTopToast("error", "Network error while saving security policy.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -81,9 +116,9 @@ export function AdminBackupClient({
                 onChange={(e) => setSessionTimeout(e.target.value)}
                 className="rounded-md border border-slate-200 px-2 py-1 text-xs"
               >
-                <option value="24 hours">24 hours</option>
-                <option value="7 days">7 days</option>
-                <option value="30 days">30 days</option>
+                <option value="1">24 hours</option>
+                <option value="7">7 days</option>
+                <option value="30">30 days</option>
               </select>
             </div>
             <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer pt-1">
@@ -104,9 +139,10 @@ export function AdminBackupClient({
                 type="button"
                 size="sm"
                 className="ml-auto"
-                onClick={() => setSavedMsg("Security policy updated.")}
+                disabled={saving}
+                onClick={savePolicy}
               >
-                <ShieldCheck className="h-4 w-4" /> Save Policy
+                <ShieldCheck className="h-4 w-4" /> {saving ? "Saving..." : "Save Policy"}
               </Button>
             </div>
           </CardContent>

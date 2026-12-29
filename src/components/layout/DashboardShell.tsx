@@ -40,6 +40,7 @@ import {
   Download,
   ChevronDown,
   ChevronRight,
+  Search,
 } from "lucide-react";
 import type { SessionPayload } from "@/lib/auth";
 import {
@@ -124,7 +125,10 @@ export function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [navSearch, setNavSearch] = useState("");
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => ({
+    "Campus Ops Suite": !pathname.startsWith("/ops"),
+  }));
   const [currentSearch, setCurrentSearch] = useState("");
 
   React.useEffect(() => {
@@ -173,9 +177,15 @@ export function DashboardShell({
     setCollapsedGroups((prev) => ({ ...prev, [group]: !prev[group] }));
   }
 
+  const filteredNavItems = navSearch.trim()
+    ? navItems.filter((item) =>
+        `${item.label} ${item.group ?? ""}`.toLowerCase().includes(navSearch.trim().toLowerCase())
+      )
+    : navItems;
+
   // Group items if `group` property exists
-  const hasGroups = navItems.some((i) => Boolean(i.group));
-  const grouped = navItems.reduce<Record<string, NavItem[]>>((acc, item) => {
+  const hasGroups = filteredNavItems.some((i) => Boolean(i.group));
+  const grouped = filteredNavItems.reduce<Record<string, NavItem[]>>((acc, item) => {
     const key = item.group ?? "Menu";
     if (!acc[key]) acc[key] = [];
     acc[key].push(item);
@@ -271,10 +281,26 @@ export function DashboardShell({
           </div>
         )}
 
+        {navItems.length > 12 && (
+          <div className="px-3 pt-3 pb-1">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+              <input
+                type="search"
+                value={navSearch}
+                onChange={(e) => setNavSearch(e.target.value)}
+                placeholder="Quick find module..."
+                aria-label="Filter navigation menu"
+                className="w-full rounded-lg border border-slate-800 bg-slate-900 py-1.5 pl-8 pr-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-500 focus:outline-none"
+              />
+            </div>
+          </div>
+        )}
+
         <nav className="space-y-3 p-3">
           {hasGroups
             ? Object.entries(grouped).map(([groupName, items]) => {
-                const isCollapsed = collapsedGroups[groupName] ?? false;
+                const isCollapsed = navSearch.trim() ? false : (collapsedGroups[groupName] ?? false);
                 return (
                   <div key={groupName} className="space-y-1">
                     <button
@@ -293,7 +319,11 @@ export function DashboardShell({
                   </div>
                 );
               })
-            : navItems.map(renderNavLink)}
+            : filteredNavItems.length > 0
+            ? filteredNavItems.map(renderNavLink)
+            : (
+                <p className="px-2 py-3 text-xs text-slate-500">No matching modules found.</p>
+              )}
         </nav>
       </div>
 

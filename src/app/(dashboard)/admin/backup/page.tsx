@@ -10,7 +10,15 @@ export default async function AdminBackupPage() {
   const schoolId = assertTenantId(session.schoolId);
 
   const [school, students, staff, parents, invoices] = await Promise.all([
-    prisma.school.findUnique({ where: { id: schoolId }, select: { name: true } }),
+    prisma.school.findUnique({
+      where: { id: schoolId },
+      select: {
+        name: true,
+        minPasswordLength: true,
+        sessionTtlDays: true,
+        enforceSecurityHeaders: true,
+      },
+    }),
     prisma.studentProfile.count({ where: { schoolId } }),
     prisma.staffProfile.count({ where: { schoolId } }),
     prisma.parentProfile.count({ where: { schoolId } }),
@@ -21,6 +29,11 @@ export default async function AdminBackupPage() {
     <AdminBackupClient
       schoolName={school?.name ?? "CampusCore"}
       stats={{ students, staff, parents, invoices }}
+      initialPolicy={{
+        minPasswordLength: school?.minPasswordLength ?? 6,
+        sessionTtlDays: school?.sessionTtlDays ?? 7,
+        enforceSecurityHeaders: school?.enforceSecurityHeaders ?? true,
+      }}
     />
   );
 }

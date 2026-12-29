@@ -4,6 +4,29 @@ import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import { invalidateTenantCache } from "@/lib/tenant-cache";
+import { isModuleEnabledForTenant, type SaasModuleKey } from "@/lib/plan-config";
+
+const RESERVED_DOMAINS = new Set([
+  "campuscore.website",
+  "demo.campuscore.website",
+  "app.campuscore.website",
+  "www.campuscore.website",
+  "localhost",
+]);
+
+function resolveModuleToggle(
+  school: {
+    subscriptionPlan?: string | null;
+    enabledModules?: string[] | null;
+    institutionType?: string | null;
+  } | null,
+  requested: unknown,
+  moduleKey: SaasModuleKey
+): boolean | undefined {
+  if (typeof requested !== "boolean") return undefined;
+  if (!requested) return false;
+  return isModuleEnabledForTenant(school, moduleKey) ? true : undefined;
+}
 
 export async function PATCH(req: NextRequest) {
   try {
@@ -12,6 +35,40 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
 
     const prev = await prisma.school.findUnique({ where: { id: schoolId } });
+    if (!prev) {
+      return NextResponse.json({ error: "School not found" }, { status: 404 });
+    }
+
+    let safeCustomDomain: string | null | undefined = undefined;
+    if (typeof body.customDomain === "string") {
+      const cleaned = body.customDomain.trim().toLowerCase();
+      if (!cleaned) {
+        safeCustomDomain = null;
+      } else if (RESERVED_DOMAINS.has(cleaned) || cleaned.endsWith(".campuscore.website")) {
+        return NextResponse.json(
+          { error: "Cannot claim reserved CampusCore domain." },
+          { status: 400 }
+        );
+      } else {
+        safeCustomDomain = cleaned;
+      }
+    }
+
+    const minPwd =
+      typeof body.minPasswordLength === "number" || typeof body.minPasswordLength === "string"
+        ? Math.min(16, Math.max(6, Number(body.minPasswordLength) || 6))
+        : undefined;
+    const sessionDays =
+      typeof body.sessionTtlDays === "number" || typeof body.sessionTtlDays === "string"
+        ? Math.min(30, Math.max(1, Number(body.sessionTtlDays) || 7))
+        : undefined;
+
+    const hasHostel = resolveModuleToggle(prev, body.hasHostel, "HOSTEL");
+    const hasTransport = resolveModuleToggle(prev, body.hasTransport, "TRANSPORT");
+    const hasPlacements = resolveModuleToggle(prev, body.hasPlacements, "PLACEMENTS");
+    const hasOnlineExam = resolveModuleToggle(prev, body.hasOnlineExam, "ONLINE_EXAMS");
+    const hasLibrary = resolveModuleToggle(prev, body.hasLibrary, "LIBRARY");
+
     const updated = await prisma.school.update({
       where: { id: schoolId },
       data: {
@@ -38,21 +95,49 @@ export async function PATCH(req: NextRequest) {
         ...(typeof body.admissionsOpen === "boolean"
           ? { admissionsOpen: body.admissionsOpen }
           : {}),
-        ...(typeof body.customDomain === "string"
-          ? { customDomain: body.customDomain.trim().toLowerCase() || null }
-          : {}),
-        ...(body.institutionType === "SCHOOL" || body.institutionType === "COLLEGE"
-          ? { institutionType: body.institutionType }
-          : {}),
-        ...(typeof body.hasHostel === "boolean" ? { hasHostel: body.hasHostel } : {}),
-        ...(typeof body.hasTransport === "boolean" ? { hasTransport: body.hasTransport } : {}),
+        ...(safeCustomDomain !== undefined ? { customDomain: safeCustomDomain } : {}),
+        ...(hasHostel !== undefined ? { hasHostel } : {}),
+        ...(hasTransport !== undefined ? { hasTransport } : {}),
         ...(typeof body.hasCourseRegistration === "boolean"
           ? { hasCourseRegistration: body.hasCourseRegistration }
           : {}),
-        ...(typeof body.hasPlacements === "boolean" ? { hasPlacements: body.hasPlacements } : {}),
-        ...(typeof body.hasOnlineExam === "boolean" ? { hasOnlineExam: body.hasOnlineExam } : {}),
+        ...(hasPlacements !== undefined ? { hasPlacements } : {}),
+        ...(hasOnlineExam !== undefined ? { hasOnlineExam } : {}),
         ...(typeof body.hasClubs === "boolean" ? { hasClubs: body.hasClubs } : {}),
-        ...(typeof body.hasLibrary === "boolean" ? { hasLibrary: body.hasLibrary } : {}),
+        ...(hasLibrary !== undefined ? { hasLibrary } : {}),
+        ...(minPwd !== undefined ? { minPasswordLength: minPwd } : {}),
+        ...(sessionDays !== undefined ? { sessionTtlDays: sessionDays } : {}),
+        ...(typeof body.enforceSecurityHeaders === "boolean"
+          ? { enforceSecurityHeaders: body.enforceSecurityHeaders }
+          : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        address: true,
+        affiliationNo: true,
+        logoUrl: true,
+        loginBgUrl: true,
+        principalSignature: true,
+        whatsappEnabled: true,
+        phone: true,
+        email: true,
+        primaryColor: true,
+        accentColor: true,
+        tagline: true,
+        admissionsOpen: true,
+        institutionType: true,
+        hasHostel: true,
+        hasTransport: true,
+        hasCourseRegistration: true,
+        hasPlacements: true,
+        hasOnlineExam: true,
+        hasClubs: true,
+        hasLibrary: true,
+        minPasswordLength: true,
+        sessionTtlDays: true,
+        enforceSecurityHeaders: true,
       },
     });
 
@@ -62,12 +147,15 @@ export async function PATCH(req: NextRequest) {
       action: "UPDATE",
       entityType: "SCHOOL_SETTINGS",
       entityId: schoolId,
-      previousData: { name: prev?.name, affiliationNo: prev?.affiliationNo },
+      previousData: { name: prev.name, affiliationNo: prev.affiliationNo },
       newData: { name: updated.name, affiliationNo: updated.affiliationNo },
     });
 
-    invalidateTenantCache(schoolId, prev?.slug);
-    return NextResponse.json({ school: updated });
+    invalidateTenantCache(schoolId, prev.slug);
+    return NextResponse.json({
+      school: updated,
+      message: "Institution settings & security policies saved.",
+    });
   } catch {
     return NextResponse.json({ error: "Failed to save settings" }, { status: 400 });
   }

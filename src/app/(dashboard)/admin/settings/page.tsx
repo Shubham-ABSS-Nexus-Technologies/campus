@@ -32,6 +32,8 @@ export default async function AdminSettingsPage() {
             whatsappEnabled: school.whatsappEnabled,
             phone: school.phone,
             email: school.email,
+            subscriptionPlan: school.subscriptionPlan,
+            enabledModules: school.enabledModules,
             institutionType: school.institutionType,
             hasHostel: school.hasHostel,
             hasTransport: school.hasTransport,

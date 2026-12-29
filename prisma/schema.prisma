@@ -290,6 +290,9 @@ model School {
   hasClubs              Boolean   @default(true) @map("has_clubs")
   hasLibrary            Boolean   @default(true) @map("has_library")
   enabledModules        String[]  @default(["ACADEMICS", "ADMISSIONS", "ATTENDANCE", "FEES", "EXAMS", "COMMUNICATION", "TRANSPORT", "LIBRARY", "PAYROLL", "AI_ASSISTANT"]) @map("enabled_modules")
+  minPasswordLength     Int       @default(6) @map("min_password_length")
+  sessionTtlDays        Int       @default(7) @map("session_ttl_days")
+  enforceSecurityHeaders Boolean  @default(true) @map("enforce_security_headers")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 

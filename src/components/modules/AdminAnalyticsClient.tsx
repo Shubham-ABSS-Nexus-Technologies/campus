@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
-import { Download, Mail } from "lucide-react";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { Download, Mail, Search, ExternalLink } from "lucide-react";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
 import { formatCurrencyINR } from "@/lib/utils";
 
 interface DefaulterRow {
@@ -27,11 +28,41 @@ export function AdminAnalyticsClient({
   defaulters: DefaulterRow[];
 }) {
   const [sentIds, setSentIds] = useState<Set<string>>(new Set());
+  const [searchQuery, setSearchQuery] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+
+  const classOptions = useMemo(() => {
+    const set = new Set<string>();
+    lowAttendanceStudents.forEach((s) => set.add(s.className));
+    defaulters.forEach((d) => set.add(d.className));
+    return Array.from(set).sort();
+  }, [lowAttendanceStudents, defaulters]);
+
+  const filteredLowAttendance = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return lowAttendanceStudents.filter(
+      (s) =>
+        (!classFilter || s.className === classFilter) &&
+        (!q || s.name.toLowerCase().includes(q) || s.className.toLowerCase().includes(q))
+    );
+  }, [lowAttendanceStudents, searchQuery, classFilter]);
+
+  const filteredDefaulters = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return defaulters.filter(
+      (d) =>
+        (!classFilter || d.className === classFilter) &&
+        (!q ||
+          d.studentName.toLowerCase().includes(q) ||
+          d.invoiceNumber.toLowerCase().includes(q) ||
+          d.className.toLowerCase().includes(q))
+    );
+  }, [defaulters, searchQuery, classFilter]);
 
   function exportCsv() {
     const rows = [
       ["Student", "Class", "Invoice No", "Due Amount (INR)", "Days Overdue"],
-      ...defaulters.map((d) => [d.studentName, d.className, d.invoiceNumber, d.dueAmount, d.daysOverdue]),
+      ...filteredDefaulters.map((d) => [d.studentName, d.className, d.invoiceNumber, d.dueAmount, d.daysOverdue]),
     ];
     const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -104,15 +135,44 @@ export function AdminAnalyticsClient({
         </Card>
       </div>
 
+      {/* Filter Bar for Defaulters & Low Attendance */}
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Filter students or invoice #..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-8"
+          />
+        </div>
+        <Select
+          value={classFilter}
+          onChange={(e) => setClassFilter(e.target.value)}
+          className="w-full sm:w-48"
+        >
+          <option value="">All Classes</option>
+          {classOptions.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </Select>
+      </div>
+
       <Card>
-        <CardHeader><CardTitle>Low Attendance Students (&lt;75%)</CardTitle></CardHeader>
+        <CardHeader>
+          <CardTitle>Low Attendance Students (&lt;75%) · {filteredLowAttendance.length}</CardTitle>
+        </CardHeader>
         <CardContent className="divide-y divide-slate-100">
-          {lowAttendanceStudents.length === 0 ? (
-            <p className="py-3 text-sm text-slate-500">All students currently meet the 75% attendance threshold.</p>
+          {filteredLowAttendance.length === 0 ? (
+            <p className="py-3 text-sm text-slate-500">All matching students currently meet the 75% attendance threshold.</p>
           ) : (
-            lowAttendanceStudents.map((s) => (
+            filteredLowAttendance.map((s) => (
               <div key={s.id} className="flex items-center justify-between py-2.5 text-sm">
-                <span><strong className="text-slate-900">{s.name}</strong> <span className="text-xs text-slate-500">({s.className})</span></span>
+                <Link href={`/admin/students/${s.id}`} className="inline-flex items-center gap-1.5 hover:text-red-700">
+                  <strong className="text-slate-900">{s.name}</strong>
+                  <span className="text-xs text-slate-500">({s.className})</span>
+                  <ExternalLink className="h-3 w-3 text-slate-400" />
+                </Link>
                 <Badge variant="danger">{s.pct}%</Badge>
               </div>
             ))
@@ -123,8 +183,8 @@ export function AdminAnalyticsClient({
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>Fee Defaulters Action Center ({defaulters.length})</CardTitle>
-            {defaulters.length > 0 && (
+            <CardTitle>Fee Defaulters Action Center ({filteredDefaulters.length})</CardTitle>
+            {filteredDefaulters.length > 0 && (
               <Button size="sm" variant="outline" onClick={exportCsv}>
                 <Download className="h-3.5 w-3.5" /> Export Defaulters CSV
               </Button>
@@ -132,13 +192,17 @@ export function AdminAnalyticsClient({
           </div>
         </CardHeader>
         <CardContent className="divide-y divide-slate-100">
-          {defaulters.length === 0 ? (
-            <p className="py-4 text-sm text-slate-500">No overdue or pending fee defaulters.</p>
+          {filteredDefaulters.length === 0 ? (
+            <p className="py-4 text-sm text-slate-500">No overdue or pending fee defaulters matching filters.</p>
           ) : (
-            defaulters.map((d) => (
+            filteredDefaulters.map((d) => (
               <div key={d.invoiceId} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <div>
-                  <p className="font-semibold text-slate-900">{d.studentName} <span className="text-xs font-normal text-slate-500">({d.className})</span></p>
+                  <Link href={`/admin/students/${d.studentId}`} className="font-semibold text-slate-900 hover:text-red-700 inline-flex items-center gap-1">
+                    {d.studentName}
+                    <ExternalLink className="h-3 w-3 text-slate-400" />
+                  </Link>{" "}
+                  <span className="text-xs font-normal text-slate-500">({d.className})</span>
                   <p className="text-xs text-slate-500">Invoice {d.invoiceNumber} · {d.daysOverdue} days overdue</p>
                 </div>
                 <div className="flex items-center gap-3">

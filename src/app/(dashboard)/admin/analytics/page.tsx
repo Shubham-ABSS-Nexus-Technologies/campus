@@ -18,7 +18,6 @@ export default async function AdminAnalyticsPage() {
         student: { select: { firstName: true, lastName: true } },
         section: { select: { name: true, classLevel: { select: { name: true } } } },
       },
-      take: 1500,
     }),
     prisma.examMark.findMany({
       where: { schoolId },
@@ -33,7 +32,6 @@ export default async function AdminAnalyticsPage() {
           },
         },
       },
-      take: 800,
     }),
     prisma.feeInvoice.findMany({
       where: { schoolId, status: { in: ["PENDING", "PARTIAL", "OVERDUE"] } },
@@ -48,7 +46,6 @@ export default async function AdminAnalyticsPage() {
         },
       },
       orderBy: { dueDate: "asc" },
-      take: 50,
     }),
   ]);
 

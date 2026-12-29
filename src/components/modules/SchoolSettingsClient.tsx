@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Save, SlidersHorizontal, Eye } from "lucide-react";
+import { Save, SlidersHorizontal, Eye, Lock } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Badge } from "@/components/ui/primitives";
 import { BrandingUploadField } from "@/components/ui/BrandingUploadField";
 import { getDefaultModulesForType, type InstitutionTypeValue } from "@/lib/institution";
+import { getPlanSpec, isModuleEnabledForTenant, type SaasModuleKey } from "@/lib/plan-config";
 
 export function SchoolSettingsClient({
   initial,
@@ -21,6 +23,8 @@ export function SchoolSettingsClient({
     whatsappEnabled: boolean;
     phone: string;
     email: string;
+    subscriptionPlan: string;
+    enabledModules: string[];
     institutionType: InstitutionTypeValue;
     hasHostel: boolean;
     hasTransport: boolean;
@@ -36,12 +40,18 @@ export function SchoolSettingsClient({
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
+  const activePlan = getPlanSpec(initial.subscriptionPlan, form.institutionType);
 
   function applyInstitutionPreset(type: InstitutionTypeValue) {
     const preset = getDefaultModulesForType(type);
     setForm((prev) => ({
       ...prev,
       ...preset,
+      hasHostel: isModuleEnabledForTenant({ ...initial, institutionType: type }, "HOSTEL") && preset.hasHostel,
+      hasTransport: isModuleEnabledForTenant({ ...initial, institutionType: type }, "TRANSPORT") && preset.hasTransport,
+      hasPlacements: isModuleEnabledForTenant({ ...initial, institutionType: type }, "PLACEMENTS") && preset.hasPlacements,
+      hasOnlineExam: isModuleEnabledForTenant({ ...initial, institutionType: type }, "ONLINE_EXAMS") && preset.hasOnlineExam,
+      hasLibrary: isModuleEnabledForTenant({ ...initial, institutionType: type }, "LIBRARY") && preset.hasLibrary,
     }));
   }
 
@@ -72,14 +82,15 @@ export function SchoolSettingsClient({
     key: "hasHostel" | "hasTransport" | "hasCourseRegistration" | "hasPlacements" | "hasOnlineExam" | "hasClubs" | "hasLibrary";
     label: string;
     desc: string;
+    planModule?: SaasModuleKey;
   }> = [
-    { key: "hasHostel", label: "Hostel & Gate Pass", desc: "Enables room/mess info & QR outpass tab in Student Portal." },
-    { key: "hasTransport", label: "School Transport", desc: "Shows bus route & live tracking card on Student Home." },
+    { key: "hasHostel", label: "Hostel & Gate Pass", desc: "Enables room/mess info & QR outpass tab in Student Portal.", planModule: "HOSTEL" },
+    { key: "hasTransport", label: "School Transport", desc: "Shows bus route & live tracking card on Student Home.", planModule: "TRANSPORT" },
     { key: "hasCourseRegistration", label: "Course Registration", desc: "Allows students to select electives & credits." },
-    { key: "hasPlacements", label: "Placements & Internships", desc: "Enables campus placement drives & applications." },
-    { key: "hasOnlineExam", label: "Online Exams", desc: "Enables proctored online tests tab in Examinations." },
+    { key: "hasPlacements", label: "Placements & Internships", desc: "Enables campus placement drives & applications.", planModule: "PLACEMENTS" },
+    { key: "hasOnlineExam", label: "Online Exams", desc: "Enables proctored online tests tab in Examinations.", planModule: "ONLINE_EXAMS" },
     { key: "hasClubs", label: "Clubs & Societies", desc: "Enables student clubs tab inside Calendar & Events." },
-    { key: "hasLibrary", label: "Library Portal", desc: "Shows issued books, due dates, and catalog in Student Portal." },
+    { key: "hasLibrary", label: "Library Portal", desc: "Shows issued books, due dates, and catalog in Student Portal.", planModule: "LIBRARY" },
   ];
 
   return (
@@ -204,9 +215,12 @@ export function SchoolSettingsClient({
             <SlidersHorizontal className="h-5 w-5 text-red-600" />
             Module &amp; Institution Settings
           </CardTitle>
-          <Badge variant="outline">
-            Active Mode: {form.institutionType === "COLLEGE" ? "College / University" : "K-12 School"}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="default">{activePlan.name} Plan</Badge>
+            <Badge variant="outline">
+              Active Mode: {form.institutionType === "COLLEGE" ? "College / University" : "K-12 School"}
+            </Badge>
+          </div>
         </CardHeader>
         <CardContent className="space-y-5">
           <div>
@@ -234,23 +248,56 @@ export function SchoolSettingsClient({
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {moduleToggles.map((item) => (
-              <label
-                key={item.key}
-                className="flex items-start gap-3 rounded-lg border border-slate-200 p-3 cursor-pointer hover:bg-slate-50"
-              >
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={form[item.key]}
-                  onChange={(e) => setForm({ ...form, [item.key]: e.target.checked })}
-                />
-                <div>
-                  <p className="text-xs font-semibold text-slate-900">{item.label}</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">{item.desc}</p>
-                </div>
-              </label>
-            ))}
+            {moduleToggles.map((item) => {
+              const planUnlocked =
+                !item.planModule ||
+                isModuleEnabledForTenant(
+                  {
+                    subscriptionPlan: initial.subscriptionPlan,
+                    enabledModules: initial.enabledModules,
+                    institutionType: form.institutionType,
+                  },
+                  item.planModule
+                );
+
+              return (
+                <label
+                  key={item.key}
+                  className={`flex items-start gap-3 rounded-lg border p-3 transition-colors ${
+                    planUnlocked
+                      ? "border-slate-200 cursor-pointer hover:bg-slate-50"
+                      : "border-amber-200 bg-amber-50/40 cursor-not-allowed opacity-85"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    disabled={!planUnlocked}
+                    checked={planUnlocked ? form[item.key] : false}
+                    onChange={(e) => setForm({ ...form, [item.key]: e.target.checked })}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-xs font-semibold text-slate-900">{item.label}</p>
+                      {!planUnlocked && (
+                        <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                          <Lock className="h-2.5 w-2.5" /> Plan Locked
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{item.desc}</p>
+                    {!planUnlocked && (
+                      <Link
+                        href="/admin/billing"
+                        className="mt-1 inline-block text-[11px] font-semibold text-red-700 hover:underline"
+                      >
+                        Upgrade in Billing &amp; Plan →
+                      </Link>
+                    )}
+                  </div>
+                </label>
+              );
+            })}
           </div>
 
           <div className="flex items-center justify-between pt-2">
