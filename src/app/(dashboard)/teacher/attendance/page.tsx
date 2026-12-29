@@ -8,7 +8,31 @@ export default async function TeacherAttendancePage({
   searchParams: Promise<{ sectionId?: string; tab?: string }>;
 }) {
   const params = await searchParams;
-  const { schoolId, flags } = await getTeacherContext();
+  const { schoolId, staff, flags } = await getTeacherContext();
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const todaySubstitutions = staff
+    ? await prisma.teacherSubstitution.findMany({
+        where: { schoolId, substituteTeacherId: staff.id, date: today },
+        select: { timetableSlot: { select: { sectionId: true, subjectId: true } } },
+      })
+    : [];
+
+  const assignedSectionIds = Array.from(
+    new Set([
+      ...(staff?.classTeacherOf.map((s) => s.id) ?? []),
+      ...(staff?.timetableSlots.map((s) => s.sectionId) ?? []),
+      ...todaySubstitutions.map((s) => s.timetableSlot.sectionId),
+    ])
+  );
+  const assignedSubjectIds = Array.from(
+    new Set([
+      ...(staff?.timetableSlots.map((s) => s.subjectId) ?? []),
+      ...todaySubstitutions.map((s) => s.timetableSlot.subjectId),
+    ])
+  );
 
   const [schoolSettings, sections, subjects, history, leaves] = await Promise.all([
     prisma.school.findUnique({
@@ -16,33 +40,39 @@ export default async function TeacherAttendancePage({
       select: { attendanceMode: true },
     }),
     prisma.section.findMany({
-      where: { schoolId },
+      where: assignedSectionIds.length > 0 ? { schoolId, id: { in: assignedSectionIds } } : { schoolId },
       include: { classLevel: true },
       orderBy: [{ classLevel: { displayOrder: "asc" } }, { name: "asc" }],
     }),
     prisma.subject.findMany({
-      where: { schoolId },
+      where: assignedSubjectIds.length > 0 ? { schoolId, id: { in: assignedSubjectIds } } : { schoolId },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
     prisma.attendanceRecord.findMany({
-      where: { schoolId },
+      where:
+        assignedSectionIds.length > 0
+          ? { schoolId, sectionId: { in: assignedSectionIds } }
+          : { schoolId },
       include: {
         student: { select: { firstName: true, lastName: true } },
         section: { include: { classLevel: true } },
         subject: { select: { name: true } },
       },
       orderBy: { date: "desc" },
-      take: 80,
+      take: 120,
     }),
     prisma.leaveApplication.findMany({
-      where: { schoolId, studentId: { not: null } },
+      where:
+        assignedSectionIds.length > 0
+          ? { schoolId, studentId: { not: null }, student: { sectionId: { in: assignedSectionIds } } }
+          : { schoolId, studentId: { not: null } },
       include: {
         applicant: { select: { name: true } },
         student: { select: { firstName: true, lastName: true } },
       },
       orderBy: { createdAt: "desc" },
-      take: 30,
+      take: 40,
     }),
   ]);
 

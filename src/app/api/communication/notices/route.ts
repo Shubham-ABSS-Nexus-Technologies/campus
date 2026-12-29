@@ -5,9 +5,11 @@ import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 
 const noticeSchema = z.object({
-  title: z.string().min(3),
-  content: z.string().min(5),
+  title: z.string().trim().min(3),
+  content: z.string().trim().min(5),
   isPinned: z.boolean().optional(),
+  targetRoles: z.array(z.nativeEnum(Role)).optional(),
+  targetSectionId: z.string().optional().nullable(),
 });
 
 export async function GET() {
@@ -16,7 +18,10 @@ export async function GET() {
     const schoolId = assertTenantId(session.schoolId);
     const notices = await prisma.notice.findMany({
       where: { schoolId },
-      include: { publishedBy: { select: { name: true, role: true } } },
+      include: {
+        publishedBy: { select: { name: true, role: true } },
+        targetSection: { include: { classLevel: { select: { name: true } } } },
+      },
       orderBy: [{ isPinned: "desc" }, { publishedAt: "desc" }],
     });
     return NextResponse.json({ notices });
@@ -32,17 +37,42 @@ export async function POST(req: NextRequest) {
     const parsed = noticeSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
+    const requestedRoles = parsed.data.targetRoles?.length
+      ? parsed.data.targetRoles
+      : [Role.STUDENT, Role.PARENT];
+
+    const allowedRoles =
+      session.role === Role.TEACHER
+        ? requestedRoles.filter((r) => r === Role.STUDENT || r === Role.PARENT)
+        : requestedRoles;
+
+    const audience = allowedRoles.length > 0 ? allowedRoles : [Role.STUDENT, Role.PARENT];
+
+    let validSectionId: string | null = null;
+    if (parsed.data.targetSectionId) {
+      const sec = await prisma.section.findFirst({
+        where: { id: parsed.data.targetSectionId, schoolId },
+        select: { id: true },
+      });
+      if (!sec) {
+        return NextResponse.json({ error: "Selected target section not found." }, { status: 404 });
+      }
+      validSectionId = sec.id;
+    }
+
     const notice = await prisma.notice.create({
       data: {
         schoolId,
         title: parsed.data.title,
         content: parsed.data.content,
+        audience,
+        targetSectionId: validSectionId,
         isPinned: Boolean(parsed.data.isPinned),
         publishedById: session.userId,
       },
     });
 
-    return NextResponse.json({ notice }, { status: 201 });
+    return NextResponse.json({ notice, message: "Announcement published." }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Failed to publish notice" }, { status: 400 });
   }

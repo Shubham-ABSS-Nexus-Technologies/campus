@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma, Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 
 export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth([Role.TEACHER, Role.SCHOOL_ADMIN, Role.STUDENT]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "ONLINE_EXAMS");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const body = await req.json();
 
     if (body.action === "START_ATTEMPT") {
@@ -70,21 +75,41 @@ export async function POST(req: NextRequest) {
           classLevelId: body.classLevelId,
           subjectId: body.subjectId,
           teacherId: session.userId,
-          title: body.title,
+          title: String(body.title || "").trim(),
           durationMinutes: Number(body.durationMinutes) || 30,
           totalMarks: Number(body.totalMarks) || 20,
+          isPublished: body.isPublished !== false,
           proctoringEnabled: body.proctoringEnabled !== false,
         },
       });
-      return NextResponse.json({ exam }, { status: 201 });
+      return NextResponse.json({ exam, message: `Quiz "${exam.title}" created.` }, { status: 201 });
+    }
+
+    if (body.action === "TOGGLE_PUBLISH") {
+      const exam = await prisma.onlineExam.findFirst({
+        where: { id: String(body.examId ?? ""), schoolId },
+      });
+      if (!exam) return NextResponse.json({ error: "Quiz not found." }, { status: 404 });
+      const updated = await prisma.onlineExam.update({
+        where: { id: exam.id },
+        data: { isPublished: !exam.isPublished },
+      });
+      return NextResponse.json({
+        exam: updated,
+        message: updated.isPublished ? "Quiz published to students." : "Quiz moved to Draft.",
+      });
     }
 
     if (body.action === "ADD_QUESTION") {
-      const count = await prisma.onlineQuestion.count({ where: { schoolId, examId: body.examId } });
+      const exam = await prisma.onlineExam.findFirst({
+        where: { id: String(body.examId ?? ""), schoolId },
+      });
+      if (!exam) return NextResponse.json({ error: "Quiz not found." }, { status: 404 });
+      const count = await prisma.onlineQuestion.count({ where: { schoolId, examId: exam.id } });
       const q = await prisma.onlineQuestion.create({
         data: {
           schoolId,
-          examId: body.examId,
+          examId: exam.id,
           type: body.type ?? "MCQ",
           prompt: body.prompt,
           options: Array.isArray(body.options) ? body.options : [],
@@ -96,7 +121,7 @@ export async function POST(req: NextRequest) {
           orderIndex: count + 1,
         },
       });
-      return NextResponse.json({ question: q }, { status: 201 });
+      return NextResponse.json({ question: q, message: "Question added to quiz." }, { status: 201 });
     }
 
     if (body.action === "GRADE_MANUAL") {
@@ -156,5 +181,28 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ integrityScore: nextIntegrity });
   } catch {
     return NextResponse.json({ error: "Proctor log failed" }, { status: 400 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await requireAuth([Role.TEACHER, Role.SCHOOL_ADMIN]);
+    const schoolId = assertTenantId(session.schoolId);
+    const id = req.nextUrl.searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "Quiz id required" }, { status: 400 });
+
+    const deleted = await prisma.onlineExam.deleteMany({
+      where: {
+        id,
+        schoolId,
+        ...(session.role === Role.TEACHER ? { teacherId: session.userId } : {}),
+      },
+    });
+    if (deleted.count === 0) {
+      return NextResponse.json({ error: "Quiz not found or not owned by you." }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true, message: "Quiz deleted." });
+  } catch {
+    return NextResponse.json({ error: "Failed to delete quiz" }, { status: 400 });
   }
 }

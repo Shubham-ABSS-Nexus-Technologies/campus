@@ -10,14 +10,24 @@ export default async function TeacherAssignmentsPage({
   const params = await searchParams;
   const { schoolId, staff, flags } = await getTeacherContext();
 
+  const assignedSectionIds = Array.from(
+    new Set([
+      ...(staff?.classTeacherOf.map((s) => s.id) ?? []),
+      ...(staff?.timetableSlots.map((s) => s.sectionId) ?? []),
+    ])
+  );
+  const assignedSubjectIds = Array.from(
+    new Set(staff?.timetableSlots.map((s) => s.subjectId) ?? [])
+  );
+
   const [sections, subjects, homeworks, courses] = await Promise.all([
     prisma.section.findMany({
-      where: { schoolId },
+      where: assignedSectionIds.length > 0 ? { schoolId, id: { in: assignedSectionIds } } : { schoolId },
       include: { classLevel: true },
       orderBy: [{ classLevel: { displayOrder: "asc" } }, { name: "asc" }],
     }),
     prisma.subject.findMany({
-      where: { schoolId },
+      where: assignedSubjectIds.length > 0 ? { schoolId, id: { in: assignedSubjectIds } } : { schoolId },
       orderBy: { name: "asc" },
     }),
     prisma.homework.findMany({
@@ -30,7 +40,7 @@ export default async function TeacherAssignmentsPage({
         },
       },
       orderBy: { dueDate: "desc" },
-      take: 25,
+      take: 40,
     }),
     prisma.lmsCourse.findMany({
       where: { schoolId },
@@ -57,6 +67,7 @@ export default async function TeacherAssignmentsPage({
         sectionLabel: `${h.section.classLevel.name} - ${h.section.name}`,
         subjectName: h.subject.name,
         dueDate: h.dueDate.toISOString(),
+        attachmentUrl: h.attachmentUrls[0] ?? null,
         submissions: h.submissions.map((sub) => ({
           id: sub.id,
           studentName: `${sub.student.firstName} ${sub.student.lastName}`,

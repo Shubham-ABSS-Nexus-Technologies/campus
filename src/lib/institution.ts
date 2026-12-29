@@ -104,9 +104,19 @@ export function getTeacherNavItems(flags: TenantModuleFlags): NavItem[] {
     { label: "Assignments & Drive", href: "/teacher/assignments", icon: "BookOpen", group: "Academics" },
     { label: "Study Material Vault", href: "/teacher/materials", icon: "FileText", group: "Academics" },
     { label: "Examinations & Marks", href: "/teacher/exams", icon: "GraduationCap", group: "Academics" },
-    { label: "Online Quizzes", href: "/teacher/quizzes", icon: "ShieldCheck", group: "Academics" },
-    { label: "AI Co-Pilot & Papers", href: "/teacher/ai-assistant", icon: "Sparkles", badge: "AI", group: "Academics" },
   ];
+
+  if (flags.hasOnlineExam) {
+    items.push({ label: "Online Quizzes", href: "/teacher/quizzes", icon: "ShieldCheck", group: "Academics" });
+  }
+
+  items.push({
+    label: "AI Co-Pilot & Papers",
+    href: "/teacher/ai-assistant",
+    icon: "Sparkles",
+    badge: "AI",
+    group: "Academics",
+  });
 
   if (flags.hasLibrary) {
     items.push({ label: "Library", href: "/teacher/library", icon: "Library", group: "Campus" });

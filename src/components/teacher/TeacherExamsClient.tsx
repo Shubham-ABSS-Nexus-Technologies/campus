@@ -136,10 +136,10 @@ export function TeacherExamsClient({
               Create timed MCQ &amp; subjective online exams with browser proctoring and automatic grading.
             </p>
             <Link
-              href="/teacher/lms"
+              href="/teacher/quizzes"
               className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
             >
-              Open Online Exam Studio <ExternalLink className="h-3.5 w-3.5" />
+              Open Online Quiz Studio <ExternalLink className="h-3.5 w-3.5" />
             </Link>
           </CardContent>
         </Card>

@@ -3,11 +3,40 @@ import { getTeacherContext } from "@/lib/teacher-context";
 import { TeacherExamsClient } from "@/components/teacher/TeacherExamsClient";
 
 export default async function TeacherExamsPage() {
-  const { schoolId, flags } = await getTeacherContext();
+  const { schoolId, staff, flags } = await getTeacherContext();
 
-  const [schedules, onlineExamCount, marks, students] = await Promise.all([
+  const assignedSectionIds = Array.from(
+    new Set([
+      ...(staff?.classTeacherOf.map((s) => s.id) ?? []),
+      ...(staff?.timetableSlots.map((s) => s.sectionId) ?? []),
+    ])
+  );
+  const assignedClassIds = Array.from(
+    new Set([
+      ...(staff?.classTeacherOf.map((s) => s.classLevelId) ?? []),
+      ...(staff?.timetableSlots.map((s) => s.section.classLevelId) ?? []),
+    ])
+  );
+  const assignedSubjectIds = Array.from(
+    new Set(staff?.timetableSlots.map((s) => s.subjectId) ?? [])
+  );
+
+  const isClassTeacher = (staff?.classTeacherOf.length ?? 0) > 0;
+  const scheduleWhere =
+    assignedClassIds.length > 0
+      ? isClassTeacher || assignedSubjectIds.length === 0
+        ? { schoolId, classLevelId: { in: assignedClassIds } }
+        : { schoolId, classLevelId: { in: assignedClassIds }, subjectId: { in: assignedSubjectIds } }
+      : { schoolId };
+
+  const studentWhere =
+    assignedSectionIds.length > 0
+      ? { schoolId, status: "ACTIVE" as const, sectionId: { in: assignedSectionIds } }
+      : { schoolId, status: "ACTIVE" as const };
+
+  const [schedules, onlineExamCount, marks, students, attGroups] = await Promise.all([
     prisma.examSchedule.findMany({
-      where: { schoolId },
+      where: scheduleWhere,
       include: { examTerm: true, classLevel: true, subject: true },
       orderBy: { examDate: "asc" },
     }),
@@ -15,22 +44,36 @@ export default async function TeacherExamsPage() {
       ? prisma.onlineExam.count({ where: { schoolId } })
       : 0,
     prisma.examMark.findMany({
-      where: { schoolId },
+      where: {
+        schoolId,
+        ...(assignedClassIds.length > 0 ? { examSchedule: scheduleWhere } : {}),
+      },
       include: {
         student: { select: { id: true, firstName: true, lastName: true, rollNumber: true } },
         examSchedule: { include: { examTerm: true, classLevel: true, subject: true } },
       },
-      take: 300,
     }),
     prisma.studentProfile.findMany({
-      where: { schoolId, status: "ACTIVE" },
-      include: {
-        section: { include: { classLevel: true } },
-        attendanceRecords: { take: 30, orderBy: { date: "desc" } },
-      },
-      take: 150,
+      where: studentWhere,
+      include: { section: { include: { classLevel: true } } },
+      orderBy: [{ section: { classLevel: { displayOrder: "asc" } } }, { rollNumber: "asc" }],
+    }),
+    prisma.attendanceRecord.groupBy({
+      by: ["studentId", "status"],
+      where: assignedSectionIds.length > 0 ? { schoolId, sectionId: { in: assignedSectionIds } } : { schoolId },
+      _count: { _all: true },
     }),
   ]);
+
+  const attStats = new Map<string, { total: number; present: number }>();
+  for (const row of attGroups) {
+    const cur = attStats.get(row.studentId) ?? { total: 0, present: 0 };
+    cur.total += row._count._all;
+    if (row.status === "PRESENT" || row.status === "LATE") {
+      cur.present += row._count._all;
+    }
+    attStats.set(row.studentId, cur);
+  }
 
   return (
     <TeacherExamsClient
@@ -60,9 +103,8 @@ export default async function TeacherExamsPage() {
         grade: m.grade,
       }))}
       attendanceSummaries={students.map((st) => {
-        const total = st.attendanceRecords.length;
-        const present = st.attendanceRecords.filter((a) => a.status === "PRESENT" || a.status === "LATE").length;
-        const pct = total > 0 ? Math.round((present / total) * 100) : 100;
+        const stat = attStats.get(st.id);
+        const pct = stat && stat.total > 0 ? Math.round((stat.present / stat.total) * 100) : 100;
         return {
           studentId: st.id,
           studentName: `${st.firstName} ${st.lastName}`,

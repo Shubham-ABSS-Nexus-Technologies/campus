@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { Calendar, Users, CheckSquare, ChevronDown, ChevronUp, Plus } from "lucide-react";
+import Link from "next/link";
+import { Calendar, Users, CheckSquare, ChevronDown, ChevronUp, Plus, Coffee, ExternalLink } from "lucide-react";
 import { StudentTabs } from "@/components/student/StudentTabs";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
 
 interface TeacherSlotRow {
   id: string;
@@ -42,11 +43,13 @@ export interface SyllabusTopicRow {
 
 export function TeacherClassesClient({
   isCollege,
+  lunchConfig = { lunchAfterPeriod: 4, lunchDurationMinutes: 45 },
   slots,
   batches,
   initialTopics,
 }: {
   isCollege: boolean;
+  lunchConfig?: { lunchAfterPeriod: number; lunchDurationMinutes: number };
   slots: TeacherSlotRow[];
   batches: AssignedBatch[];
   initialTopics: SyllabusTopicRow[];
@@ -54,6 +57,7 @@ export function TeacherClassesClient({
   const [activeTab, setActiveTab] = useState("timetable");
   const [expandedBatchId, setExpandedBatchId] = useState<string | null>(batches[0]?.sectionId ?? null);
   const [syllabusTopics, setSyllabusTopics] = useState<SyllabusTopicRow[]>(initialTopics);
+  const [topicSectionId, setTopicSectionId] = useState(batches[0]?.sectionId ?? "");
   const [newTopicTitle, setNewTopicTitle] = useState("");
 
   const tabs = [
@@ -71,7 +75,7 @@ export function TeacherClassesClient({
           {isCollege ? "My Courses & Timetable" : "My Classes & Timetable"}
         </h1>
         <p className="text-sm text-slate-500">
-          Weekly teaching schedule, student rosters, and syllabus completion tracker.
+          Weekly teaching schedule (with {lunchConfig.lunchDurationMinutes}m lunch break after Period {lunchConfig.lunchAfterPeriod}), student rosters, and syllabus tracker.
         </p>
       </div>
 
@@ -80,7 +84,12 @@ export function TeacherClassesClient({
       {activeTab === "timetable" && (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {days.map((day) => {
-            const daySlots = slots.filter((s) => s.dayOfWeek === day);
+            const daySlots = slots
+              .filter((s) => s.dayOfWeek === day)
+              .sort((a, b) => a.periodNumber - b.periodNumber);
+            const hasBeforeLunch = daySlots.some((s) => s.periodNumber <= lunchConfig.lunchAfterPeriod);
+            const hasAfterLunch = daySlots.some((s) => s.periodNumber > lunchConfig.lunchAfterPeriod);
+
             return (
               <Card key={day}>
                 <CardHeader>
@@ -91,17 +100,37 @@ export function TeacherClassesClient({
                 </CardHeader>
                 <CardContent className="space-y-2">
                   {daySlots.length > 0 ? (
-                    daySlots.map((s) => (
-                      <div key={s.id} className="rounded-lg bg-slate-50 p-2.5 text-xs">
-                        <div className="flex justify-between font-semibold text-slate-900">
-                          <span>{s.subjectName}</span>
-                          <span className="text-slate-500">{s.startTime}–{s.endTime}</span>
-                        </div>
-                        <p className="text-slate-500 mt-0.5">
-                          {s.sectionLabel} · {s.room ?? `Period ${s.periodNumber}`}
-                        </p>
-                      </div>
-                    ))
+                    daySlots.map((s, idx) => {
+                      const prev = daySlots[idx - 1];
+                      const showLunchBefore =
+                        lunchConfig.lunchDurationMinutes > 0 &&
+                        hasBeforeLunch &&
+                        hasAfterLunch &&
+                        s.periodNumber > lunchConfig.lunchAfterPeriod &&
+                        (!prev || prev.periodNumber <= lunchConfig.lunchAfterPeriod);
+
+                      return (
+                        <React.Fragment key={s.id}>
+                          {showLunchBefore && (
+                            <div className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Coffee className="h-3.5 w-3.5" /> Lunch Break
+                              </span>
+                              <span>{lunchConfig.lunchDurationMinutes} mins</span>
+                            </div>
+                          )}
+                          <div className="rounded-lg bg-slate-50 p-2.5 text-xs">
+                            <div className="flex justify-between font-semibold text-slate-900">
+                              <span>P{s.periodNumber} · {s.subjectName}</span>
+                              <span className="text-slate-500">{s.startTime}–{s.endTime}</span>
+                            </div>
+                            <p className="text-slate-500 mt-0.5">
+                              {s.sectionLabel} · {s.room ?? `Period ${s.periodNumber}`}
+                            </p>
+                          </div>
+                        </React.Fragment>
+                      );
+                    })
                   ) : (
                     <p className="text-xs text-slate-400">Free day / no slots.</p>
                   )}
@@ -148,9 +177,17 @@ export function TeacherClassesClient({
                             </thead>
                             <tbody className="divide-y divide-slate-100">
                               {b.students.map((st) => (
-                                <tr key={st.id}>
+                                <tr key={st.id} className="hover:bg-slate-50/60">
                                   <td className="py-2 pr-4 font-mono text-xs">{st.rollNumber}</td>
-                                  <td className="py-2 pr-4 font-semibold text-slate-900">{st.name}</td>
+                                  <td className="py-2 pr-4">
+                                    <Link
+                                      href={`/teacher/students/${st.id}`}
+                                      className="inline-flex items-center gap-1 font-semibold text-slate-900 hover:text-red-700"
+                                    >
+                                      {st.name}
+                                      <ExternalLink className="h-3 w-3 text-slate-400" />
+                                    </Link>
+                                  </td>
                                   <td className="py-2 pr-4 text-xs text-slate-500">{st.admissionNumber}</td>
                                   <td className="py-2 pr-4">
                                     <Badge variant={st.attendancePct < 75 ? "danger" : "success"}>
@@ -196,13 +233,16 @@ export function TeacherClassesClient({
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                const secId = batches[0]?.sectionId;
-                const subName = batches[0]?.subjectName ?? "Subject";
-                if (!secId || !newTopicTitle.trim()) return;
+                const chosenBatch = batches.find((b) => b.sectionId === topicSectionId) ?? batches[0];
+                if (!chosenBatch || !newTopicTitle.trim()) return;
                 const res = await fetch("/api/teacher/syllabus", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ sectionId: secId, subjectName: subName, title: newTopicTitle }),
+                  body: JSON.stringify({
+                    sectionId: chosenBatch.sectionId,
+                    subjectName: chosenBatch.subjectName,
+                    title: newTopicTitle,
+                  }),
                 });
                 const data = await res.json();
                 if (res.ok && data.topic) {
@@ -210,10 +250,24 @@ export function TeacherClassesClient({
                   setNewTopicTitle("");
                 }
               }}
-              className="flex gap-2"
+              className="flex flex-wrap gap-2"
             >
+              {batches.length > 0 && (
+                <Select
+                  value={topicSectionId}
+                  onChange={(e) => setTopicSectionId(e.target.value)}
+                  className="w-full sm:w-56"
+                >
+                  {batches.map((b) => (
+                    <option key={b.sectionId} value={b.sectionId}>
+                      {b.label} ({b.subjectName})
+                    </option>
+                  ))}
+                </Select>
+              )}
               <Input
                 required
+                className="flex-1 min-w-[200px]"
                 placeholder="Add new syllabus topic / unit..."
                 value={newTopicTitle}
                 onChange={(e) => setNewTopicTitle(e.target.value)}
@@ -253,7 +307,9 @@ export function TeacherClassesClient({
                         <p className={`text-sm font-semibold ${topic.isCompleted ? "line-through text-slate-400" : "text-slate-900"}`}>
                           {topic.title}
                         </p>
-                        <p className="text-xs text-slate-500">{topic.subjectName}</p>
+                        <p className="text-xs text-slate-500">
+                          {topic.subjectName} · {batches.find((b) => b.sectionId === topic.sectionId)?.label ?? "Class"}
+                        </p>
                       </div>
                     </div>
                     <Badge variant={topic.isCompleted ? "success" : "warning"}>

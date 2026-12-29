@@ -122,21 +122,54 @@ export async function PUT(req: NextRequest) {
   try {
     const session = await requireAuth([Role.TEACHER, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
-    const { submissionId, feedback, status } = (await req.json()) as {
+    const body = (await req.json()) as {
+      action?: string;
+      homeworkId?: string;
+      title?: string;
+      description?: string;
+      dueDate?: string;
+      attachmentUrl?: string;
       submissionId?: string;
       feedback?: string;
       status?: "GRADED" | "SUBMITTED";
     };
 
-    if (!submissionId) {
+    if (body.action === "EDIT_HOMEWORK" && body.homeworkId) {
+      const staff =
+        session.role === Role.TEACHER
+          ? await prisma.staffProfile.findFirst({ where: { schoolId, userId: session.userId } })
+          : null;
+
+      const res = await prisma.homework.updateMany({
+        where: {
+          id: body.homeworkId,
+          schoolId,
+          ...(staff ? { teacherId: staff.id } : {}),
+        },
+        data: {
+          ...(body.title?.trim() ? { title: body.title.trim() } : {}),
+          ...(body.description?.trim() ? { description: body.description.trim() } : {}),
+          ...(body.dueDate ? { dueDate: new Date(body.dueDate) } : {}),
+          ...(body.attachmentUrl !== undefined
+            ? { attachmentUrls: body.attachmentUrl ? [body.attachmentUrl] : [] }
+            : {}),
+        },
+      });
+      if (res.count === 0) {
+        return NextResponse.json({ error: "Homework not found" }, { status: 404 });
+      }
+      return NextResponse.json({ ok: true, message: "Homework updated." });
+    }
+
+    if (!body.submissionId) {
       return NextResponse.json({ error: "submissionId is required" }, { status: 400 });
     }
 
     const updated = await prisma.homeworkSubmission.updateMany({
-      where: { id: submissionId, schoolId },
+      where: { id: body.submissionId, schoolId },
       data: {
-        status: status ?? "GRADED",
-        ...(feedback !== undefined ? { feedback } : {}),
+        status: body.status ?? "GRADED",
+        ...(body.feedback !== undefined ? { feedback: body.feedback } : {}),
       },
     });
 
@@ -144,8 +177,37 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: "Submission not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, message: "Submission graded." });
   } catch {
-    return NextResponse.json({ error: "Failed to grade submission" }, { status: 400 });
+    return NextResponse.json({ error: "Failed to update homework" }, { status: 400 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await requireAuth([Role.TEACHER, Role.SCHOOL_ADMIN]);
+    const schoolId = assertTenantId(session.schoolId);
+    const id = req.nextUrl.searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+
+    const staff =
+      session.role === Role.TEACHER
+        ? await prisma.staffProfile.findFirst({ where: { schoolId, userId: session.userId } })
+        : null;
+
+    const deleted = await prisma.homework.deleteMany({
+      where: {
+        id,
+        schoolId,
+        ...(staff ? { teacherId: staff.id } : {}),
+      },
+    });
+
+    if (deleted.count === 0) {
+      return NextResponse.json({ error: "Homework not found" }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true, message: "Homework deleted." });
+  } catch {
+    return NextResponse.json({ error: "Failed to delete homework" }, { status: 400 });
   }
 }

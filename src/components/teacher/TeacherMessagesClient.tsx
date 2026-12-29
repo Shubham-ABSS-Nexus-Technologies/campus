@@ -3,12 +3,15 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { Megaphone, MessageSquare, Send } from "lucide-react";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { showTopToast } from "@/lib/toast";
 
 interface NoticeRow {
   id: string;
   title: string;
   content: string;
+  audience: string[];
+  targetSectionLabel: string | null;
   publishedAt: string;
 }
 
@@ -22,33 +25,55 @@ interface InboxMessageRow {
 }
 
 export function TeacherMessagesClient({
+  sections = [],
   initialNotices,
   inboxMessages = [],
 }: {
+  sections?: Array<{ id: string; label: string }>;
   initialNotices: NoticeRow[];
   inboxMessages?: InboxMessageRow[];
 }) {
   const [notices, setNotices] = useState(initialNotices);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  const [msg, setMsg] = useState("");
+  const [audienceMode, setAudienceMode] = useState<"BOTH" | "STUDENT" | "PARENT">("BOTH");
+  const [targetSectionId, setTargetSectionId] = useState("");
 
   async function publishNotice(e: React.FormEvent) {
     e.preventDefault();
-    setMsg("");
+    const targetRoles =
+      audienceMode === "BOTH"
+        ? ["STUDENT", "PARENT"]
+        : [audienceMode];
     const res = await fetch("/api/communication/notices", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, content, targetRoles: ["STUDENT", "PARENT"] }),
+      body: JSON.stringify({
+        title,
+        content,
+        targetRoles,
+        targetSectionId: targetSectionId || null,
+      }),
     });
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
+      const secLabel = sections.find((s) => s.id === targetSectionId)?.label ?? null;
       setNotices((prev) => [
-        { id: `nt-${Date.now()}`, title, content, publishedAt: new Date().toISOString() },
+        {
+          id: data.notice?.id ?? `nt-${Date.now()}`,
+          title,
+          content,
+          audience: targetRoles,
+          targetSectionLabel: secLabel,
+          publishedAt: new Date().toISOString(),
+        },
         ...prev,
       ]);
       setTitle("");
       setContent("");
-      setMsg("Announcement published to students & parents.");
+      showTopToast("success", "Announcement published.");
+    } else {
+      showTopToast("error", "Failed to publish announcement.");
     }
   }
 
@@ -57,15 +82,9 @@ export function TeacherMessagesClient({
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Messages &amp; Announcements</h1>
         <p className="text-sm text-slate-500">
-          Post announcements to your classes and view campus-wide notices.
+          Target announcements by class section and audience (Students, Parents, or Both) and view parent/student inbox messages.
         </p>
       </div>
-
-      {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-800">
-          {msg}
-        </div>
-      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -79,9 +98,19 @@ export function TeacherMessagesClient({
             {notices.length > 0 ? (
               notices.map((n) => (
                 <div key={n.id} className="rounded-lg border border-slate-100 bg-slate-50 p-4">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-bold text-slate-900">{n.title}</p>
-                    <Badge variant="outline">{new Date(n.publishedAt).toLocaleDateString("en-IN")}</Badge>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="outline">
+                        {n.targetSectionLabel ?? "All Assigned Classes"}
+                      </Badge>
+                      <Badge variant="default">
+                        {n.audience.join(" & ")}
+                      </Badge>
+                      <Badge variant="outline">
+                        {new Date(n.publishedAt).toLocaleDateString("en-IN")}
+                      </Badge>
+                    </div>
                   </div>
                   <p className="text-xs text-slate-600 mt-1">{n.content}</p>
                 </div>
@@ -98,6 +127,29 @@ export function TeacherMessagesClient({
           </CardHeader>
           <CardContent>
             <form onSubmit={publishNotice} className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Target Class / Section</label>
+                <Select
+                  value={targetSectionId}
+                  onChange={(e) => setTargetSectionId(e.target.value)}
+                >
+                  <option value="">All Classes (General)</option>
+                  {sections.map((s) => (
+                    <option key={s.id} value={s.id}>{s.label}</option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Audience</label>
+                <Select
+                  value={audienceMode}
+                  onChange={(e) => setAudienceMode(e.target.value as "BOTH" | "STUDENT" | "PARENT")}
+                >
+                  <option value="BOTH">Students &amp; Parents</option>
+                  <option value="STUDENT">Students Only</option>
+                  <option value="PARENT">Parents Only</option>
+                </Select>
+              </div>
               <div>
                 <label className="text-xs font-semibold text-slate-600">Title</label>
                 <Input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Assignment / Class update" />

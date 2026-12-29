@@ -13,29 +13,50 @@ export default async function TeacherClassesPage() {
     ])
   );
 
-  const [sections, topics] =
+  const [schoolTiming, sections, topics] = await Promise.all([
+    prisma.school.findUnique({
+      where: { id: schoolId },
+      select: { lunchAfterPeriod: true, lunchDurationMinutes: true },
+    }),
     sectionIds.length > 0
-      ? await Promise.all([
-          prisma.section.findMany({
-            where: { schoolId, id: { in: sectionIds } },
-            include: {
-              classLevel: true,
-              students: {
-                where: { status: "ACTIVE" },
-                include: {
-                  user: { select: { phone: true, email: true } },
-                  attendanceRecords: { take: 30, orderBy: { date: "desc" } },
-                },
-                orderBy: { rollNumber: "asc" },
+      ? prisma.section.findMany({
+          where: { schoolId, id: { in: sectionIds } },
+          include: {
+            classLevel: true,
+            students: {
+              where: { status: "ACTIVE" },
+              include: {
+                user: { select: { phone: true, email: true } },
               },
+              orderBy: { rollNumber: "asc" },
             },
-          }),
-          prisma.syllabusTopic.findMany({
-            where: { schoolId, sectionId: { in: sectionIds } },
-            orderBy: { updatedAt: "asc" },
-          }),
-        ])
-      : [[], []];
+          },
+        })
+      : Promise.resolve([]),
+    sectionIds.length > 0
+      ? prisma.syllabusTopic.findMany({
+          where: { schoolId, sectionId: { in: sectionIds } },
+          orderBy: { updatedAt: "asc" },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const attGroups =
+    sectionIds.length > 0
+      ? await prisma.attendanceRecord.groupBy({
+          by: ["studentId", "status"],
+          where: { schoolId, sectionId: { in: sectionIds } },
+          _count: { _all: true },
+        })
+      : [];
+
+  const attStats = new Map<string, { total: number; present: number }>();
+  for (const row of attGroups) {
+    const cur = attStats.get(row.studentId) ?? { total: 0, present: 0 };
+    cur.total += row._count._all;
+    if (row.status === "PRESENT" || row.status === "LATE") cur.present += row._count._all;
+    attStats.set(row.studentId, cur);
+  }
 
   const subjectBySection = new Map<string, string>();
   for (const s of slots) {
@@ -47,6 +68,10 @@ export default async function TeacherClassesPage() {
   return (
     <TeacherClassesClient
       isCollege={flags.institutionType === "COLLEGE"}
+      lunchConfig={{
+        lunchAfterPeriod: schoolTiming?.lunchAfterPeriod ?? 4,
+        lunchDurationMinutes: schoolTiming?.lunchDurationMinutes ?? 45,
+      }}
       slots={slots.map((s) => ({
         id: s.id,
         dayOfWeek: s.dayOfWeek,
@@ -62,9 +87,8 @@ export default async function TeacherClassesPage() {
         label: `${sec.classLevel.name} - ${sec.name}`,
         subjectName: subjectBySection.get(sec.id) ?? "Class Teacher",
         students: sec.students.map((st) => {
-          const total = st.attendanceRecords.length;
-          const present = st.attendanceRecords.filter((a) => a.status === "PRESENT" || a.status === "LATE").length;
-          const pct = total > 0 ? Math.round((present / total) * 100) : 100;
+          const stat = attStats.get(st.id);
+          const pct = stat && stat.total > 0 ? Math.round((stat.present / stat.total) * 100) : 100;
           return {
             id: st.id,
             name: `${st.firstName} ${st.lastName}`,
