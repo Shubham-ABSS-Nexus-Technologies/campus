@@ -3,6 +3,7 @@
  */
 import { fetchWithTimeout } from "./timeout";
 import { logError, logInfo } from "./logger";
+import { withCircuitBreaker } from "./circuit-breaker";
 
 export function isWhatsAppConfigured(): boolean {
   return Boolean(process.env.WHATSAPP_API_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
@@ -31,23 +32,33 @@ export async function sendWhatsAppMessage(params: {
   }
 
   try {
-    const res = await fetchWithTimeout(`https://graph.facebook.com/v20.0/${phoneId}/messages`, {
-      method: "POST",
-      timeoutMs: 8_000,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+    await withCircuitBreaker(
+      "meta_whatsapp",
+      async () => {
+        const res = await fetchWithTimeout(`https://graph.facebook.com/v20.0/${phoneId}/messages`, {
+          method: "POST",
+          timeoutMs: 8_000,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            messaging_product: "whatsapp",
+            to: cleanPhone,
+            type: "text",
+            text: { body: params.bodyText },
+          }),
+        });
+        if (!res.ok) {
+          const text = (await res.text()).slice(0, 300);
+          logError({ event: "whatsapp_api_error", status: res.status, error: text });
+          if (res.status >= 500) {
+            throw new Error(`WhatsApp HTTP ${res.status}`);
+          }
+        }
       },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        to: cleanPhone,
-        type: "text",
-        text: { body: params.bodyText },
-      }),
-    });
-    if (!res.ok) {
-      logError({ event: "whatsapp_api_error", status: res.status, error: (await res.text()).slice(0, 300) });
-    }
+      () => undefined
+    );
   } catch (err) {
     logError({ event: "whatsapp_exception", error: err instanceof Error ? err.message : String(err) });
   }

@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getApiLatencyStats } from "@/lib/logger";
 import { withTimeout } from "@/lib/timeout";
+import { isRedisConfigured } from "@/lib/redis";
+import { isCloudStorageConfigured } from "@/lib/storage";
+import { getCircuitBreakerSnapshot } from "@/lib/circuit-breaker";
 
 const startedAt = Date.now();
 
@@ -33,6 +36,12 @@ export async function GET() {
         p95Ms: latency.p95Ms,
         p99Ms: latency.p99Ms,
         errorRatePct: latency.errorRatePct,
+      },
+      scaleReadiness: {
+        statelessJwtAuth: true,
+        redisDistributedCache: isRedisConfigured(),
+        cloudObjectStorage: isCloudStorageConfigured(),
+        circuitBreakers: getCircuitBreakerSnapshot(),
       },
       services: {
         webApp: "operational",

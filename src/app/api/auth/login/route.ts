@@ -5,7 +5,7 @@ import { verifyPassword } from "@/lib/password";
 import { signSessionToken, SESSION_COOKIE_NAME, type RoleAssignmentClaim } from "@/lib/auth";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
 import { classifyHost, getRequestHost, getRequestProto } from "@/lib/host";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 import { logError, observeApi } from "@/lib/logger";
 
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   return observeApi({ route: "/api/auth/login", method: "POST" }, async () => {
     try {
     const ip = getClientIp(req.headers);
-    const rl = checkRateLimit(`auth:${ip}`, 20, 60_000);
+    const rl = await checkDistributedRateLimit(`auth:${ip}`, 20, 60_000);
     if (!rl.allowed) {
       return NextResponse.json(
         { error: "Too many login attempts. Please wait a minute." },

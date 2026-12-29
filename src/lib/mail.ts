@@ -3,6 +3,7 @@
  */
 import { fetchWithTimeout } from "./timeout";
 import { logError, logInfo } from "./logger";
+import { withCircuitBreaker } from "./circuit-breaker";
 
 interface SendMailParams {
   to: string;
@@ -42,20 +43,30 @@ export async function sendEmail({
   }
 
   try {
-    const res = await fetchWithTimeout("https://api.resend.com/emails", {
-      method: "POST",
-      timeoutMs: 10_000,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+    return await withCircuitBreaker(
+      "resend_email",
+      async () => {
+        const res = await fetchWithTimeout("https://api.resend.com/emails", {
+          method: "POST",
+          timeoutMs: 10_000,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({ from, to: [to], subject, html }),
+        });
+        if (!res.ok) {
+          const text = (await res.text()).slice(0, 300);
+          logError({ event: "mail_api_error", status: res.status, error: text });
+          if (res.status >= 500) {
+            throw new Error(`Resend HTTP ${res.status}`);
+          }
+          return { ok: false };
+        }
+        return { ok: true };
       },
-      body: JSON.stringify({ from, to: [to], subject, html }),
-    });
-    if (!res.ok) {
-      logError({ event: "mail_api_error", status: res.status, error: (await res.text()).slice(0, 300) });
-      return { ok: false };
-    }
-    return { ok: true };
+      () => ({ ok: false })
+    );
   } catch (err) {
     logError({ event: "mail_exception", error: err instanceof Error ? err.message : String(err) });
     return { ok: false };

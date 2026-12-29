@@ -4,6 +4,7 @@
  * with deterministic structured fallback when running offline/without keys.
  */
 import { fetchWithTimeout } from "../timeout";
+import { withCircuitBreaker } from "../circuit-breaker";
 
 export interface QuestionPaperInput {
   className: string;
@@ -36,21 +37,32 @@ async function callGemini(prompt: string): Promise<string | null> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
   try {
-    const res = await fetchWithTimeout(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        timeoutMs: 20_000,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json" },
-        }),
-      }
+    return await withCircuitBreaker(
+      "ai_gemini",
+      async () => {
+        const res = await fetchWithTimeout(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+          {
+            method: "POST",
+            timeoutMs: 20_000,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: "application/json" },
+            }),
+          }
+        );
+        if (!res.ok) {
+          if (res.status >= 500 || res.status === 429) {
+            throw new Error(`Gemini HTTP ${res.status}`);
+          }
+          return null;
+        }
+        const data = await res.json();
+        return data?.candidates?.[0]?.content?.parts?.[0]?.text ?? null;
+      },
+      () => null
     );
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data?.candidates?.[0]?.content?.parts?.[0]?.text ?? null;
   } catch {
     return null;
   }
@@ -60,22 +72,33 @@ async function callOpenAI(prompt: string): Promise<string | null> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return null;
   try {
-    const res = await fetchWithTimeout("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      timeoutMs: 20_000,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+    return await withCircuitBreaker(
+      "ai_openai",
+      async () => {
+        const res = await fetchWithTimeout("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          timeoutMs: 20_000,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            messages: [{ role: "user", content: prompt }],
+            response_format: { type: "json_object" },
+          }),
+        });
+        if (!res.ok) {
+          if (res.status >= 500 || res.status === 429) {
+            throw new Error(`OpenAI HTTP ${res.status}`);
+          }
+          return null;
+        }
+        const data = await res.json();
+        return data?.choices?.[0]?.message?.content ?? null;
       },
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages: [{ role: "user", content: prompt }],
-        response_format: { type: "json_object" },
-      }),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data?.choices?.[0]?.message?.content ?? null;
+      () => null
+    );
   } catch {
     return null;
   }

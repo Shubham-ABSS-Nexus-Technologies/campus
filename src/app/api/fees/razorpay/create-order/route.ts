@@ -5,17 +5,29 @@ import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { fetchWithTimeout } from "@/lib/timeout";
 import { logError, observeApi } from "@/lib/logger";
+import { withCircuitBreaker } from "@/lib/circuit-breaker";
+import { checkDistributedRateLimit } from "@/lib/rate-limit";
+import { withIdempotency } from "@/lib/idempotency";
 
 export async function POST(req: NextRequest) {
   return observeApi({ route: "/api/fees/razorpay/create-order", method: "POST" }, async () => {
     try {
     const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
+    const rl = await checkDistributedRateLimit(`rzp-order:${schoolId}:${session.userId}`, 25, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "Too many payment attempts. Please wait a minute." }, { status: 429 });
+    }
     const modCheck = await assertSchoolModuleEnabled(schoolId, "ONLINE_PAYMENTS");
     if (!modCheck.ok) {
       return NextResponse.json({ error: modCheck.error }, { status: 403 });
     }
-    const body = await req.json();
+    const rawBody = await req.text();
+    return withIdempotency(
+      req,
+      { scope: `POST:/api/fees/razorpay/create-order:${schoolId}:${session.userId}`, rawBody },
+      async () => {
+        const body = rawBody ? JSON.parse(rawBody) : {};
 
     const ids: string[] = Array.isArray(body.invoiceIds)
       ? body.invoiceIds.map(String).filter(Boolean)
@@ -60,24 +72,26 @@ export async function POST(req: NextRequest) {
     }
 
     const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
-    const rzpRes = await fetchWithTimeout("https://api.razorpay.com/v1/orders", {
-      method: "POST",
-      timeoutMs: 12_000,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Basic ${authHeader}`,
-      },
-      body: JSON.stringify({
-        amount: Math.round(totalBalance * 100),
-        currency: "INR",
-        receipt: payable.length === 1 ? payable[0].inv.invoiceNumber : `BATCH-${Date.now()}`,
-        notes: {
-          schoolId,
-          invoiceIds: payable.map((p) => p.inv.id).join(","),
-          studentId: payable[0].inv.studentId,
+    const rzpRes = await withCircuitBreaker("razorpay_orders", () =>
+      fetchWithTimeout("https://api.razorpay.com/v1/orders", {
+        method: "POST",
+        timeoutMs: 12_000,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Basic ${authHeader}`,
         },
-      }),
-    });
+        body: JSON.stringify({
+          amount: Math.round(totalBalance * 100),
+          currency: "INR",
+          receipt: payable.length === 1 ? payable[0].inv.invoiceNumber : `BATCH-${Date.now()}`,
+          notes: {
+            schoolId,
+            invoiceIds: payable.map((p) => p.inv.id).join(","),
+            studentId: payable[0].inv.studentId,
+          },
+        }),
+      })
+    );
 
     if (!rzpRes.ok) {
       const errText = await rzpRes.text();
@@ -115,6 +129,8 @@ export async function POST(req: NextRequest) {
       currency: order.currency,
       keyId,
     });
+      }
+    );
     } catch (err) {
       logError({
         event: "create_razorpay_order_error",

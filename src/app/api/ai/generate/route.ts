@@ -6,6 +6,7 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fetchWithTimeout } from "@/lib/timeout";
 import { observeApi } from "@/lib/logger";
+import { withCircuitBreaker } from "@/lib/circuit-breaker";
 
 function buildPrompt(mode: string, payload: Record<string, string>): string {
   if (mode === "LESSON_PLAN") {
@@ -54,47 +55,67 @@ export async function POST(req: NextRequest) {
 
     if (geminiKey) {
       try {
-        const res = await fetchWithTimeout(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-          {
-            method: "POST",
-            timeoutMs: 20_000,
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-          }
+        const text = await withCircuitBreaker(
+          "ai_gemini",
+          async () => {
+            const res = await fetchWithTimeout(
+              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+              {
+                method: "POST",
+                timeoutMs: 20_000,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+              }
+            );
+            if (!res.ok) {
+              if (res.status >= 500 || res.status === 429) {
+                throw new Error(`Gemini HTTP ${res.status}`);
+              }
+              return null;
+            }
+            const json = await res.json();
+            return json?.candidates?.[0]?.content?.parts?.[0]?.text ?? null;
+          },
+          () => null
         );
-        if (res.ok) {
-          const json = await res.json();
-          const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (text) {
-            content = String(text);
-            provider = "GEMINI_2_5_FLASH";
-          }
+        if (text) {
+          content = String(text);
+          provider = "GEMINI_2_5_FLASH";
         }
       } catch {
         // Fallback cleanly
       }
     } else if (openaiKey) {
       try {
-        const res = await fetchWithTimeout("https://api.openai.com/v1/chat/completions", {
-          method: "POST",
-          timeoutMs: 20_000,
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${openaiKey}`,
+        const text = await withCircuitBreaker(
+          "ai_openai",
+          async () => {
+            const res = await fetchWithTimeout("https://api.openai.com/v1/chat/completions", {
+              method: "POST",
+              timeoutMs: 20_000,
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${openaiKey}`,
+              },
+              body: JSON.stringify({
+                model: "gpt-4o-mini",
+                messages: [{ role: "user", content: prompt }],
+              }),
+            });
+            if (!res.ok) {
+              if (res.status >= 500 || res.status === 429) {
+                throw new Error(`OpenAI HTTP ${res.status}`);
+              }
+              return null;
+            }
+            const json = await res.json();
+            return json?.choices?.[0]?.message?.content ?? null;
           },
-          body: JSON.stringify({
-            model: "gpt-4o-mini",
-            messages: [{ role: "user", content: prompt }],
-          }),
-        });
-        if (res.ok) {
-          const json = await res.json();
-          const text = json?.choices?.[0]?.message?.content;
-          if (text) {
-            content = String(text);
-            provider = "OPENAI";
-          }
+          () => null
+        );
+        if (text) {
+          content = String(text);
+          provider = "OPENAI";
         }
       } catch {
         // Fallback cleanly

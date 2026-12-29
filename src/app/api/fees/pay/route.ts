@@ -8,6 +8,7 @@ import { recordAuditLog } from "@/lib/audit";
 import { sendFeeReceiptEmail } from "@/lib/mail";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { logError, observeApi } from "@/lib/logger";
+import { withIdempotency } from "@/lib/idempotency";
 
 const paySchema = z.object({
   invoiceId: z.string().min(1).optional(),
@@ -47,16 +48,27 @@ export async function POST(req: NextRequest) {
       );
     }
     const schoolId = assertTenantId(session.schoolId);
-    const parsed = paySchema.safeParse(await req.json());
-    if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-    }
+    const rawBody = await req.text();
+    return withIdempotency(
+      req,
+      { scope: `POST:/api/fees/pay:${schoolId}:${session.userId}`, rawBody },
+      async () => {
+        let jsonBody: unknown = {};
+        try {
+          jsonBody = rawBody ? JSON.parse(rawBody) : {};
+        } catch {
+          return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+        }
+        const parsed = paySchema.safeParse(jsonBody);
+        if (!parsed.success) {
+          return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+        }
 
-    const d = parsed.data;
-    const targetIds = d.invoiceIds && d.invoiceIds.length > 0 ? d.invoiceIds : d.invoiceId ? [d.invoiceId] : [];
-    if (targetIds.length === 0) {
-      return NextResponse.json({ error: "invoiceId or invoiceIds is required." }, { status: 400 });
-    }
+        const d = parsed.data;
+        const targetIds = d.invoiceIds && d.invoiceIds.length > 0 ? d.invoiceIds : d.invoiceId ? [d.invoiceId] : [];
+        if (targetIds.length === 0) {
+          return NextResponse.json({ error: "invoiceId or invoiceIds is required." }, { status: 400 });
+        }
 
     // Strict UPI UTR & Cheque Validation
     const normalizedRef = d.transactionRef?.trim().toUpperCase();
@@ -274,6 +286,8 @@ export async function POST(req: NextRequest) {
         totalPaid,
       },
       { status: 201 }
+    );
+      }
     );
     } catch (err) {
       if (err instanceof Error && err.message.startsWith("DUPLICATE_UTR:")) {

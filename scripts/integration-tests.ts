@@ -8,6 +8,9 @@ import { signSessionToken, verifySessionToken } from "../src/lib/jwt";
 import { buildPaginationMeta, parsePaginationParams } from "../src/lib/pagination";
 import { fetchWithTimeout, withTimeout } from "../src/lib/timeout";
 import { getApiLatencyStats, recordApiMetric } from "../src/lib/logger";
+import { getCircuitBreakerSnapshot, withCircuitBreaker } from "../src/lib/circuit-breaker";
+import { redisDel, redisGetJson, redisSetJson } from "../src/lib/redis";
+import { checkDistributedRateLimit } from "../src/lib/rate-limit";
 
 function loadDotEnvIfNeeded() {
   if (process.env.DATABASE_URL) return;
@@ -140,6 +143,39 @@ async function main() {
     assert.ok(stats.errorRatePct > 0);
   });
 
+  await test("Circuit breaker trips after 5 failures and returns fallback safely", async () => {
+    const svc = `test_svc_${Date.now()}`;
+    for (let i = 0; i < 5; i++) {
+      const out = await withCircuitBreaker(
+        svc,
+        async () => {
+          throw new Error("boom");
+        },
+        () => "fallback"
+      );
+      assert.equal(out, "fallback");
+    }
+    const snap = getCircuitBreakerSnapshot();
+    assert.equal(snap[svc]?.state, "OPEN");
+  });
+
+  await test("Redis/fallback JSON cache and distributed rate limiter enforce bounds", async () => {
+    const cacheKey = `test:cache:${Date.now()}`;
+    await redisSetJson(cacheKey, { ok: true, n: 42 }, 30);
+    const hit = await redisGetJson<{ ok: boolean; n: number }>(cacheKey);
+    assert.deepEqual(hit, { ok: true, n: 42 });
+    await redisDel(cacheKey);
+    assert.equal(await redisGetJson(cacheKey), null);
+
+    const rlKey = `test:rl:${Date.now()}`;
+    const first = await checkDistributedRateLimit(rlKey, 2, 60_000);
+    const second = await checkDistributedRateLimit(rlKey, 2, 60_000);
+    const third = await checkDistributedRateLimit(rlKey, 2, 60_000);
+    assert.equal(first.allowed, true);
+    assert.equal(second.allowed, true);
+    assert.equal(third.allowed, false);
+  });
+
   const requireDb = process.env.REQUIRE_DB_TESTS === "1";
   if (process.env.DATABASE_URL) {
     const prisma = new PrismaClient();
@@ -177,13 +213,14 @@ async function main() {
 
   const baseUrl = process.env.BASE_URL?.replace(/\/$/, "");
   if (baseUrl) {
-    await test(`Live HTTP /api/health returns 200 with latency metrics (${baseUrl})`, async () => {
+    await test(`Live HTTP /api/health returns 200 with latency & scale metrics (${baseUrl})`, async () => {
       const res = await fetchWithTimeout(`${baseUrl}/api/health`, { timeoutMs: 5000 });
       assert.equal(res.status, 200);
       const data = await res.json();
       assert.equal(data.status, "operational");
       assert.equal(data.db, true);
       assert.ok(typeof data.apiLatency?.p95Ms === "number");
+      assert.equal(data.scaleReadiness?.statelessJwtAuth, true);
     });
 
     for (const protectedPath of [
@@ -192,6 +229,7 @@ async function main() {
       "/api/hr/staff",
       "/api/admin/backup",
       "/api/super-admin/metrics",
+      "/api/jobs/status",
     ]) {
       await test(`Unauthenticated GET ${protectedPath} blocked (401/403)`, async () => {
         const res = await fetchWithTimeout(`${baseUrl}${protectedPath}`, { timeoutMs: 5000 });
@@ -201,6 +239,14 @@ async function main() {
 
     await test("Unauthenticated POST /api/cron/backup returns 401", async () => {
       const res = await fetchWithTimeout(`${baseUrl}/api/cron/backup`, {
+        method: "POST",
+        timeoutMs: 5000,
+      });
+      assert.equal(res.status, 401);
+    });
+
+    await test("Unauthenticated POST /api/cron/process-jobs returns 401", async () => {
+      const res = await fetchWithTimeout(`${baseUrl}/api/cron/process-jobs`, {
         method: "POST",
         timeoutMs: 5000,
       });

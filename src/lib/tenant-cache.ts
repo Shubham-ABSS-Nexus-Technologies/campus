@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import type { TenantModuleFlags } from "./institution";
+import { isRedisConfigured, redisDel, redisGetJson, redisSetJson } from "./redis";
 
 export interface CachedSchool extends TenantModuleFlags {
   id: string;
@@ -76,6 +77,15 @@ export async function getCachedSchoolBySlug(slug: string): Promise<CachedSchool 
     return hit.value;
   }
 
+  if (isRedisConfigured()) {
+    const remote = await redisGetJson<CachedSchool>(`tenant:slug:${slug}`);
+    if (remote) {
+      slugCache.set(slug, { value: remote, expiresAt: now + TTL_MS });
+      idCache.set(remote.id, { value: remote, expiresAt: now + TTL_MS });
+      return remote;
+    }
+  }
+
   const school = await prisma.school.findUnique({
     where: { slug },
     select: SCHOOL_SELECT,
@@ -84,6 +94,10 @@ export async function getCachedSchoolBySlug(slug: string): Promise<CachedSchool 
   slugCache.set(slug, { value: school, expiresAt: now + TTL_MS });
   if (school) {
     idCache.set(school.id, { value: school, expiresAt: now + TTL_MS });
+    if (isRedisConfigured()) {
+      void redisSetJson(`tenant:slug:${slug}`, school, 60);
+      void redisSetJson(`tenant:id:${school.id}`, school, 60);
+    }
   }
   return school;
 }
@@ -95,6 +109,15 @@ export async function getCachedSchoolById(id: string): Promise<CachedSchool | nu
     return hit.value;
   }
 
+  if (isRedisConfigured()) {
+    const remote = await redisGetJson<CachedSchool>(`tenant:id:${id}`);
+    if (remote) {
+      idCache.set(id, { value: remote, expiresAt: now + TTL_MS });
+      slugCache.set(remote.slug, { value: remote, expiresAt: now + TTL_MS });
+      return remote;
+    }
+  }
+
   const school = await prisma.school.findUnique({
     where: { id },
     select: SCHOOL_SELECT,
@@ -103,6 +126,10 @@ export async function getCachedSchoolById(id: string): Promise<CachedSchool | nu
   idCache.set(id, { value: school, expiresAt: now + TTL_MS });
   if (school) {
     slugCache.set(school.slug, { value: school, expiresAt: now + TTL_MS });
+    if (isRedisConfigured()) {
+      void redisSetJson(`tenant:id:${id}`, school, 60);
+      void redisSetJson(`tenant:slug:${school.slug}`, school, 60);
+    }
   }
   return school;
 }
@@ -127,8 +154,14 @@ export async function getCachedOrgBranches(
 }
 
 export function invalidateTenantCache(schoolId?: string | null, slug?: string | null) {
-  if (schoolId) idCache.delete(schoolId);
-  if (slug) slugCache.delete(slug);
+  if (schoolId) {
+    idCache.delete(schoolId);
+    if (isRedisConfigured()) void redisDel(`tenant:id:${schoolId}`);
+  }
+  if (slug) {
+    slugCache.delete(slug);
+    if (isRedisConfigured()) void redisDel(`tenant:slug:${slug}`);
+  }
 }
 
 export async function getCachedPlatformBranding(): Promise<CachedPlatformBranding> {
@@ -136,6 +169,14 @@ export async function getCachedPlatformBranding(): Promise<CachedPlatformBrandin
   const hit = globalForCache.__campusPlatformBrandingCache;
   if (hit && hit.expiresAt > now) {
     return hit.value;
+  }
+
+  if (isRedisConfigured()) {
+    const remote = await redisGetJson<CachedPlatformBranding>("platform:branding");
+    if (remote) {
+      globalForCache.__campusPlatformBrandingCache = { value: remote, expiresAt: now + TTL_MS };
+      return remote;
+    }
   }
 
   try {
@@ -150,6 +191,9 @@ export async function getCachedPlatformBranding(): Promise<CachedPlatformBrandin
     });
     const value = row ?? DEFAULT_PLATFORM_BRANDING;
     globalForCache.__campusPlatformBrandingCache = { value, expiresAt: now + TTL_MS };
+    if (isRedisConfigured()) {
+      void redisSetJson("platform:branding", value, 60);
+    }
     return value;
   } catch {
     return DEFAULT_PLATFORM_BRANDING;
@@ -158,4 +202,5 @@ export async function getCachedPlatformBranding(): Promise<CachedPlatformBrandin
 
 export function invalidatePlatformBrandingCache() {
   delete globalForCache.__campusPlatformBrandingCache;
+  if (isRedisConfigured()) void redisDel("platform:branding");
 }
