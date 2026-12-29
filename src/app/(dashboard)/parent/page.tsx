@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { DayOfWeek } from "@prisma/client";
+import { DayOfWeek, Role } from "@prisma/client";
 import {
   CheckSquare,
   Bus,
@@ -22,12 +22,19 @@ export default async function ParentDashboard() {
   const isCollege = flags.institutionType === "COLLEGE";
   const todayDow = DAY_MAP[new Date().getDay()];
 
-  const [attendance, slots, homeworks, invoices, notices, busRoutes] = await Promise.all([
+  const [attGroups, attendance, slots, homeworks, invoices, notices, activeChildHostel, busRoutes] = await Promise.all([
+    activeChild
+      ? prisma.attendanceRecord.groupBy({
+          by: ["status"],
+          where: { schoolId, studentId: activeChild.id },
+          _count: { _all: true },
+        })
+      : Promise.resolve([]),
     activeChild
       ? prisma.attendanceRecord.findMany({
           where: { schoolId, studentId: activeChild.id },
           orderBy: { date: "desc" },
-          take: 30,
+          take: 14,
         })
       : [],
     activeChild && todayDow !== "SUNDAY"
@@ -51,16 +58,34 @@ export default async function ParentDashboard() {
         })
       : [],
     prisma.notice.findMany({
-      where: { schoolId },
+      where: {
+        schoolId,
+        audience: { has: Role.PARENT },
+        ...(activeChild
+          ? { OR: [{ targetSectionId: null }, { targetSectionId: activeChild.sectionId }] }
+          : {}),
+      },
       orderBy: { publishedAt: "desc" },
       take: 4,
     }),
-    prisma.busRoute.findMany({ where: { schoolId, isActive: true } }),
+    activeChild
+      ? prisma.hostelAllocation.count({ where: { schoolId, studentId: activeChild.id } })
+      : Promise.resolve(0),
+    activeChild?.transport?.route
+      ? Promise.resolve([activeChild.transport.route])
+      : prisma.busRoute.findMany({ where: { schoolId, isActive: true } }),
   ]);
 
-  const totalDays = attendance.length;
-  const presentDays = attendance.filter((a) => a.status === "PRESENT" || a.status === "LATE").length;
-  const attendancePct = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 100;
+  let totalDays = 0;
+  let presentDays = 0;
+  for (const g of attGroups) {
+    totalDays += g._count._all;
+    if (g.status === "PRESENT" || g.status === "LATE") {
+      presentDays += g._count._all;
+    }
+  }
+  const attendancePct = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : null;
+  const isHostelResident = activeChildHostel > 0;
   const pendingFee = invoices.reduce(
     (s, inv) => s + Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount)),
     0
@@ -99,8 +124,12 @@ export default async function ParentDashboard() {
           <CardContent className="p-5 flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Ward Attendance</p>
-              <p className="text-2xl font-bold text-emerald-700 mt-1">{attendancePct}%</p>
-              <p className="text-xs text-slate-400">{presentDays}/{totalDays} days</p>
+              <p className={`text-2xl font-bold mt-1 ${attendancePct !== null && attendancePct < 75 ? "text-red-600" : "text-emerald-700"}`}>
+                {attendancePct !== null ? `${attendancePct}%` : "No Data"}
+              </p>
+              <p className="text-xs text-slate-400">
+                {totalDays > 0 ? `${presentDays}/${totalDays} days` : "Not marked yet"}
+              </p>
             </div>
             <CheckSquare className="h-8 w-8 text-emerald-600" />
           </CardContent>
@@ -204,12 +233,12 @@ export default async function ParentDashboard() {
       </div>
 
       {/* Live Bus GPS Tracking */}
-      {flags.hasTransport && (
+      {flags.hasTransport && !isHostelResident && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Bus className="h-5 w-5 text-amber-600" />
-              Live School Bus GPS Tracker
+              {activeChild?.transport?.route ? "Assigned School Bus & Live GPS" : "Live School Bus GPS Tracker"}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">

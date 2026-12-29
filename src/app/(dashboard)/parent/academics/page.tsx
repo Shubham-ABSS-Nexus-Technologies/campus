@@ -11,7 +11,7 @@ export default async function ParentAcademicsPage({
   const params = await searchParams;
   const { schoolId, children, activeChild, flags } = await getParentContext();
 
-  const [schoolBell, slots, attendance, courses, homeworks, subjects, syllabusTopics] = await Promise.all([
+  const [schoolBell, slots, attendance, courses, homeworks, classSubjects, allSchoolSubjects, syllabusTopics] = await Promise.all([
     prisma.school.findUnique({
       where: { id: schoolId },
       select: {
@@ -34,7 +34,6 @@ export default async function ParentAcademicsPage({
           where: { schoolId, studentId: activeChild.id },
           include: { subject: { select: { name: true } } },
           orderBy: { date: "desc" },
-          take: 60,
         })
       : [],
     activeChild
@@ -53,6 +52,12 @@ export default async function ParentAcademicsPage({
           orderBy: { dueDate: "desc" },
         })
       : [],
+    activeChild
+      ? prisma.classSubject.findMany({
+          where: { schoolId, classLevelId: activeChild.section.classLevelId },
+          include: { subject: { select: { id: true, name: true, code: true } } },
+        })
+      : Promise.resolve([]),
     prisma.subject.findMany({ where: { schoolId }, select: { id: true, name: true, code: true }, orderBy: { name: "asc" } }),
     activeChild
       ? prisma.syllabusTopic.findMany({
@@ -62,7 +67,15 @@ export default async function ParentAcademicsPage({
       : [],
   ]);
 
-  const subjectMap = new Map(subjects.map((s) => [s.id, s.name]));
+  const childSubjMap = new Map<string, { id: string; name: string; code: string }>();
+  for (const cs of classSubjects) childSubjMap.set(cs.subject.id, cs.subject);
+  for (const ts of slots) childSubjMap.set(ts.subject.id, { id: ts.subject.id, name: ts.subject.name, code: ts.subject.code });
+  const subjects =
+    childSubjMap.size > 0
+      ? Array.from(childSubjMap.values()).sort((a, b) => a.name.localeCompare(b.name))
+      : allSchoolSubjects;
+
+  const subjectMap = new Map(allSchoolSubjects.map((s) => [s.id, s.name]));
   const initialTab = params.tab ?? "timetable";
 
   return (

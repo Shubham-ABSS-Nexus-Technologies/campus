@@ -198,6 +198,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Academic Calendar", href: "/calendar", icon: "Calendar" },
     { label: "Events & Calendar", href: "/parent/events", icon: "Calendar" },
     { label: "Gate Pass (QR)", href: "/parent/gatepass", icon: "QrCode" },
+    { label: "Security / 2FA", href: "/profile/security", icon: "ShieldCheck" },
     { label: "Helpdesk", href: "/parent/helpdesk", icon: "LifeBuoy" },
   ],
   ACCOUNTANT: [

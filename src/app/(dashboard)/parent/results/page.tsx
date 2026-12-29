@@ -46,15 +46,21 @@ export default async function ParentResultsPage() {
         }))
       );
 
+      const attTotal = student.attendanceRecords.length;
+      const attPresent = student.attendanceRecords.filter(
+        (a) => a.status === "PRESENT" || a.status === "LATE"
+      ).length;
+      const realAttendancePct = attTotal > 0 ? Math.round((attPresent / attTotal) * 100) : 100;
+
       reports.push({
-        schoolName: session.schoolName ?? "Sunrise Public School",
+        schoolName: session.schoolName ?? "CampusCore School",
         termName: term.name,
         academicYear: term.academicYear.name,
         studentName: `${student.firstName} ${student.lastName}`,
         admissionNumber: student.admissionNumber,
         rollNumber: student.rollNumber,
         className: `${student.section.classLevel.name} - ${student.section.name}`,
-        attendancePct: 95,
+        attendancePct: realAttendancePct,
         subjects: marks.map((m) => ({
           subjectName: m.examSchedule.subject.name,
           theoryMarks: m.theoryMarks ? Number(m.theoryMarks) : 0,

@@ -1,39 +1,60 @@
-import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
-import { getSession } from "@/lib/auth";
-import { assertTenantId, prisma } from "@/lib/prisma";
+import { prisma } from "@/lib/prisma";
+import { getParentContext } from "@/lib/parent-context";
+import { ChildSwitcher } from "@/components/parent/ChildSwitcher";
 import { StudentParentHubClient } from "@/components/modules/StudentParentHubClient";
 
 export default async function ParentNoticesPage() {
-  const session = await getSession();
-  if (!session || session.role !== Role.PARENT) redirect("/login");
-  const schoolId = assertTenantId(session.schoolId);
-
-  const parent = await prisma.parentProfile.findFirst({
-    where: { schoolId, userId: session.userId },
-    include: { children: { include: { student: true } } },
-  });
-  const firstChild = parent?.children[0]?.student;
+  const { session, schoolId, children, activeChild } = await getParentContext();
 
   const [homeworks, notices, leaves] = await Promise.all([
-    firstChild
+    activeChild
       ? prisma.homework.findMany({
-          where: { schoolId, sectionId: firstChild.sectionId },
+          where: { schoolId, sectionId: activeChild.sectionId },
           include: { subject: true },
           orderBy: { dueDate: "asc" },
         })
       : [],
-    prisma.notice.findMany({ where: { schoolId }, orderBy: { publishedAt: "desc" }, take: 10 }),
+    prisma.notice.findMany({
+      where: {
+        schoolId,
+        audience: { has: Role.PARENT },
+        ...(activeChild
+          ? { OR: [{ targetSectionId: null }, { targetSectionId: activeChild.sectionId }] }
+          : {}),
+      },
+      orderBy: { publishedAt: "desc" },
+      take: 20,
+    }),
     prisma.leaveApplication.findMany({
-      where: { schoolId, applicantUserId: session.userId },
+      where: {
+        schoolId,
+        applicantUserId: session.userId,
+        ...(activeChild ? { OR: [{ studentId: activeChild.id }, { studentId: null }] } : {}),
+      },
       orderBy: { createdAt: "desc" },
     }),
   ]);
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-slate-900">Notices, Homework &amp; Leave Requests</h1>
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Notices, Homework &amp; Leave Requests</h1>
+        <p className="text-sm text-slate-500">
+          View ward-specific homework, parent circulars, and submit leave requests.
+        </p>
+      </div>
+      <ChildSwitcher
+        activeChildId={activeChild?.id ?? null}
+        childrenList={children.map(({ student }) => ({
+          id: student.id,
+          name: `${student.firstName} ${student.lastName}`,
+          classLabel: `${student.section.classLevel.name}-${student.section.name}`,
+          rollNumber: student.rollNumber,
+        }))}
+      />
       <StudentParentHubClient
+        key={activeChild?.id ?? "no-child"}
         homeworks={homeworks.map((h) => ({
           id: h.id,
           title: h.title,
@@ -54,7 +75,7 @@ export default async function ParentNoticesPage() {
           reason: l.reason,
           status: l.status,
         }))}
-        studentId={firstChild?.id}
+        studentId={activeChild?.id}
       />
     </div>
   );

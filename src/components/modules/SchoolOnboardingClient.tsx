@@ -25,7 +25,9 @@ import {
   Badge,
 } from "@/components/ui/primitives";
 import { getAppDomain } from "@/lib/host";
+import { getPlanSpec } from "@/lib/plan-config";
 import { BrandingUploadField } from "@/components/ui/BrandingUploadField";
+import { showTopToast } from "@/lib/toast";
 
 interface SchoolRow {
   id: string;
@@ -72,6 +74,8 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
     name: "",
     slug: "",
     board: "CBSE",
+    institutionType: "SCHOOL" as "SCHOOL" | "COLLEGE",
+    subscriptionPlan: "GROWTH" as "STARTER" | "GROWTH" | "ENTERPRISE",
     email: "",
     phone: "",
     city: "",
@@ -114,10 +118,13 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
       const refreshed = await fetch("/api/schools").then((r) => r.json());
       setSchools(refreshed.schools ?? []);
       setShowForm(false);
+      showTopToast("success", `Onboarded ${data.credentials?.schoolName ?? form.name}!`);
       setForm({
         name: "",
         slug: "",
         board: "CBSE",
+        institutionType: "SCHOOL",
+        subscriptionPlan: "GROWTH",
         email: "",
         phone: "",
         city: "",
@@ -265,6 +272,37 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
               <option value="ICSE">ICSE</option>
               <option value="STATE_BOARD">State Board</option>
               <option value="IB">IB</option>
+            </Select>
+            <Select
+              value={form.institutionType}
+              onChange={(e) =>
+                setForm({ ...form, institutionType: e.target.value as "SCHOOL" | "COLLEGE" })
+              }
+            >
+              <option value="SCHOOL">K-12 School</option>
+              <option value="COLLEGE">College / Higher-Ed</option>
+            </Select>
+            <Select
+              value={form.subscriptionPlan}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  subscriptionPlan: e.target.value as "STARTER" | "GROWTH" | "ENTERPRISE",
+                })
+              }
+            >
+              <option value="STARTER">
+                {getPlanSpec("STARTER", form.institutionType).name} (₹
+                {getPlanSpec("STARTER", form.institutionType).annualPerStudent}/yr)
+              </option>
+              <option value="GROWTH">
+                {getPlanSpec("GROWTH", form.institutionType).name} (₹
+                {getPlanSpec("GROWTH", form.institutionType).annualPerStudent}/yr)
+              </option>
+              <option value="ENTERPRISE">
+                {getPlanSpec("ENTERPRISE", form.institutionType).name} (₹
+                {getPlanSpec("ENTERPRISE", form.institutionType).annualPerStudent}/yr)
+              </option>
             </Select>
             <Input
               placeholder="City"

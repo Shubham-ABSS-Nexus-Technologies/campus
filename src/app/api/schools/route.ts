@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { BoardType, Role } from "@prisma/client";
+import { BoardType, InstitutionType, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { requireAuth } from "@/lib/auth";
@@ -9,11 +9,14 @@ import { getRequestHost } from "@/lib/host";
 import { sendTenantWelcomeEmail } from "@/lib/mail";
 import { provisionSchoolDefaults } from "@/lib/school-defaults";
 import { invalidateTenantCache } from "@/lib/tenant-cache";
+import { getPlanPreset } from "@/lib/plan-config";
 
 const createSchoolSchema = z.object({
   name: z.string().min(3),
   slug: z.string().min(2).regex(/^[a-z0-9-]+$/),
   board: z.nativeEnum(BoardType).default(BoardType.CBSE),
+  institutionType: z.nativeEnum(InstitutionType).default(InstitutionType.SCHOOL),
+  subscriptionPlan: z.string().default("GROWTH"),
   email: z.string().email(),
   phone: z.string().min(6),
   city: z.string().optional(),
@@ -85,6 +88,10 @@ export async function POST(req: NextRequest) {
         ? d.adminPassword.trim()
         : `Campus@${Math.random().toString(36).slice(2, 6).toUpperCase()}26`;
     const passwordHash = await hashPassword(plainPassword);
+    const preset = getPlanPreset(
+      d.subscriptionPlan,
+      d.institutionType === InstitutionType.COLLEGE ? "COLLEGE" : "SCHOOL"
+    );
 
     const school = await prisma.$transaction(async (tx) => {
       const created = await tx.school.create({
@@ -92,6 +99,17 @@ export async function POST(req: NextRequest) {
           name: d.name.trim(),
           slug: normalizedSlug,
           board: d.board,
+          institutionType: d.institutionType,
+          subscriptionPlan: preset.subscriptionPlan,
+          studentCap: preset.studentCap,
+          enabledModules: preset.enabledModules,
+          hasHostel: preset.hasHostel,
+          hasTransport: preset.hasTransport,
+          hasCourseRegistration: preset.hasCourseRegistration,
+          hasPlacements: preset.hasPlacements,
+          hasOnlineExam: preset.hasOnlineExam,
+          hasClubs: preset.hasClubs,
+          hasLibrary: preset.hasLibrary,
           email: d.email.trim(),
           phone: d.phone.trim(),
           city: d.city?.trim() || undefined,

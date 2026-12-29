@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Save, Trash2, AlertTriangle, Eye, EyeOff, ShieldAlert } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { Save, Trash2, AlertTriangle, Eye, EyeOff, ShieldAlert, Search } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { getAppDomain } from "@/lib/host";
 import { type InstitutionTypeValue } from "@/lib/institution";
@@ -40,7 +40,23 @@ interface TenantRow {
 
 export function SuperAdminControlsClient({ initialSchools }: { initialSchools: TenantRow[] }) {
   const [schools, setSchools] = useState(initialSchools);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "SUSPENDED">("ALL");
+  const [typeFilter, setTypeFilter] = useState<"ALL" | "SCHOOL" | "COLLEGE">("ALL");
+  const [tierFilter, setTierFilter] = useState<"ALL" | "STARTER" | "GROWTH" | "ENTERPRISE">("ALL");
   const [savingId, setSavingId] = useState<string | null>(null);
+
+  const filteredSchools = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return schools.filter((s) => {
+      if (statusFilter === "ACTIVE" && !s.isActive) return false;
+      if (statusFilter === "SUSPENDED" && s.isActive) return false;
+      if (typeFilter !== "ALL" && s.institutionType !== typeFilter) return false;
+      if (tierFilter !== "ALL" && normalizeTierKey(s.subscriptionPlan) !== tierFilter) return false;
+      if (!q) return true;
+      return `${s.name} ${s.slug}`.toLowerCase().includes(q);
+    });
+  }, [schools, search, statusFilter, typeFilter, tierFilter]);
   const [deleteTarget, setDeleteTarget] = useState<TenantRow | null>(null);
   const [confirmSlug, setConfirmSlug] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
@@ -150,7 +166,54 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
 
   return (
     <div className="space-y-4">
-      {schools.map((s) => {
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Search school name or subdomain slug..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-8"
+          />
+        </div>
+        <Select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "SUSPENDED")}
+          className="w-36 text-xs"
+        >
+          <option value="ALL">All Status ({schools.length})</option>
+          <option value="ACTIVE">Active Only</option>
+          <option value="SUSPENDED">Suspended</option>
+        </Select>
+        <Select
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value as "ALL" | "SCHOOL" | "COLLEGE")}
+          className="w-40 text-xs"
+        >
+          <option value="ALL">School &amp; College</option>
+          <option value="SCHOOL">K-12 Schools</option>
+          <option value="COLLEGE">Colleges / Univ</option>
+        </Select>
+        <Select
+          value={tierFilter}
+          onChange={(e) => setTierFilter(e.target.value as "ALL" | "STARTER" | "GROWTH" | "ENTERPRISE")}
+          className="w-40 text-xs"
+        >
+          <option value="ALL">All Tiers</option>
+          <option value="STARTER">Starter / Core</option>
+          <option value="GROWTH">Growth / Pro</option>
+          <option value="ENTERPRISE">Enterprise / Univ</option>
+        </Select>
+      </div>
+
+      {filteredSchools.length === 0 ? (
+        <Card>
+          <CardContent className="p-6 text-sm text-slate-500">
+            No schools/colleges matching your search or filter.
+          </CardContent>
+        </Card>
+      ) : (
+        filteredSchools.map((s) => {
         const tierKey = normalizeTierKey(s.subscriptionPlan);
         const est = calculateSubscriptionAmount({
           planCode: tierKey,
@@ -453,7 +516,8 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
           </CardContent>
         </Card>
         );
-      })}
+      })
+      )}
     </div>
   );
 }
