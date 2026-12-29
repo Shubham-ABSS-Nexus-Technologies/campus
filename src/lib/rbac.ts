@@ -203,12 +203,14 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
   ACCOUNTANT: [
     { label: "Accounts Overview", href: "/accountant", icon: "LayoutDashboard" },
     { label: "Fee Management & Desk", href: "/accountant/fees", icon: "IndianRupee" },
+    { label: "Counter & Day-Book", href: "/accountant/daybook", icon: "Receipt" },
+    { label: "Fee Concessions", href: "/accountant/concessions", icon: "Award" },
     { label: "Staff Payroll", href: "/accountant/payroll", icon: "Wallet" },
     { label: "Expense Ledger", href: "/accountant/expenses", icon: "Receipt" },
-    { label: "Fee Concessions", href: "/accountant/concessions", icon: "Award" },
-    { label: "Counter & Day-Book", href: "/accountant/daybook", icon: "IndianRupee" },
     { label: "Asset Inventory", href: "/accountant/inventory", icon: "Briefcase" },
     { label: "Tally & Integrations", href: "/accountant/integrations", icon: "Download" },
+    { label: "Notice Board", href: "/notices", icon: "Megaphone" },
+    { label: "Security / 2FA", href: "/profile/security", icon: "ShieldCheck" },
   ],
   GATEKEEPER: [
     { label: "Gate Pass Scanner", href: "/gatekeeper", icon: "QrCode" },

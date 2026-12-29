@@ -18,7 +18,7 @@ export default async function AccountantDashboard() {
   today.setHours(0, 0, 0, 0);
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
 
-  const [feeAgg, todayAgg, monthAgg, payrollAgg, expenseAgg, pendingInvoices, recentPayments] = await Promise.all([
+  const [feeAgg, todayAgg, monthAgg, payrollAgg, expenseAgg, pendingInvoices, recentPayments, topDefaulters] = await Promise.all([
     prisma.feePayment.aggregate({
       where: { schoolId, status: "SUCCESS" },
       _sum: { amount: true },
@@ -53,12 +53,29 @@ export default async function AccountantDashboard() {
       orderBy: { paidAt: "desc" },
       take: 8,
     }),
+    prisma.feeInvoice.findMany({
+      where: { schoolId, status: { in: ["PENDING", "PARTIAL", "OVERDUE"] } },
+      include: {
+        student: {
+          select: {
+            firstName: true,
+            lastName: true,
+            admissionNumber: true,
+            section: { select: { name: true, classLevel: { select: { name: true } } } },
+          },
+        },
+      },
+      orderBy: { dueDate: "asc" },
+      take: 5,
+    }),
   ]);
 
   const totalCollected = Number(feeAgg._sum.amount ?? 0);
   const todayCollected = Number(todayAgg._sum.amount ?? 0);
   const monthCollected = Number(monthAgg._sum.amount ?? 0);
-  const netCashflow = totalCollected - (Number(payrollAgg._sum.netPay ?? 0) + Number(expenseAgg._sum.amount ?? 0));
+  const totalPayrollPaid = Number(payrollAgg._sum.netPay ?? 0);
+  const totalExpensesPaid = Number(expenseAgg._sum.amount ?? 0);
+  const netCashflow = totalCollected - (totalPayrollPaid + totalExpensesPaid);
   const todayReceiptsCount = todayAgg._count.id ?? 0;
   const pendingDues = pendingInvoices.reduce(
     (s, inv) => s + Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount)),
@@ -179,6 +196,84 @@ export default async function AccountantDashboard() {
           )}
         </CardContent>
       </Card>
+
+      {/* Outflows Summary + Top Overdue Defaulters */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Outflows &amp; Quick Desk Links</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5">
+              <span className="text-slate-600">Paid Staff Payroll (YTD)</span>
+              <strong className="text-slate-900">{formatCurrencyINR(totalPayrollPaid)}</strong>
+            </div>
+            <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5">
+              <span className="text-slate-600">Recorded Expenses (YTD)</span>
+              <strong className="text-red-600">{formatCurrencyINR(totalExpensesPaid)}</strong>
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <Link
+                href="/accountant/daybook"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Counter Day-Book
+              </Link>
+              <Link
+                href="/accountant/concessions"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Scholarships
+              </Link>
+              <Link
+                href="/accountant/payroll"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Staff Payroll
+              </Link>
+              <Link
+                href="/accountant/expenses"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Expense Ledger
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle className="text-base">Oldest Pending Fee Invoices</CardTitle>
+            <Link href="/accountant/fees" className="text-xs font-semibold text-red-600 hover:underline">
+              Collect Fees →
+            </Link>
+          </CardHeader>
+          <CardContent className="divide-y divide-slate-100">
+            {topDefaulters.length === 0 ? (
+              <p className="py-4 text-sm text-slate-500">All student fee invoices are settled.</p>
+            ) : (
+              topDefaulters.map((inv) => (
+                <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                  <div>
+                    <p className="font-semibold text-slate-900">
+                      {inv.student.firstName} {inv.student.lastName}{" "}
+                      <span className="text-xs font-normal text-slate-500">
+                        ({inv.student.section.classLevel.name}-{inv.student.section.name} · {inv.student.admissionNumber})
+                      </span>
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {inv.invoiceNumber} · {inv.title} · Due {new Date(inv.dueDate).toLocaleDateString("en-IN")}
+                    </p>
+                  </div>
+                  <Badge variant="danger">
+                    {formatCurrencyINR(Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount)))}
+                  </Badge>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

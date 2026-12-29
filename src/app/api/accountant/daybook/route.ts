@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
-    const { invoiceId, amount, paymentMode, referenceNumber } = await req.json();
+    const { invoiceId, amount, paymentMode, referenceNumber, chequeBank } = await req.json();
 
     const invoice = await prisma.feeInvoice.findFirst({
       where: { id: String(invoiceId), schoolId },
@@ -71,6 +71,7 @@ export async function POST(req: NextRequest) {
     };
     const method = methodMap[String(paymentMode)] ?? PaymentMethod.CASH;
     const normalizedRef = referenceNumber ? String(referenceNumber).trim().toUpperCase() : "";
+    const normalizedChequeBank = chequeBank ? String(chequeBank).trim() : "";
 
     if (method === PaymentMethod.UPI) {
       if (!normalizedRef || normalizedRef.length < 6) {
@@ -98,9 +99,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (method === PaymentMethod.CHEQUE) {
-      if (!normalizedRef || normalizedRef.length < 4) {
+      if (!normalizedRef || normalizedRef.length < 4 || normalizedChequeBank.length < 2) {
         return NextResponse.json(
-          { error: "Cheque payment ke liye Cheque Number (min 4 characters) darj karna zaroori hai." },
+          { error: "Cheque payment ke liye Cheque Number (min 4 chars) aur Bank Name darj karna zaroori hai." },
           { status: 400 }
         );
       }
@@ -176,6 +177,7 @@ export async function POST(req: NextRequest) {
           status: PaymentStatus.SUCCESS,
           transactionRef: method === PaymentMethod.UPI ? normalizedRef || null : null,
           chequeNumber: method === PaymentMethod.CHEQUE ? normalizedRef || null : null,
+          chequeBank: method === PaymentMethod.CHEQUE ? normalizedChequeBank || null : null,
           collectedById: session.userId,
           remarks: `Counter Payment (${paymentMode})`,
         },
@@ -212,7 +214,23 @@ export async function POST(req: NextRequest) {
       newData: { receiptNumber: payment.receiptNumber, amount: payAmt, paymentMode },
     });
 
-    return NextResponse.json({ payment }, { status: 201 });
+    return NextResponse.json(
+      {
+        payment: {
+          id: payment.id,
+          receiptNumber: payment.receiptNumber,
+          studentName: `${invoice.student.firstName} ${invoice.student.lastName}`,
+          invoiceTitle: invoice.title,
+          amount: payAmt,
+          method: payment.paymentMethod,
+          transactionRef: payment.transactionRef,
+          chequeNumber: payment.chequeNumber,
+          chequeBank: payment.chequeBank,
+          paidAt: payment.paidAt.toISOString(),
+        },
+      },
+      { status: 201 }
+    );
   } catch (err) {
     if (err instanceof Error && err.message === "INVOICE_SETTLED") {
       return NextResponse.json(

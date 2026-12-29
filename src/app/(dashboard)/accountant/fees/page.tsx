@@ -86,7 +86,6 @@ export default async function AccountantFeesPage() {
         collectedBy: { select: { name: true } },
       },
       orderBy: { paidAt: "desc" },
-      take: 500,
     }),
     prisma.feePayment.groupBy({
       by: ["paymentMethod"],

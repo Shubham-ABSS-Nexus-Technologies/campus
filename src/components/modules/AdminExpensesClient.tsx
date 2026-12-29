@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
-import { Plus, Receipt, Trash2 } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Download, Plus, Printer, Receipt, Search, Trash2 } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
-import { formatCurrencyINR } from "@/lib/utils";
+import { formatCurrencyINR, toSafeCsvCell } from "@/lib/utils";
+import { showTopToast } from "@/lib/toast";
 
 export function AdminExpensesClient({
   totalRevenue,
@@ -14,9 +16,16 @@ export function AdminExpensesClient({
   totalExpenses: number;
   expenses: Array<{ id: string; title: string; category: string; amount: number; expenseDate: string; vendor: string }>;
 }) {
+  const router = useRouter();
   const [expenses, setExpenses] = useState(initialExpenses);
   const [errMsg, setErrMsg] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+
   const [form, setForm] = useState({
     title: "",
     category: "UTILITIES",
@@ -24,6 +33,17 @@ export function AdminExpensesClient({
     expenseDate: new Date().toISOString().slice(0, 10),
     vendor: "",
   });
+
+  const filteredExpenses = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return expenses.filter((ex) => {
+      if (categoryFilter !== "ALL" && ex.category !== categoryFilter) return false;
+      if (fromDate && ex.expenseDate < fromDate) return false;
+      if (toDate && ex.expenseDate > toDate) return false;
+      if (!q) return true;
+      return `${ex.title} ${ex.vendor} ${ex.category}`.toLowerCase().includes(q);
+    });
+  }, [expenses, search, categoryFilter, fromDate, toDate]);
 
   async function addExpense(e: React.FormEvent) {
     e.preventDefault();
@@ -37,10 +57,33 @@ export function AdminExpensesClient({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErrMsg(typeof data.error === "string" ? data.error : "Failed to record expense.");
+        const msg = typeof data.error === "string" ? data.error : "Failed to record expense.";
+        setErrMsg(msg);
+        showTopToast("error", msg);
         return;
       }
-      window.location.reload();
+      if (data.expense) {
+        setExpenses((prev) => [
+          {
+            id: data.expense.id,
+            title: data.expense.title,
+            category: data.expense.category,
+            amount: Number(data.expense.amount),
+            expenseDate: String(data.expense.expenseDate).slice(0, 10),
+            vendor: data.expense.vendor ?? "",
+          },
+          ...prev,
+        ]);
+      }
+      setForm({
+        title: "",
+        category: "UTILITIES",
+        amount: "",
+        expenseDate: new Date().toISOString().slice(0, 10),
+        vendor: "",
+      });
+      showTopToast("success", "Expense recorded in ledger.");
+      router.refresh();
     } finally {
       setBusy(false);
     }
@@ -52,13 +95,31 @@ export function AdminExpensesClient({
     const res = await fetch(`/api/expenses?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     if (res.ok) {
       setExpenses((prev) => prev.filter((ex) => ex.id !== id));
+      showTopToast("success", `Deleted expense "${title}".`);
+      router.refresh();
     } else {
       const d = await res.json().catch(() => ({}));
       setErrMsg(d.error ?? "Failed to delete expense.");
     }
   }
 
+  function exportFilteredCsv() {
+    const rows = [
+      ["Date", "Title", "Category", "Vendor", "Amount (INR)"],
+      ...filteredExpenses.map((ex) => [ex.expenseDate, ex.title, ex.category, ex.vendor, ex.amount]),
+    ];
+    const csv = rows.map((r) => r.map((v) => toSafeCsvCell(v)).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `expense-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   const liveTotalExpenses = expenses.reduce((s, e) => s + e.amount, 0) || (expenses.length === 0 ? 0 : totalExpenses);
+  const filteredTotal = filteredExpenses.reduce((s, e) => s + e.amount, 0);
   const netSurplus = totalRevenue - liveTotalExpenses;
 
   return (
@@ -74,7 +135,7 @@ export function AdminExpensesClient({
         <Card><CardContent className="p-5"><p className="text-xs text-slate-500">Net Surplus</p><p className={`text-2xl font-bold ${netSurplus >= 0 ? "text-blue-700" : "text-red-700"}`}>{formatCurrencyINR(netSurplus)}</p></CardContent></Card>
       </div>
 
-      <Card>
+      <Card className="print:hidden">
         <CardHeader><CardTitle className="flex items-center gap-2"><Receipt className="h-5 w-5 text-blue-600" /> Record Expense</CardTitle></CardHeader>
         <CardContent>
           <form onSubmit={addExpense} className="grid gap-3 sm:grid-cols-6">
@@ -96,34 +157,68 @@ export function AdminExpensesClient({
       </Card>
 
       <Card>
-        <CardHeader className="flex-wrap">
-          <CardTitle>Expense Ledger</CardTitle>
-          <div className="flex gap-2">
+        <CardHeader className="flex-wrap gap-3">
+          <div>
+            <CardTitle>Expense Ledger ({filteredExpenses.length})</CardTitle>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Filtered Total: <strong className="text-red-600">{formatCurrencyINR(filteredTotal)}</strong>
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              <Input
+                placeholder="Search title / vendor..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-8 w-44 text-xs"
+              />
+            </div>
+            <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="w-36 text-xs">
+              <option value="ALL">All Categories</option>
+              <option value="UTILITIES">Utilities</option>
+              <option value="MAINTENANCE">Maintenance</option>
+              <option value="SALARIES">Salaries</option>
+              <option value="SUPPLIES">Supplies</option>
+              <option value="TRANSPORT">Transport</option>
+              <option value="OTHER">Other</option>
+            </Select>
+            <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="w-36 text-xs" title="From Date" />
+            <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="w-36 text-xs" title="To Date" />
+            <Button size="sm" variant="outline" onClick={exportFilteredCsv}>
+              <Download className="h-3.5 w-3.5" /> Filtered CSV
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => window.print()}>
+              <Printer className="h-3.5 w-3.5" /> Print
+            </Button>
             <a href="/api/fees/tally-export?format=xml"><Button size="sm" variant="outline">Tally XML</Button></a>
-            <a href="/api/fees/tally-export?format=csv"><Button size="sm" variant="outline">CSV Export</Button></a>
           </div>
         </CardHeader>
         <CardContent className="divide-y divide-slate-100">
-          {expenses.map((ex) => (
-            <div key={ex.id} className="flex items-center justify-between py-2.5 text-sm">
-              <div>
-                <span className="font-semibold text-slate-900">{ex.title}</span>
-                <span className="ml-2 text-xs text-slate-500">{ex.expenseDate} {ex.vendor ? `· ${ex.vendor}` : ""}</span>
+          {filteredExpenses.length === 0 ? (
+            <p className="py-4 text-sm text-slate-500">No expenses matching current filters.</p>
+          ) : (
+            filteredExpenses.map((ex) => (
+              <div key={ex.id} className="flex items-center justify-between py-2.5 text-sm">
+                <div>
+                  <span className="font-semibold text-slate-900">{ex.title}</span>
+                  <span className="ml-2 text-xs text-slate-500">{ex.expenseDate} {ex.vendor ? `· ${ex.vendor}` : ""}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline">{ex.category}</Badge>
+                  <span className="font-bold text-red-600">-{formatCurrencyINR(ex.amount)}</span>
+                  <button
+                    type="button"
+                    onClick={() => deleteExpense(ex.id, ex.title)}
+                    className="text-slate-400 hover:text-red-600 cursor-pointer ml-1 print:hidden"
+                    title="Delete Expense"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="outline">{ex.category}</Badge>
-                <span className="font-bold text-red-600">-{formatCurrencyINR(ex.amount)}</span>
-                <button
-                  type="button"
-                  onClick={() => deleteExpense(ex.id, ex.title)}
-                  className="text-slate-400 hover:text-red-600 cursor-pointer ml-1"
-                  title="Delete Expense"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          ))}
+            ))
+          )}
         </CardContent>
       </Card>
     </div>
