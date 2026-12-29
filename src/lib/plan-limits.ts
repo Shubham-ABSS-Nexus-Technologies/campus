@@ -1,59 +1,43 @@
 import { prisma } from "./prisma";
+import { getCachedSchoolById } from "./tenant-cache";
+import {
+  getPlanSpec,
+  isModuleEnabledForTenant,
+  SAAS_MODULE_CATALOG,
+  type SaasModuleKey,
+} from "./plan-config";
 
-export interface PlanSpec {
-  code: "STARTER" | "PRO" | "ENTERPRISE";
-  name: string;
-  priceMonthlyInr: number;
-  maxStudents: number;
-  features: string[];
-}
+export * from "./plan-config";
 
-export const SAAS_PLANS: Record<string, PlanSpec> = {
-  STARTER: {
-    code: "STARTER",
-    name: "Starter",
-    priceMonthlyInr: 2999,
-    maxStudents: 250,
-    features: ["Up to 250 Students", "Attendance & Report Cards", "Fee Invoices & Receipts", "Parent & Student Portals"],
-  },
-  PRO: {
-    code: "PRO",
-    name: "Pro",
-    priceMonthlyInr: 6999,
-    maxStudents: 1500,
-    features: ["Up to 1,500 Students", "Library, Transport & Hostel", "AI Co-Pilot & Online Exams", "Tally Export & Bulk CSV"],
-  },
-  GROWTH: {
-    code: "PRO",
-    name: "Pro (Growth)",
-    priceMonthlyInr: 6999,
-    maxStudents: 1500,
-    features: ["Up to 1,500 Students", "Library, Transport & Hostel", "AI Co-Pilot & Online Exams", "Tally Export & Bulk CSV"],
-  },
-  ENTERPRISE: {
-    code: "ENTERPRISE",
-    name: "Enterprise",
-    priceMonthlyInr: 14999,
-    maxStudents: 100000,
-    features: ["Unlimited Students", "Multi-Branch Group Overview", "Placements (TPO) & HR Payroll", "Priority SLA & Custom CDN"],
-  },
-};
-
-export function getPlanSpec(planCode?: string | null): PlanSpec {
-  const key = String(planCode ?? "STARTER").toUpperCase();
-  return SAAS_PLANS[key] ?? SAAS_PLANS.STARTER;
+export async function assertSchoolModuleEnabled(
+  schoolId: string,
+  moduleKey: SaasModuleKey
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const school = await getCachedSchoolById(schoolId);
+  if (!school) return { ok: true };
+  if (isModuleEnabledForTenant(school, moduleKey)) {
+    return { ok: true };
+  }
+  const meta = SAAS_MODULE_CATALOG.find((m) => m.key === moduleKey);
+  return {
+    ok: false,
+    error: `Plan Upgrade Required: "${meta?.label ?? moduleKey}" module aapke current ${school.subscriptionPlan} plan me enabled nahi hai. Admin → Billing & Plan ya Super Admin se activate karein.`,
+  };
 }
 
 export async function checkStudentSeatLimit(schoolId: string, incomingCount = 1) {
   const [school, activeStudents] = await Promise.all([
     prisma.school.findUnique({
       where: { id: schoolId },
-      select: { subscriptionPlan: true, studentCap: true },
+      select: { subscriptionPlan: true, studentCap: true, institutionType: true },
     }),
     prisma.studentProfile.count({ where: { schoolId, status: "ACTIVE" } }),
   ]);
 
-  const plan = getPlanSpec(school?.subscriptionPlan);
+  const plan = getPlanSpec(
+    school?.subscriptionPlan,
+    school?.institutionType === "COLLEGE" ? "COLLEGE" : "SCHOOL"
+  );
   const maxStudents = Math.max(school?.studentCap ?? plan.maxStudents, plan.maxStudents);
   const allowed = activeStudents + incomingCount <= maxStudents;
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { logAudit } from "@/lib/audit";
 
@@ -10,6 +11,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "HOSTEL");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const body = await req.json();
 
     if (body.action === "CREATE_ROOM") {

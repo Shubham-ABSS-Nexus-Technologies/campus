@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { AttendanceStatus, PayrollStatus, Role } from "@prisma/client";
 import { z } from "zod";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { decryptField } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
@@ -77,6 +78,10 @@ export async function POST(req: NextRequest) {
           { error: "Forbidden: Only School Admin or Accountant can execute payroll." },
           { status: 403 }
         );
+      }
+      const modCheck = await assertSchoolModuleEnabled(schoolId, "PAYROLL");
+      if (!modCheck.ok) {
+        return NextResponse.json({ error: modCheck.error }, { status: 403 });
       }
 
       const parsed = payrollBodySchema.safeParse(body);

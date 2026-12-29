@@ -1,4 +1,5 @@
 import type { Role } from "@prisma/client";
+import { getRequiredModuleForRoute, isModuleEnabledForTenant } from "./plan-config";
 
 export interface NavItem {
   label: string;
@@ -321,4 +322,20 @@ export function getNavItemsForSession(
 
   const seen = new Set(base.map((i) => i.href));
   return [...base, ...extra.filter((e) => !seen.has(e.href))];
+}
+
+export function filterNavItemsByPlan(
+  items: NavItem[],
+  schoolPlan?: {
+    subscriptionPlan?: string | null;
+    enabledModules?: string[] | null;
+    institutionType?: string | null;
+  } | null
+): NavItem[] {
+  if (!schoolPlan) return items;
+  return items.filter((item) => {
+    const reqMod = getRequiredModuleForRoute(item.href);
+    if (!reqMod) return true;
+    return isModuleEnabledForTenant(schoolPlan, reqMod);
+  });
 }

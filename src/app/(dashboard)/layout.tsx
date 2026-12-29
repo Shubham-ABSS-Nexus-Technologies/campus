@@ -109,11 +109,20 @@ export default async function DashboardLayout({
       }
     : null;
 
+  const tenantPlan = activeSchool
+    ? {
+        subscriptionPlan: activeSchool.subscriptionPlan,
+        enabledModules: activeSchool.enabledModules,
+        institutionType: activeSchool.institutionType,
+      }
+    : null;
+
   return (
     <DashboardShell
       session={session}
       branches={branches}
       tenantModules={tenantModules}
+      tenantPlan={tenantPlan}
       schoolBranding={schoolBranding}
       isPlatformControl={isPlatformControl}
     >

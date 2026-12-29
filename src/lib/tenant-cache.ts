@@ -11,6 +11,8 @@ export interface CachedSchool extends TenantModuleFlags {
   loginBgUrl: string | null;
   primaryColor: string;
   isActive: boolean;
+  subscriptionPlan: string;
+  enabledModules: string[];
 }
 
 interface CacheEntry<T> {
@@ -55,6 +57,8 @@ const SCHOOL_SELECT = {
   loginBgUrl: true,
   primaryColor: true,
   isActive: true,
+  subscriptionPlan: true,
+  enabledModules: true,
   institutionType: true,
   hasHostel: true,
   hasTransport: true,

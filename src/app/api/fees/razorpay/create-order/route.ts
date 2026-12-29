@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PaymentMethod, PaymentStatus, Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 
 export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "ONLINE_PAYMENTS");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const body = await req.json();
 
     const ids: string[] = Array.isArray(body.invoiceIds)

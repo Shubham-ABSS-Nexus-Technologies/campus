@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ExpenseCategory, Role } from "@prisma/client";
 import { z } from "zod";
 import { getSession, hasActivePermission } from "@/lib/auth";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 
@@ -26,6 +27,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "PAYROLL");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const parsed = expenseSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(
@@ -84,6 +89,10 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "PAYROLL");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const id = req.nextUrl.searchParams.get("id");
     if (!id) {
       return NextResponse.json({ error: "Missing expense id" }, { status: 400 });

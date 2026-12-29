@@ -22,13 +22,14 @@ import {
   Input,
   Select,
 } from "@/components/ui/primitives";
-import { getPlanSpec } from "@/lib/plan-limits";
+import { calculateSubscriptionAmount, getPlanPreset, normalizeTierKey } from "@/lib/plan-config";
 
 export interface RevenueSchoolRow {
   id: string;
   name: string;
   slug: string;
   subscriptionPlan: string;
+  institutionType?: "SCHOOL" | "COLLEGE";
   studentCap: number;
   studentCount: number;
   subscriptionExpiresAt: string | null;
@@ -51,7 +52,19 @@ export function SuperAdminRevenueClient({
   const trialSchools = schools.filter((s) => s.isActive && s.subscriptionExpiresAt === null);
   const estimatedMrr = schools
     .filter((s) => s.isActive)
-    .reduce((sum, s) => sum + getPlanSpec(s.subscriptionPlan).priceMonthlyInr, 0);
+    .reduce(
+      (sum, s) =>
+        sum +
+        Math.round(
+          calculateSubscriptionAmount({
+            planCode: s.subscriptionPlan,
+            institutionType: s.institutionType ?? "SCHOOL",
+            activeStudents: s.studentCount,
+            billingCycle: "ANNUAL",
+          }).baseAmount / 12
+        ),
+      0
+    );
 
   const filtered = schools.filter((s) => {
     const matchPlan =
@@ -197,7 +210,14 @@ export function SuperAdminRevenueClient({
         </CardHeader>
         <CardContent className="divide-y divide-slate-100">
           {filtered.map((s) => {
-            const spec = getPlanSpec(s.subscriptionPlan);
+            const instType = s.institutionType ?? "SCHOOL";
+            const pricing = calculateSubscriptionAmount({
+              planCode: s.subscriptionPlan,
+              institutionType: instType,
+              activeStudents: s.studentCount,
+              billingCycle: "ANNUAL",
+            });
+            const tierKey = normalizeTierKey(s.subscriptionPlan);
             const isBusy = busyId === s.id;
             return (
               <div
@@ -207,6 +227,7 @@ export function SuperAdminRevenueClient({
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-slate-900">{s.name}</p>
+                    <Badge variant="outline">{instType} · {pricing.spec.name}</Badge>
                     {s.isActive ? (
                       <Badge variant="success">
                         <CheckCircle2 className="mr-1 h-3 w-3" /> ACTIVE
@@ -218,8 +239,8 @@ export function SuperAdminRevenueClient({
                     )}
                   </div>
                   <p className="text-xs text-slate-500">
-                    {s.slug}.campuscore.website · {s.studentCount}/{s.studentCap} students · ₹
-                    {spec.priceMonthlyInr.toLocaleString("en-IN")}/mo
+                    {s.slug}.campuscore.website · {s.studentCount}/{s.studentCap >= 100000 ? "∞" : s.studentCap} students · ₹
+                    {pricing.spec.annualPerStudent}/yr (Est. ₹{pricing.baseAmount.toLocaleString("en-IN")}/yr)
                     {s.subscriptionExpiresAt
                       ? ` · Expires ${new Date(s.subscriptionExpiresAt).toLocaleDateString("en-IN")}`
                       : " · Trial / No Expiry"}
@@ -229,22 +250,23 @@ export function SuperAdminRevenueClient({
                 <div className="flex flex-wrap items-center gap-2">
                   <Select
                     disabled={isBusy}
-                    value={s.subscriptionPlan}
+                    value={tierKey}
                     onChange={(e) => {
-                      const nextPlan = e.target.value;
-                      const nextSpec = getPlanSpec(nextPlan);
+                      const preset = getPlanPreset(e.target.value, instType);
                       patchSchool(
                         s.id,
-                        { subscriptionPlan: nextPlan, studentCap: nextSpec.maxStudents },
-                        `Updated ${s.name} to ${nextPlan}.`
+                        {
+                          subscriptionPlan: preset.subscriptionPlan,
+                          studentCap: preset.studentCap,
+                        },
+                        `Updated ${s.name} to ${preset.spec.name} (${preset.subscriptionPlan}).`
                       );
                     }}
-                    className="h-8 text-xs w-36"
+                    className="h-8 text-xs w-44"
                   >
-                    <option value="STARTER">STARTER (250)</option>
-                    <option value="PRO">PRO (1,500)</option>
-                    <option value="GROWTH">GROWTH (1,500)</option>
-                    <option value="ENTERPRISE">ENTERPRISE</option>
+                    <option value="STARTER">{instType === "COLLEGE" ? "College Core (₹250/yr)" : "School Starter (₹150/yr)"}</option>
+                    <option value="GROWTH">{instType === "COLLEGE" ? "College Pro (₹360/yr)" : "School Growth (₹240/yr)"}</option>
+                    <option value="ENTERPRISE">{instType === "COLLEGE" ? "University (₹480/yr)" : "School Enterprise (₹340/yr)"}</option>
                   </Select>
 
                   <Button

@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
-import { getPlanSpec } from "@/lib/plan-limits";
+import { calculateSubscriptionAmount, getPlanPreset } from "@/lib/plan-limits";
+import { invalidateTenantCache } from "@/lib/tenant-cache";
 import { logAudit } from "@/lib/audit";
 
 export async function POST(req: NextRequest) {
@@ -12,14 +13,28 @@ export async function POST(req: NextRequest) {
     const schoolId = assertTenantId(session.schoolId);
     const body = await req.json();
 
-    const planTier = String(body.planTier ?? "PRO");
+    const planTier = String(body.planTier ?? "GROWTH");
     const billingCycle = body.billingCycle === "ANNUAL" ? "ANNUAL" : "MONTHLY";
-    const spec = getPlanSpec(planTier);
 
-    const baseAmount =
-      billingCycle === "ANNUAL" ? Math.round(spec.priceMonthlyInr * 12 * 0.85) : spec.priceMonthlyInr;
-    const gstAmount = Math.round(baseAmount * 0.18);
-    const totalPayable = baseAmount + gstAmount;
+    const [schoolMeta, activeStudents] = await Promise.all([
+      prisma.school.findUnique({
+        where: { id: schoolId },
+        select: { institutionType: true },
+      }),
+      prisma.studentProfile.count({ where: { schoolId, status: "ACTIVE" } }),
+    ]);
+
+    const instType = schoolMeta?.institutionType === "COLLEGE" ? "COLLEGE" : "SCHOOL";
+    const pricing = calculateSubscriptionAmount({
+      planCode: planTier,
+      institutionType: instType,
+      activeStudents,
+      billingCycle,
+    });
+    const spec = pricing.spec;
+    const baseAmount = pricing.baseAmount;
+    const gstAmount = pricing.gstAmount;
+    const totalPayable = pricing.totalPayable;
 
     const keyId = process.env.RAZORPAY_KEY_ID;
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
@@ -79,21 +94,32 @@ export async function POST(req: NextRequest) {
     const days = billingCycle === "ANNUAL" ? 365 : 30;
     const expiresAt = new Date(Date.now() + days * 86400000);
     const invoiceRef = `CC-SUB-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const preset = getPlanPreset(planTier, instType);
 
     const updated = await prisma.school.update({
       where: { id: schoolId },
       data: {
-        subscriptionPlan: spec.code,
-        studentCap: spec.maxStudents,
+        subscriptionPlan: preset.subscriptionPlan,
+        studentCap: preset.studentCap,
+        enabledModules: preset.enabledModules,
+        hasHostel: preset.hasHostel,
+        hasTransport: preset.hasTransport,
+        hasCourseRegistration: preset.hasCourseRegistration,
+        hasPlacements: preset.hasPlacements,
+        hasOnlineExam: preset.hasOnlineExam,
+        hasClubs: preset.hasClubs,
+        hasLibrary: preset.hasLibrary,
         subscriptionExpiresAt: expiresAt,
       },
       select: {
         id: true,
+        slug: true,
         subscriptionPlan: true,
         studentCap: true,
         subscriptionExpiresAt: true,
       },
     });
+    invalidateTenantCache(updated.id, updated.slug);
 
     await logAudit({
       schoolId,

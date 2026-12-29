@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 
 const ALLOWED_STATUSES = ["APPLIED", "SHORTLISTED", "SELECTED", "REJECTED"] as const;
@@ -11,6 +12,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "PLACEMENTS");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const body = await req.json();
 
     if (!body.companyName || !body.roleTitle || !body.packageText || !body.eligibility || !body.deadline) {
@@ -42,6 +47,10 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "PLACEMENTS");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
     const body = await req.json();
 
     if (body.action === "UPDATE_APPLICATION") {

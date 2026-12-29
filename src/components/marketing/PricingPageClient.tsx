@@ -26,58 +26,121 @@ import {
 import { MarketingShell } from "./MarketingShell";
 import { AnimatedStat, ScrollReveal } from "./MotionPrimitives";
 
-const PRICING_TIERS = [
+const SCHOOL_PRICING_TIERS = [
   {
     id: "starter",
-    name: "Starter",
-    badge: "Growing Schools",
-    annualPerStudent: 180,
-    monthlyPerStudent: 19,
-    cap: "Up to 500 students",
-    desc: "Essential white-label ERP for primary, middle & budget private schools.",
+    name: "School Starter",
+    badge: "Starting Phase Pick",
+    annualPerStudent: 150,
+    monthlyPerStudent: 16,
+    minAnnualInr: 15000,
+    cap: "Up to 500 students · Min ₹15,000/yr",
+    desc: "Essential white-label ERP for primary, middle & growing private schools.",
     features: [
       "Free Excel Student & Staff Migration",
       "Custom Subdomain (yourschool.campuscore.website)",
       "School Logo & Campus Login Background",
-      "30-Second Attendance & Digital Report Cards",
-      "Fee Structures, Receipts & Parent Portal",
-      "Dedicated Staff & Clerk Onboarding",
+      "30-Second Attendance & NEP Report Cards",
+      "Offline Fee Desk, Concessions & Printed Bills",
+      "Student & Parent Portal + Verifiable Certificates",
     ],
     highlighted: false,
   },
   {
     id: "growth",
-    name: "Growth",
+    name: "School Growth",
     badge: "Most Popular",
-    annualPerStudent: 280,
-    monthlyPerStudent: 29,
-    cap: "Up to 1,500 students",
-    desc: "Complete K-12 & College ERP with Accountant Daybook, HR, Hostel & Gatekeeper.",
+    annualPerStudent: 240,
+    monthlyPerStudent: 25,
+    minAnnualInr: 24000,
+    cap: "Up to 1,500 students · Min ₹24,000/yr",
+    desc: "Complete K-12 ERP with Online Razorpay Fees, Transport, Library, Payroll & Hostel.",
     features: [
-      "Everything in Starter, plus:",
-      "Razorpay / UPI Online Fee Checkout",
-      "Accountant Daybook, Concessions & Payroll",
-      "NEP 2020 Report Cards & SGPA Transcripts",
-      "Hostel Outpass, Library & Bus Route Tracker",
-      "Gatekeeper QR Verification & Audit Logs",
+      "Everything in School Starter, plus:",
+      "Razorpay / UPI Online Fees & Due Reminders",
+      "Staff Payroll, Payslips, Expenses & Tally XML",
+      "Bus Transport Routes, Driver Desk & Gatekeeper QR",
+      "Library Catalog, Asset Inventory & Hostel",
+      "Online CBT Quizzes & Auto Late-Fee Engine",
     ],
     highlighted: true,
   },
   {
     id: "enterprise",
-    name: "Enterprise / Multi-Branch",
+    name: "School Enterprise",
     badge: "Trusts & Chains",
-    annualPerStudent: 380,
-    monthlyPerStudent: 39,
-    cap: "1,500+ students or multiple campuses",
-    desc: "Multi-campus command center with custom domain, priority SLA & dedicated manager.",
+    annualPerStudent: 340,
+    monthlyPerStudent: 35,
+    minAnnualInr: 40000,
+    cap: "1,500+ students · Min ₹40,000/yr",
+    desc: "Multi-campus command center with AI Co-Pilot, Biometric API & custom domain.",
     features: [
-      "Everything in Growth, plus:",
+      "Everything in School Growth, plus:",
       "Custom Domain Mapping (erp.yourschool.in)",
+      "AI Academic Co-Pilot & Automated Paper Builder",
+      "Biometric / RFID Webhook API Integration",
       "Multi-Campus Chairman / Director Overview",
-      "Placement Cell, Electives & CBT Online Exams",
-      "Biometric Device Sync API & Custom Roles",
       "Priority WhatsApp & Phone SLA Support",
+    ],
+    highlighted: false,
+  },
+];
+
+const COLLEGE_PRICING_TIERS = [
+  {
+    id: "starter",
+    name: "College Core",
+    badge: "Degree & Jr. Colleges",
+    annualPerStudent: 250,
+    monthlyPerStudent: 26,
+    minAnnualInr: 25000,
+    cap: "Up to 500 students · Min ₹25,000/yr",
+    desc: "Subject-wise attendance, 6M/12M semester fee billing & CGPA transcripts.",
+    features: [
+      "Subject-Wise Attendance & Timetable Slots",
+      "6-Month Semester & 12-Month Fee Billing",
+      "NEP SGPA / CGPA Transcripts & Electives",
+      "Library Catalog, Admissions & Certificates",
+      "Student, Parent & Faculty Role Portals",
+      "Bulk Excel Migration & Branded Login",
+    ],
+    highlighted: false,
+  },
+  {
+    id: "growth",
+    name: "College Pro",
+    badge: "Most Popular",
+    annualPerStudent: 360,
+    monthlyPerStudent: 38,
+    minAnnualInr: 40000,
+    cap: "Up to 2,000 students · Min ₹40,000/yr",
+    desc: "Full campus ERP with Placements (TPO), Hostel, Labs, Payroll & CBT Exams.",
+    features: [
+      "Everything in College Core, plus:",
+      "Placements & TPO Portal + Alumni Network",
+      "Proctored Online CBT Exams & Quizzes",
+      "Hostel & Gate Pass + Science/IT Lab Slots",
+      "Staff Payroll, Expenses & Tally Prime XML",
+      "Razorpay Online Fee Checkout & Reminders",
+    ],
+    highlighted: true,
+  },
+  {
+    id: "enterprise",
+    name: "University / Multi-Campus",
+    badge: "Institutes & Groups",
+    annualPerStudent: 480,
+    monthlyPerStudent: 49,
+    minAnnualInr: 75000,
+    cap: "Unlimited seats · Min ₹75,000/yr",
+    desc: "Multi-campus management with AI Co-Pilot, Biometric sync & Transport fleet.",
+    features: [
+      "Everything in College Pro, plus:",
+      "AI Faculty Co-Pilot & Question Bank AI",
+      "Biometric / RFID Webhook API & Transport Fleet",
+      "Multi-Campus Director Command Overview",
+      "Custom Domain Mapping & Dedicated SLA",
+      "Priority Engineering Onboarding",
     ],
     highlighted: false,
   },
@@ -222,18 +285,21 @@ export function PricingPageClient() {
   const [institutionMode, setInstitutionMode] = useState<"SCHOOL" | "COLLEGE">("SCHOOL");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
+  const activeTiers = institutionMode === "COLLEGE" ? COLLEGE_PRICING_TIERS : SCHOOL_PRICING_TIERS;
   const recommendedTier =
-    studentCountSlider <= 500 && institutionMode === "SCHOOL"
-      ? PRICING_TIERS[0]
-      : studentCountSlider <= 1500
-      ? PRICING_TIERS[1]
-      : PRICING_TIERS[2];
+    studentCountSlider <= 500
+      ? activeTiers[0]
+      : studentCountSlider <= (institutionMode === "COLLEGE" ? 2000 : 1500)
+      ? activeTiers[1]
+      : activeTiers[2];
 
   const perStudentRate = annualBilling
     ? recommendedTier.annualPerStudent
     : recommendedTier.monthlyPerStudent;
 
-  const estimatedTotal = studentCountSlider * perStudentRate;
+  const estimatedTotal = annualBilling
+    ? Math.max(recommendedTier.minAnnualInr, studentCountSlider * perStudentRate)
+    : Math.max(Math.round(recommendedTier.minAnnualInr / 12), studentCountSlider * perStudentRate);
   const monthlyEquivalent = annualBilling
     ? Math.round(recommendedTier.annualPerStudent / 12)
     : recommendedTier.monthlyPerStudent;
@@ -293,7 +359,7 @@ export function PricingPageClient() {
             </h1>
 
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-              Replace scattered fee registers, paper report cards, SMS packs, and separate transport apps with one white-label ERP portal starting at just ₹15/student/month (billed annually).
+              Replace scattered fee registers, paper report cards, SMS packs, and separate transport apps with one white-label ERP portal starting at ₹150/student/year (₹12.50/month) for Schools and ₹250/student/year for Colleges.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -358,9 +424,9 @@ export function PricingPageClient() {
           <ScrollReveal delayMs={0}>
             <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-5">
               <p className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-                <AnimatedStat target={15} prefix="₹" suffix="/mo" />
+                <AnimatedStat target={150} prefix="₹" suffix="/yr" />
               </p>
-              <p className="text-xs text-slate-600 mt-1">Effective Starter rate (annual)</p>
+              <p className="text-xs text-slate-600 mt-1">Starting School rate per student</p>
             </div>
           </ScrollReveal>
           <ScrollReveal delayMs={80}>
@@ -569,7 +635,7 @@ export function PricingPageClient() {
 
           {/* 3-Tier Cards */}
           <div className="grid gap-6 lg:grid-cols-3 pt-2">
-            {PRICING_TIERS.map((tier, idx) => {
+            {activeTiers.map((tier, idx) => {
               const isMatched = tier.id === recommendedTier.id;
               return (
                 <ScrollReveal key={tier.id} delayMs={idx * 90}>

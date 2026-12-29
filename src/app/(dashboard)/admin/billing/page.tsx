@@ -17,6 +17,7 @@ export default async function AdminBillingPage() {
         name: true,
         email: true,
         phone: true,
+        institutionType: true,
         subscriptionPlan: true,
         studentCap: true,
         subscriptionExpiresAt: true,
@@ -30,7 +31,8 @@ export default async function AdminBillingPage() {
     }),
   ]);
 
-  const plan = getPlanSpec(school?.subscriptionPlan);
+  const instType = school?.institutionType === "COLLEGE" ? "COLLEGE" : "SCHOOL";
+  const plan = getPlanSpec(school?.subscriptionPlan, instType);
 
   return (
     <div className="space-y-6">
@@ -44,6 +46,7 @@ export default async function AdminBillingPage() {
         schoolName={school?.name ?? "CampusCore School"}
         schoolEmail={school?.email ?? ""}
         schoolPhone={school?.phone ?? ""}
+        institutionType={instType}
         currentPlan={school?.subscriptionPlan ?? "STARTER"}
         activeStudents={activeStudents}
         maxStudents={Math.max(school?.studentCap ?? plan.maxStudents, plan.maxStudents)}

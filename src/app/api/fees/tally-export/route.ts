@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { toSafeCsvCell } from "@/lib/utils";
 
@@ -23,6 +24,10 @@ export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth([Role.SCHOOL_ADMIN, Role.ACCOUNTANT]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "PAYROLL");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
 
     const fromStr = req.nextUrl.searchParams.get("from");
     const toStr = req.nextUrl.searchParams.get("to");

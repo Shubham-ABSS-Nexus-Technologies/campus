@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AiFeature, Prisma, Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
+import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -28,6 +29,10 @@ export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth([Role.TEACHER, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
+    const modCheck = await assertSchoolModuleEnabled(schoolId, "AI_ASSISTANT");
+    if (!modCheck.ok) {
+      return NextResponse.json({ error: modCheck.error }, { status: 403 });
+    }
 
     if (!checkRateLimit(`ai-gen:${schoolId}:${session.userId}`, 15, 60_000).allowed) {
       return NextResponse.json({ error: "Rate limit exceeded. Please wait a minute." }, { status: 429 });

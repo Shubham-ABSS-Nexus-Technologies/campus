@@ -42,8 +42,19 @@ import {
   ChevronRight,
 } from "lucide-react";
 import type { SessionPayload } from "@/lib/auth";
-import { getNavItemsForSession, ROLE_LABELS, SPECIALIZED_OPS_NAV, type NavItem } from "@/lib/rbac";
+import {
+  filterNavItemsByPlan,
+  getNavItemsForSession,
+  ROLE_LABELS,
+  SPECIALIZED_OPS_NAV,
+  type NavItem,
+} from "@/lib/rbac";
 import { getStudentNavItems, getTeacherNavItems, type TenantModuleFlags } from "@/lib/institution";
+import {
+  getRequiredModuleForRoute,
+  isModuleEnabledForTenant,
+  SAAS_MODULE_CATALOG,
+} from "@/lib/plan-config";
 import { GlobalStudentSearch } from "@/components/student/GlobalStudentSearch";
 import { cn } from "@/lib/utils";
 
@@ -87,10 +98,17 @@ export interface SchoolBrandingProps {
   primaryColor: string;
 }
 
+export interface TenantPlanProps {
+  subscriptionPlan: string;
+  enabledModules: string[];
+  institutionType: string;
+}
+
 export function DashboardShell({
   session,
   branches = [],
   tenantModules = null,
+  tenantPlan = null,
   schoolBranding = null,
   isPlatformControl = false,
   children,
@@ -98,6 +116,7 @@ export function DashboardShell({
   session: SessionPayload;
   branches?: Array<{ id: string; name: string }>;
   tenantModules?: TenantModuleFlags | null;
+  tenantPlan?: TenantPlanProps | null;
   schoolBranding?: SchoolBrandingProps | null;
   isPlatformControl?: boolean;
   children: React.ReactNode;
@@ -113,12 +132,23 @@ export function DashboardShell({
   }, [pathname]);
 
   const isSpecializedOps = Boolean(session.activeRoleCode && SPECIALIZED_OPS_NAV[session.activeRoleCode]);
-  const navItems =
+  const rawNavItems =
     session.role === "STUDENT" && tenantModules
       ? getStudentNavItems(tenantModules)
       : session.role === "TEACHER" && tenantModules && !isSpecializedOps
       ? getTeacherNavItems(tenantModules)
       : getNavItemsForSession(session.role, session.activePermissions ?? [], session.activeRoleCode);
+
+  const navItems =
+    session.role === "SUPER_ADMIN" ? rawNavItems : filterNavItemsByPlan(rawNavItems, tenantPlan);
+
+  const lockedModuleKey =
+    session.role !== "SUPER_ADMIN" && tenantPlan ? getRequiredModuleForRoute(pathname) : null;
+  const isRouteLocked =
+    Boolean(lockedModuleKey && tenantPlan && !isModuleEnabledForTenant(tenantPlan, lockedModuleKey));
+  const lockedModuleMeta = lockedModuleKey
+    ? SAAS_MODULE_CATALOG.find((m) => m.key === lockedModuleKey)
+    : null;
 
   async function switchContext(payload: { roleCode?: string; branchId?: string }) {
     const res = await fetch("/api/auth/switch-role", {
@@ -372,7 +402,38 @@ export function DashboardShell({
           </div>
         </header>
 
-        <main className="flex-1 p-3 sm:p-4 pb-24 md:pb-8 lg:p-8">{children}</main>
+        <main className="flex-1 p-3 sm:p-4 pb-24 md:pb-8 lg:p-8">
+          {isRouteLocked ? (
+            <div className="mx-auto max-w-xl mt-10 rounded-2xl border border-amber-200 bg-white p-8 text-center shadow-sm space-y-4">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <ShieldAlert className="h-6 w-6" />
+              </div>
+              <h2 className="text-xl font-bold text-slate-900">
+                {lockedModuleMeta?.label ?? "Module"} Is Not Active on Your Plan
+              </h2>
+              <p className="text-sm text-slate-600">
+                Aapka campus abhi <strong>{tenantPlan?.subscriptionPlan ?? "STARTER"}</strong> plan par hai.{" "}
+                {lockedModuleMeta?.desc ? `(${lockedModuleMeta.desc})` : ""}
+              </p>
+              <div className="pt-2 flex flex-wrap justify-center gap-3">
+                {session.role === "SCHOOL_ADMIN" ? (
+                  <Link
+                    href="/admin/billing"
+                    className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
+                  >
+                    <CreditCard className="h-4 w-4" /> Upgrade Plan to Unlock
+                  </Link>
+                ) : (
+                  <span className="text-xs font-medium text-slate-500">
+                    Is module ko unlock karne ke liye apne School Admin / Principal se plan upgrade karne ko kahein.
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : (
+            children
+          )}
+        </main>
 
         {/* Sticky Mobile Bottom Navigation Bar */}
         <nav className="fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t border-slate-200 bg-white/95 backdrop-blur px-1 py-1.5 md:hidden print:hidden">

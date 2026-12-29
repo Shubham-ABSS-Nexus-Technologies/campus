@@ -4,21 +4,15 @@ import React, { useState } from "react";
 import { Save, Trash2, AlertTriangle, Eye, EyeOff, ShieldAlert } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { getAppDomain } from "@/lib/host";
-import { getDefaultModulesForType, type InstitutionTypeValue } from "@/lib/institution";
+import { type InstitutionTypeValue } from "@/lib/institution";
+import {
+  calculateSubscriptionAmount,
+  getPlanPreset,
+  normalizeTierKey,
+  SAAS_MODULE_CATALOG,
+} from "@/lib/plan-config";
+import { formatCurrencyINR } from "@/lib/utils";
 import { BrandingUploadField } from "@/components/ui/BrandingUploadField";
-
-const ALL_MODULES = [
-  "ACADEMICS",
-  "ADMISSIONS",
-  "ATTENDANCE",
-  "FEES",
-  "EXAMS",
-  "COMMUNICATION",
-  "TRANSPORT",
-  "LIBRARY",
-  "PAYROLL",
-  "AI_ASSISTANT",
-];
 
 interface TenantRow {
   id: string;
@@ -66,6 +60,23 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
       ? s.enabledModules.filter((m) => m !== mod)
       : [...s.enabledModules, mod];
     updateLocal(s.id, { enabledModules: next });
+  }
+
+  function applyPlanPreset(s: TenantRow, nextPlan: string, nextType: InstitutionTypeValue) {
+    const preset = getPlanPreset(nextPlan, nextType);
+    updateLocal(s.id, {
+      subscriptionPlan: preset.subscriptionPlan,
+      studentCap: preset.studentCap,
+      enabledModules: preset.enabledModules,
+      institutionType: preset.institutionType,
+      hasHostel: preset.hasHostel,
+      hasTransport: preset.hasTransport,
+      hasCourseRegistration: preset.hasCourseRegistration,
+      hasPlacements: preset.hasPlacements,
+      hasOnlineExam: preset.hasOnlineExam,
+      hasClubs: preset.hasClubs,
+      hasLibrary: preset.hasLibrary,
+    });
   }
 
   async function saveSchool(s: TenantRow) {
@@ -142,13 +153,27 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
           {errMsg}
         </div>
       )}
-      {schools.map((s) => (
+      {schools.map((s) => {
+        const tierKey = normalizeTierKey(s.subscriptionPlan);
+        const est = calculateSubscriptionAmount({
+          planCode: tierKey,
+          institutionType: s.institutionType,
+          activeStudents: s.studentCount,
+          billingCycle: "ANNUAL",
+        });
+        return (
         <Card key={s.id}>
           <CardHeader className="flex-wrap">
             <div>
-              <CardTitle>{s.name}</CardTitle>
-              <p className="text-xs text-slate-500">
-                {s.slug}.{displayDomain} · {s.studentCount} / {s.studentCap} students
+              <CardTitle className="flex flex-wrap items-center gap-2">
+                <span>{s.name}</span>
+                <Badge variant="outline">
+                  {s.institutionType} · {est.spec.name} (₹{est.spec.annualPerStudent}/student/yr)
+                </Badge>
+              </CardTitle>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {s.slug}.{displayDomain} · {s.studentCount} / {s.studentCap >= 100000 ? "Unlimited" : s.studentCap} students · Est. Annual:{" "}
+                <strong className="text-emerald-700">{formatCurrencyINR(est.baseAmount)}/yr</strong> (+GST)
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -170,14 +195,22 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
           <CardContent className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label className="text-xs font-semibold text-slate-600">Subscription Tier</label>
+                <label className="text-xs font-semibold text-slate-600">
+                  Subscription Tier (Auto-Sets Plan Modules)
+                </label>
                 <Select
-                  value={s.subscriptionPlan}
-                  onChange={(e) => updateLocal(s.id, { subscriptionPlan: e.target.value })}
+                  value={tierKey}
+                  onChange={(e) => applyPlanPreset(s, e.target.value, s.institutionType)}
                 >
-                  <option value="STARTER">Starter</option>
-                  <option value="GROWTH">Growth</option>
-                  <option value="ENTERPRISE">Enterprise</option>
+                  <option value="STARTER">
+                    {s.institutionType === "COLLEGE" ? "College Core (₹250/yr)" : "School Starter (₹150/yr)"}
+                  </option>
+                  <option value="GROWTH">
+                    {s.institutionType === "COLLEGE" ? "College Pro (₹360/yr)" : "School Growth (₹240/yr)"}
+                  </option>
+                  <option value="ENTERPRISE">
+                    {s.institutionType === "COLLEGE" ? "University Multi-Campus (₹480/yr)" : "School Enterprise (₹340/yr)"}
+                  </option>
                 </Select>
               </div>
               <div>
@@ -199,22 +232,37 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
             </div>
 
             <div>
-              <p className="mb-2 text-xs font-semibold text-slate-600">Enabled SaaS Modules</p>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-slate-600">
+                  Enforced SaaS Modules ({s.enabledModules.length}/{SAAS_MODULE_CATALOG.length} active)
+                </p>
+                <button
+                  type="button"
+                  onClick={() => applyPlanPreset(s, tierKey, s.institutionType)}
+                  className="text-[11px] font-semibold text-red-700 hover:underline cursor-pointer"
+                >
+                  Reset to {est.spec.name} Defaults
+                </button>
+              </div>
               <div className="flex flex-wrap gap-1.5">
-                {ALL_MODULES.map((mod) => {
-                  const enabled = s.enabledModules.includes(mod);
+                {SAAS_MODULE_CATALOG.map((mod) => {
+                  const enabled = s.enabledModules.includes(mod.key);
                   return (
                     <button
-                      key={mod}
+                      key={mod.key}
                       type="button"
-                      onClick={() => toggleModule(s, mod)}
-                      className={`rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                      onClick={() => toggleModule(s, mod.key)}
+                      title={mod.desc}
+                      className={`rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer inline-flex items-center gap-1.5 ${
                         enabled
                           ? "border-red-600 bg-red-50 text-red-700"
                           : "border-slate-200 bg-slate-50 text-slate-400"
                       }`}
                     >
-                      {mod}
+                      <span>{mod.label}</span>
+                      <span className="text-[9px] uppercase opacity-75">
+                        {mod.tier === "CORE" ? "Core" : mod.tier === "GROWTH" ? "Growth" : "Ent"}
+                      </span>
                     </button>
                   );
                 })}
@@ -229,7 +277,7 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
                 <div className="flex gap-1.5">
                   <button
                     type="button"
-                    onClick={() => updateLocal(s.id, getDefaultModulesForType("SCHOOL"))}
+                    onClick={() => applyPlanPreset(s, tierKey, "SCHOOL")}
                     className={`rounded-md border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
                       s.institutionType === "SCHOOL"
                         ? "border-red-600 bg-red-600 text-white"
@@ -240,7 +288,7 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
                   </button>
                   <button
                     type="button"
-                    onClick={() => updateLocal(s.id, getDefaultModulesForType("COLLEGE"))}
+                    onClick={() => applyPlanPreset(s, tierKey, "COLLEGE")}
                     className={`rounded-md border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
                       s.institutionType === "COLLEGE"
                         ? "border-red-600 bg-red-600 text-white"
@@ -408,7 +456,8 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
             </div>
           </CardContent>
         </Card>
-      ))}
+        );
+      })}
     </div>
   );
 }

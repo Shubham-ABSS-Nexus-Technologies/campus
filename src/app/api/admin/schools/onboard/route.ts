@@ -3,6 +3,7 @@ import { BoardType, Role } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
+import { getPlanPreset } from "@/lib/plan-limits";
 import { requireAuth } from "@/lib/auth";
 import { buildSubdomainUrl, isReservedSubdomain } from "@/lib/tenant";
 import { getRequestHost } from "@/lib/host";
@@ -58,14 +59,14 @@ export async function POST(req: NextRequest) {
 
     const tempPassword = `Campus@${Math.random().toString(36).slice(2, 6).toUpperCase()}26`;
     const passwordHash = await hashPassword(tempPassword);
-    const isCollege = d.institutionType === "COLLEGE";
+    const preset = getPlanPreset(d.subscriptionPlan, d.institutionType);
 
     const school = await prisma.$transaction(async (tx) => {
       const created = await tx.school.create({
         data: {
           name: d.name.trim(),
           slug,
-          institutionType: d.institutionType,
+          institutionType: preset.institutionType,
           board: d.board,
           email: (d.email ?? adminEmail).toLowerCase().trim(),
           phone: d.phone?.trim() ?? "+91-9999999999",
@@ -73,23 +74,16 @@ export async function POST(req: NextRequest) {
           logoUrl: d.logoUrl?.trim() || null,
           loginBgUrl: d.loginBgUrl?.trim() || null,
           ...(d.primaryColor?.trim() ? { primaryColor: d.primaryColor.trim() } : {}),
-          subscriptionPlan: d.subscriptionPlan,
-          hasHostel: isCollege,
-          hasTransport: !isCollege,
-          hasCourseRegistration: isCollege,
-          hasPlacements: isCollege,
-          hasOnlineExam: isCollege,
-          hasClubs: true,
-          hasLibrary: true,
-          enabledModules: [
-            "ACADEMICS",
-            "ADMISSIONS",
-            "ATTENDANCE",
-            "FEES",
-            "EXAMS",
-            "COMMUNICATION",
-            "LIBRARY",
-          ],
+          subscriptionPlan: preset.subscriptionPlan,
+          studentCap: preset.studentCap,
+          hasHostel: preset.hasHostel,
+          hasTransport: preset.hasTransport,
+          hasCourseRegistration: preset.hasCourseRegistration,
+          hasPlacements: preset.hasPlacements,
+          hasOnlineExam: preset.hasOnlineExam,
+          hasClubs: preset.hasClubs,
+          hasLibrary: preset.hasLibrary,
+          enabledModules: preset.enabledModules,
         },
       });
 

@@ -20,6 +20,7 @@ export default async function SuperAdminRevenuePage() {
         name: s.name,
         slug: s.slug,
         subscriptionPlan: s.subscriptionPlan,
+        institutionType: s.institutionType,
         studentCap: s.studentCap,
         studentCount: s._count.students,
         subscriptionExpiresAt: s.subscriptionExpiresAt

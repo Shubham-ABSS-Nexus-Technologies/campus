@@ -3,7 +3,12 @@
 import React, { useState } from "react";
 import { Check, CreditCard, Printer, Receipt, ShieldCheck, Sparkles, X } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
-import { SAAS_PLANS } from "@/lib/plan-limits";
+import {
+  calculateSubscriptionAmount,
+  COLLEGE_PLAN_MATRIX,
+  normalizeTierKey,
+  SCHOOL_PLAN_MATRIX,
+} from "@/lib/plan-config";
 import { formatCurrencyINR } from "@/lib/utils";
 
 interface BillingHistoryRow {
@@ -20,6 +25,7 @@ export function AdminBillingClient({
   schoolName,
   schoolEmail,
   schoolPhone,
+  institutionType = "SCHOOL",
   currentPlan,
   activeStudents,
   maxStudents,
@@ -29,6 +35,7 @@ export function AdminBillingClient({
   schoolName: string;
   schoolEmail: string;
   schoolPhone: string;
+  institutionType?: "SCHOOL" | "COLLEGE";
   currentPlan: string;
   activeStudents: number;
   maxStudents: number;
@@ -36,7 +43,7 @@ export function AdminBillingClient({
   history: BillingHistoryRow[];
 }) {
   const [busyPlan, setBusyPlan] = useState<string | null>(null);
-  const [cycle, setCycle] = useState<"MONTHLY" | "ANNUAL">("MONTHLY");
+  const [cycle, setCycle] = useState<"MONTHLY" | "ANNUAL">("ANNUAL");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmModal, setConfirmModal] = useState<{
     planCode: string;
@@ -49,7 +56,8 @@ export function AdminBillingClient({
   const [printInvoice, setPrintInvoice] = useState<BillingHistoryRow | null>(null);
 
   const pct = maxStudents > 0 ? Math.min(100, Math.round((activeStudents / maxStudents) * 100)) : 0;
-  const plans = [SAAS_PLANS.STARTER, SAAS_PLANS.PRO, SAAS_PLANS.ENTERPRISE];
+  const matrix = institutionType === "COLLEGE" ? COLLEGE_PLAN_MATRIX : SCHOOL_PLAN_MATRIX;
+  const plans = [matrix.STARTER, matrix.GROWTH, matrix.ENTERPRISE];
 
   async function initiateUpgrade(planCode: string, planName: string) {
     setBusyPlan(planCode);
@@ -173,23 +181,27 @@ export function AdminBillingClient({
       </Card>
 
       {/* Billing Cycle */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant={cycle === "ANNUAL" ? "default" : "outline"} onClick={() => setCycle("ANNUAL")}>
+          Annual Billing (Per-Student Best Rate)
+        </Button>
         <Button size="sm" variant={cycle === "MONTHLY" ? "default" : "outline"} onClick={() => setCycle("MONTHLY")}>
           Monthly Billing
-        </Button>
-        <Button size="sm" variant={cycle === "ANNUAL" ? "default" : "outline"} onClick={() => setCycle("ANNUAL")}>
-          Annual Billing (Save 15%)
         </Button>
       </div>
 
       {/* Plan Cards */}
       <div className="grid gap-5 md:grid-cols-3">
         {plans.map((p) => {
-          const isCurrent =
-            currentPlan.toUpperCase() === p.code || (currentPlan.toUpperCase() === "GROWTH" && p.code === "PRO");
-          const price = cycle === "ANNUAL" ? Math.round(p.priceMonthlyInr * 12 * 0.85) : p.priceMonthlyInr;
+          const isCurrent = normalizeTierKey(currentPlan) === normalizeTierKey(p.dbPlanCode);
+          const est = calculateSubscriptionAmount({
+            planCode: p.dbPlanCode,
+            institutionType,
+            activeStudents,
+            billingCycle: cycle,
+          });
           return (
-            <Card key={p.code} className={isCurrent ? "border-2 border-red-600" : ""}>
+            <Card key={p.dbPlanCode} className={isCurrent ? "border-2 border-red-600" : ""}>
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <CardTitle className="flex items-center gap-1.5">
@@ -198,10 +210,13 @@ export function AdminBillingClient({
                   {isCurrent && <Badge variant="success">Current</Badge>}
                 </div>
                 <p className="text-2xl font-extrabold text-slate-900 mt-2">
-                  ₹{price.toLocaleString("en-IN")}
+                  ₹{est.baseAmount.toLocaleString("en-IN")}
                   <span className="text-xs font-normal text-slate-500">
                     /{cycle === "ANNUAL" ? "yr" : "mo"} + 18% GST
                   </span>
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  ₹{cycle === "ANNUAL" ? p.annualPerStudent : p.monthlyPerStudent}/student ({est.billableStudents} active · Min ₹{p.minAnnualInr.toLocaleString("en-IN")}/yr)
                 </p>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -216,7 +231,7 @@ export function AdminBillingClient({
                   className="w-full"
                   variant={isCurrent ? "outline" : "default"}
                   disabled={busyPlan !== null}
-                  onClick={() => initiateUpgrade(p.code, p.name)}
+                  onClick={() => initiateUpgrade(p.dbPlanCode, p.name)}
                 >
                   <CreditCard className="h-4 w-4" />
                   {busyPlan === p.code ? "Preparing..." : isCurrent ? "Renew Plan" : `Upgrade to ${p.name}`}
