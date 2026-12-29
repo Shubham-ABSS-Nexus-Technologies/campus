@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { AlertTriangle, Download, Edit3, Layers, Minus, Package, Plus, Search, Trash2, X } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { toSafeCsvCell } from "@/lib/utils";
 
 export interface InventoryRow {
   id: string;
@@ -129,7 +130,7 @@ export function AdminInventoryClient({ initialItems }: { initialItems: Inventory
         new Date(i.updatedAt).toLocaleDateString("en-IN"),
       ]),
     ];
-    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const csv = rows.map((r) => r.map((v) => toSafeCsvCell(v)).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

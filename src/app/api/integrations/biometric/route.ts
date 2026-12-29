@@ -1,13 +1,15 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { AttendanceStatus, Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { recordAuditLog } from "@/lib/audit";
 
 export async function POST(req: NextRequest) {
   try {
-    const apiKey = req.headers.get("x-school-api-key");
-    if (!apiKey) {
-      return NextResponse.json({ error: "Missing x-school-api-key header" }, { status: 401 });
+    const apiKey = req.headers.get("x-school-api-key")?.trim();
+    if (!apiKey || apiKey.length < 16) {
+      return NextResponse.json({ error: "Invalid or missing x-school-api-key header" }, { status: 401 });
     }
 
     const school = await prisma.school.findUnique({
@@ -120,10 +122,18 @@ export async function PATCH() {
   try {
     const session = await requireAuth([Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
-    const newKey = `bio_${schoolId.slice(-6)}_${Math.random().toString(36).substring(2, 10)}`;
+    const newKey = `cc_bio_${crypto.randomBytes(24).toString("hex")}`;
     await prisma.school.update({
       where: { id: schoolId },
       data: { biometricApiKey: newKey },
+    });
+    await recordAuditLog({
+      schoolId,
+      userId: session.userId,
+      action: "UPDATE",
+      entityType: "BIOMETRIC_API_KEY_ROTATED",
+      entityId: schoolId,
+      newData: { keyPrefix: newKey.slice(0, 14) },
     });
     return NextResponse.json({ biometricApiKey: newKey });
   } catch {

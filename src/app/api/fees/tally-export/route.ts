@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { toSafeCsvCell } from "@/lib/utils";
 
 function escapeXml(str: string): string {
   return str
@@ -52,11 +53,25 @@ export async function GET(req: NextRequest) {
         "Type,Date,Ref,Party,Category,Amount",
         ...payments.map(
           (p) =>
-            `RECEIPT,${p.paidAt.toISOString().slice(0, 10)},${p.receiptNumber},"${p.student.firstName} ${p.student.lastName}",${p.paymentMethod},${Number(p.amount)}`
+            [
+              "RECEIPT",
+              p.paidAt.toISOString().slice(0, 10),
+              toSafeCsvCell(p.receiptNumber),
+              toSafeCsvCell(`${p.student.firstName} ${p.student.lastName}`),
+              p.paymentMethod,
+              Number(p.amount),
+            ].join(",")
         ),
         ...expenses.map(
           (e) =>
-            `PAYMENT,${e.expenseDate.toISOString().slice(0, 10)},EXP-${e.id.slice(-5)},"${e.vendor ?? "Vendor"}",${e.category},-${Number(e.amount)}`
+            [
+              "PAYMENT",
+              e.expenseDate.toISOString().slice(0, 10),
+              toSafeCsvCell(`EXP-${e.id.slice(-5)}`),
+              toSafeCsvCell(e.vendor ?? "Vendor"),
+              e.category,
+              -Number(e.amount),
+            ].join(",")
         ),
       ];
       return new NextResponse(rows.join("\n"), {

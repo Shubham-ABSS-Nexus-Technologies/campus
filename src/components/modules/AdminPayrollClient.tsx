@@ -29,21 +29,48 @@ export function AdminPayrollClient({
   const [runs] = useState(initialRuns);
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [running, setRunning] = useState(false);
+  const [statusMsg, setStatusMsg] = useState("");
+  const [errMsg, setErrMsg] = useState("");
   const [slip, setSlip] = useState<PayrollRow | null>(null);
 
   async function runPayroll() {
     setRunning(true);
-    const res = await fetch("/api/hr/attendance-payroll", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "RUN_PAYROLL", month }),
-    });
-    setRunning(false);
-    if (res.ok) window.location.reload();
+    setStatusMsg("");
+    setErrMsg("");
+    try {
+      const res = await fetch("/api/hr/attendance-payroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "RUN_PAYROLL", month }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrMsg(data.error ?? "Payroll run failed.");
+        return;
+      }
+      setStatusMsg(
+        `Payroll ${month}: ${data.count ?? 0} processed, ${data.skippedAlreadyPaid ?? 0} already paid (skipped), ${data.skippedNoSalary ?? 0} missing encrypted salary.`
+      );
+      if ((data.count ?? 0) > 0) {
+        window.location.reload();
+      }
+    } finally {
+      setRunning(false);
+    }
   }
 
   return (
     <div className="space-y-4">
+      {statusMsg && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
+          {statusMsg}
+        </div>
+      )}
+      {errMsg && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
+          {errMsg}
+        </div>
+      )}
       <Card>
         <CardHeader className="flex-wrap">
           <CardTitle className="flex items-center gap-2">

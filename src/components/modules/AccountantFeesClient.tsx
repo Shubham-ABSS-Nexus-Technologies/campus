@@ -31,7 +31,7 @@ import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge 
 import { MonthlyFeeCalendar } from "@/components/fees/MonthlyFeeCalendar";
 import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
 import { listAcademicYearMonths, toMonthKey, type MonthlyFeeSlot } from "@/lib/fee-schedule";
-import { formatCurrencyINR, formatDateShort } from "@/lib/utils";
+import { formatCurrencyINR, formatDateShort, toSafeCsvCell } from "@/lib/utils";
 
 interface StructureRow {
   id: string;
@@ -2888,7 +2888,7 @@ export function AccountantFeesClient({
                         ];
                       }),
                     ];
-                    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+                    const csv = rows.map((r) => r.map((v) => toSafeCsvCell(v)).join(",")).join("\n");
                     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement("a");
@@ -3157,21 +3157,20 @@ export function AccountantFeesClient({
                   size="sm"
                   variant="outline"
                   onClick={() => {
-                    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
                     const lines = [
                       ["Receipt #", "Date", "Student", "Adm #", "Class", "Invoice #", "Title", "Method", "UTR / Cheque", "Collector", "Amount"].join(","),
                       ...filteredCollections.map((p) =>
                         [
-                          esc(p.receiptNumber),
+                          toSafeCsvCell(p.receiptNumber),
                           p.paidAt.slice(0, 10),
-                          esc(p.studentName),
-                          esc(p.admissionNumber ?? ""),
-                          esc(p.className ?? ""),
-                          esc(p.invoiceNumber),
-                          esc(p.invoiceTitle),
+                          toSafeCsvCell(p.studentName),
+                          toSafeCsvCell(p.admissionNumber ?? ""),
+                          toSafeCsvCell(p.className ?? ""),
+                          toSafeCsvCell(p.invoiceNumber),
+                          toSafeCsvCell(p.invoiceTitle),
                           p.paymentMethod,
-                          esc(p.transactionRef ?? (p.chequeNumber ? `${p.chequeNumber} (${p.chequeBank ?? ""})` : "")),
-                          esc(p.collectorName),
+                          toSafeCsvCell(p.transactionRef ?? (p.chequeNumber ? `${p.chequeNumber} (${p.chequeBank ?? ""})` : "")),
+                          toSafeCsvCell(p.collectorName),
                           p.amount.toFixed(2),
                         ].join(",")
                       ),
@@ -3417,7 +3416,6 @@ export function AccountantFeesClient({
                   size="sm"
                   variant="outline"
                   onClick={() => {
-                    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
                     const lines =
                       reportView === "CLASS_SUMMARY"
                         ? [
@@ -3425,7 +3423,7 @@ export function AccountantFeesClient({
                             ...reportClassSummary.map((c) => {
                               const pct = c.billed > 0 ? Math.round((c.paid / c.billed) * 100) : 100;
                               return [
-                                esc(c.className),
+                                toSafeCsvCell(c.className),
                                 c.totalStudents,
                                 c.withDueCount,
                                 c.overdueCount,
@@ -3441,13 +3439,13 @@ export function AccountantFeesClient({
                             ["ERP / Adm No", "Student Name", "Class", "Roll No", "Phone / Contact", "Pending Bills Count", "Pending Months / Invoices", "Total Billed", "Total Paid", "Fines", "Scholarship Discount", "Balance Due", "Overdue Amount"].join(","),
                             ...filteredReportStudents.map((r) =>
                               [
-                                esc(r.student.admissionNumber),
-                                esc(r.student.fullName),
-                                esc(r.student.className),
+                                toSafeCsvCell(r.student.admissionNumber),
+                                toSafeCsvCell(r.student.fullName),
+                                toSafeCsvCell(r.student.className),
                                 r.student.rollNumber,
-                                esc(r.student.phone),
+                                toSafeCsvCell(r.student.phone),
                                 r.pendingCount,
-                                esc(r.pendingTitles.join(" | ") || "None"),
+                                toSafeCsvCell(r.pendingTitles.join(" | ") || "None"),
                                 r.billed.toFixed(2),
                                 r.paid.toFixed(2),
                                 r.fines.toFixed(2),

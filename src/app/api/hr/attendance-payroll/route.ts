@@ -1,57 +1,130 @@
 import { NextRequest, NextResponse } from "next/server";
-import { AttendanceStatus, PayrollStatus } from "@prisma/client";
+import { AttendanceStatus, PayrollStatus, Role } from "@prisma/client";
+import { z } from "zod";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { decryptField } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
 
+const attendanceBodySchema = z.object({
+  type: z.literal("STAFF_ATTENDANCE"),
+  staffId: z.string().min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
+  status: z.nativeEnum(AttendanceStatus),
+});
+
+const payrollBodySchema = z.object({
+  type: z.literal("RUN_PAYROLL"),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Month must be YYYY-MM format"),
+});
+
 export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth();
-    if (!hasActivePermission(session, "hr.manage") && !hasActivePermission(session, "payroll.approve")) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
     const schoolId = assertTenantId(session.schoolId);
     const body = await req.json();
 
-    if (body.type === "STAFF_ATTENDANCE") {
-      const targetDate = new Date(body.date);
+    if (body?.type === "STAFF_ATTENDANCE") {
+      if (!hasActivePermission(session, "hr.manage")) {
+        return NextResponse.json({ error: "Forbidden: HR permission required." }, { status: 403 });
+      }
+      const parsed = attendanceBodySchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json({ error: "Valid staffId, date, and attendance status required." }, { status: 400 });
+      }
+
+      // Cross-tenant check: verify staff belongs strictly to this schoolId
+      const staff = await prisma.staffProfile.findFirst({
+        where: { id: parsed.data.staffId, schoolId },
+        select: { id: true },
+      });
+      if (!staff) {
+        return NextResponse.json({ error: "Staff member not found in this school." }, { status: 404 });
+      }
+
+      const targetDate = new Date(parsed.data.date);
+      if (Number.isNaN(targetDate.getTime())) {
+        return NextResponse.json({ error: "Invalid attendance date." }, { status: 400 });
+      }
       targetDate.setHours(0, 0, 0, 0);
 
       await prisma.staffAttendance.upsert({
         where: {
           schoolId_staffId_date: {
             schoolId,
-            staffId: body.staffId,
+            staffId: staff.id,
             date: targetDate,
           },
         },
-        update: { status: body.status as AttendanceStatus },
+        update: { status: parsed.data.status },
         create: {
           schoolId,
-          staffId: body.staffId,
+          staffId: staff.id,
           date: targetDate,
-          status: body.status as AttendanceStatus,
+          status: parsed.data.status,
         },
       });
       return NextResponse.json({ ok: true });
     }
 
-    if (body.type === "RUN_PAYROLL") {
-      const month = String(body.month); // YYYY-MM
-      const staffList = await prisma.staffProfile.findMany({
-        where: { schoolId },
-        include: { user: true },
-      });
+    if (body?.type === "RUN_PAYROLL") {
+      const canRunPayroll =
+        session.role === Role.SCHOOL_ADMIN ||
+        session.role === Role.ACCOUNTANT ||
+        hasActivePermission(session, "payroll.approve");
+      if (!canRunPayroll) {
+        return NextResponse.json(
+          { error: "Forbidden: Only School Admin or Accountant can execute payroll." },
+          { status: 403 }
+        );
+      }
 
+      const parsed = payrollBodySchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "Invalid month format (expected YYYY-MM)." },
+          { status: 400 }
+        );
+      }
+
+      const month = parsed.data.month;
       const [yearStr, monthStr] = month.split("-");
-      const monthStart = new Date(Number(yearStr), Number(monthStr) - 1, 1);
-      const monthEnd = new Date(Number(yearStr), Number(monthStr), 0);
+      const monthStart = new Date(Date.UTC(Number(yearStr), Number(monthStr) - 1, 1));
+      const monthEnd = new Date(Date.UTC(Number(yearStr), Number(monthStr), 0, 23, 59, 59));
 
-      const runs = [];
+      const [staffList, existingRuns] = await Promise.all([
+        prisma.staffProfile.findMany({
+          where: { schoolId },
+          include: { user: { select: { isActive: true } } },
+        }),
+        prisma.payrollRun.findMany({
+          where: { schoolId, month },
+          select: { staffId: true, status: true },
+        }),
+      ]);
+
+      const alreadyPaidSet = new Set(
+        existingRuns.filter((r) => r.status === PayrollStatus.PAID).map((r) => r.staffId)
+      );
+
+      let processedCount = 0;
+      let skippedAlreadyPaid = 0;
+      let skippedNoSalary = 0;
+
       for (const st of staffList) {
         if (!st.user.isActive) continue;
-        const basic = Number(decryptField(st.salaryEncrypted) ?? "45000");
+        if (alreadyPaidSet.has(st.id)) {
+          skippedAlreadyPaid++;
+          continue;
+        }
+
+        const decrypted = st.salaryEncrypted ? decryptField(st.salaryEncrypted) : null;
+        const basic = decrypted ? Number(decrypted) : 0;
+        if (!Number.isFinite(basic) || basic <= 0) {
+          skippedNoSalary++;
+          continue;
+        }
+
         const allowances = Math.round(basic * 0.15); // 15% HRA/DA
         const absentCount = await prisma.staffAttendance.count({
           where: {
@@ -64,7 +137,7 @@ export async function POST(req: NextRequest) {
         const deductions = Math.round((basic / 30) * absentCount);
         const netPay = Math.max(basic + allowances - deductions, 0);
 
-        const run = await prisma.payrollRun.upsert({
+        await prisma.payrollRun.upsert({
           where: { schoolId_staffId_month: { schoolId, staffId: st.id, month } },
           update: {
             basicSalary: basic,
@@ -85,9 +158,10 @@ export async function POST(req: NextRequest) {
             netPay,
             unpaidLeaveDays: absentCount,
             status: PayrollStatus.PAID,
+            paidAt: new Date(),
           },
         });
-        runs.push(run);
+        processedCount++;
       }
 
       await recordAuditLog({
@@ -96,10 +170,14 @@ export async function POST(req: NextRequest) {
         action: "CREATE",
         entityType: "PAYROLL_RUN",
         entityId: month,
-        newData: { month, processedStaffCount: runs.length },
+        newData: { month, processedCount, skippedAlreadyPaid, skippedNoSalary },
       });
 
-      return NextResponse.json({ count: runs.length });
+      return NextResponse.json({
+        count: processedCount,
+        skippedAlreadyPaid,
+        skippedNoSalary,
+      });
     }
 
     return NextResponse.json({ error: "Invalid type" }, { status: 400 });

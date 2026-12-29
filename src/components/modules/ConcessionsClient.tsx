@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { Award, Download, Plus, Search, Trash2 } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { toSafeCsvCell } from "@/lib/utils";
 
 interface StudentMetaRow {
   id: string;
@@ -113,6 +114,8 @@ export function ConcessionsClient({
           ...prev,
         ]);
         setMsg(`Scholarship assigned to ${stu?.name ?? "student"} (${stu?.admissionNumber ?? ""}).`);
+      } else {
+        setMsg(data.error ?? "Failed to assign scholarship.");
       }
     } finally {
       setBusy(false);
@@ -140,7 +143,7 @@ export function ConcessionsClient({
         c.discountValue,
       ]),
     ];
-    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const csv = rows.map((r) => r.map((v) => toSafeCsvCell(v)).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -262,6 +265,9 @@ export function ConcessionsClient({
                 </Select>
                 <Input
                   type="number"
+                  step="0.01"
+                  min="0.01"
+                  max={form.discountType === "PERCENTAGE" ? "100" : undefined}
                   placeholder="Value"
                   required
                   value={form.discountValue}

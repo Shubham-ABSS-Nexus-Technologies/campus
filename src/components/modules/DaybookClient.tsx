@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { Download, IndianRupee } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
-import { formatCurrencyINR } from "@/lib/utils";
+import { formatCurrencyINR, toSafeCsvCell } from "@/lib/utils";
 
 interface PendingInv {
   id: string;
@@ -52,6 +52,10 @@ export function DaybookClient({
       setErrorMsg("UPI payment ke liye valid UTR / Transaction Number (min 6 chars) darj karein.");
       return;
     }
+    if (paymentMode === "CHEQUE" && referenceNumber.trim().length < 4) {
+      setErrorMsg("Cheque payment ke liye Cheque Number (min 4 chars) darj karein.");
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch("/api/accountant/daybook", {
@@ -75,7 +79,7 @@ export function DaybookClient({
       ["Receipt No", "Student", "Method", "Amount (INR)", "Date"],
       ...payments.map((p) => [p.receiptNumber, p.studentName, p.method, p.amount, p.paidAt]),
     ];
-    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const csv = rows.map((r) => r.map((v) => toSafeCsvCell(v)).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -124,9 +128,15 @@ export function DaybookClient({
                 <option value="UPI_COUNTER">UPI Counter</option>
               </Select>
               <Input
-                required={paymentMode === "UPI_COUNTER"}
-                minLength={paymentMode === "UPI_COUNTER" ? 6 : undefined}
-                placeholder={paymentMode === "UPI_COUNTER" ? "UPI UTR # (Required)" : "Ref / Cheque # (optional)"}
+                required={paymentMode === "UPI_COUNTER" || paymentMode === "CHEQUE"}
+                minLength={paymentMode === "UPI_COUNTER" ? 6 : paymentMode === "CHEQUE" ? 4 : undefined}
+                placeholder={
+                  paymentMode === "UPI_COUNTER"
+                    ? "UPI UTR # (Required)"
+                    : paymentMode === "CHEQUE"
+                    ? "Cheque # (Required)"
+                    : "Ref (optional)"
+                }
                 value={referenceNumber}
                 onChange={(e) => setReferenceNumber(e.target.value.toUpperCase())}
               />

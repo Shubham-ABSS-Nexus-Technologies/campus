@@ -1,13 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { InvoiceStatus, PaymentMethod, PaymentStatus, Role } from "@prisma/client";
-import { requireAuth } from "@/lib/auth";
+import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { sendFeeReceiptEmail } from "@/lib/email";
 import { logAudit } from "@/lib/audit";
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
+    const session = await getSession();
+    if (
+      !session ||
+      (session.role !== Role.ACCOUNTANT &&
+        session.role !== Role.SCHOOL_ADMIN &&
+        !hasActivePermission(session, "fees.collect"))
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const schoolId = assertTenantId(session.schoolId);
     const { invoiceId, amount, paymentMode, referenceNumber } = await req.json();
 
@@ -89,7 +97,33 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const receiptNumber = `CTR-${Date.now().toString().slice(-6)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+    if (method === PaymentMethod.CHEQUE) {
+      if (!normalizedRef || normalizedRef.length < 4) {
+        return NextResponse.json(
+          { error: "Cheque payment ke liye Cheque Number (min 4 characters) darj karna zaroori hai." },
+          { status: 400 }
+        );
+      }
+      const dupCheque = await prisma.feePayment.findFirst({
+        where: {
+          schoolId,
+          status: PaymentStatus.SUCCESS,
+          paymentMethod: PaymentMethod.CHEQUE,
+          chequeNumber: { equals: normalizedRef, mode: "insensitive" },
+        },
+        include: { student: { select: { firstName: true, lastName: true } } },
+      });
+      if (dupCheque) {
+        return NextResponse.json(
+          {
+            error: `Duplicate Cheque Alert: Cheque #${normalizedRef} pehle se Receipt #${dupCheque.receiptNumber} (${dupCheque.student.firstName} ${dupCheque.student.lastName}) mein recorded hai.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    const yearPrefix = `CTR-${new Date().getFullYear()}-`;
 
     const payment = await prisma.$transaction(async (tx) => {
       const freshInv = await tx.feeInvoice.findUnique({
@@ -118,6 +152,18 @@ export async function POST(req: NextRequest) {
         if (dupTx) throw new Error(`DUPLICATE_UTR:${dupTx.receiptNumber}`);
       }
 
+      const [latestCtr, totalCount] = await Promise.all([
+        tx.feePayment.findFirst({
+          where: { schoolId, receiptNumber: { startsWith: yearPrefix } },
+          orderBy: { receiptNumber: "desc" },
+          select: { receiptNumber: true },
+        }),
+        tx.feePayment.count({ where: { schoolId } }),
+      ]);
+      const latestSeqMatch = latestCtr?.receiptNumber.replace(yearPrefix, "");
+      const latestSeqNum = latestSeqMatch && /^\d+$/.test(latestSeqMatch) ? parseInt(latestSeqMatch, 10) : 0;
+      const receiptNumber = `${yearPrefix}${String(Math.max(latestSeqNum, totalCount) + 1).padStart(5, "0")}`;
+
       const newPaid = Math.round((Number(freshInv.paidAmount) + payAmt) * 100) / 100;
       const p = await tx.feePayment.create({
         data: {
@@ -128,7 +174,8 @@ export async function POST(req: NextRequest) {
           amount: payAmt,
           paymentMethod: method,
           status: PaymentStatus.SUCCESS,
-          transactionRef: normalizedRef || null,
+          transactionRef: method === PaymentMethod.UPI ? normalizedRef || null : null,
+          chequeNumber: method === PaymentMethod.CHEQUE ? normalizedRef || null : null,
           collectedById: session.userId,
           remarks: `Counter Payment (${paymentMode})`,
         },
@@ -149,7 +196,7 @@ export async function POST(req: NextRequest) {
         parentEmail: recipient,
         studentName: `${invoice.student.firstName} ${invoice.student.lastName}`,
         schoolName: invoice.school.name,
-        receiptNumber,
+        receiptNumber: payment.receiptNumber,
         amount: payAmt,
         title: invoice.title,
         paymentMethod: method,
@@ -162,7 +209,7 @@ export async function POST(req: NextRequest) {
       action: "CREATE",
       entityType: "COUNTER_FEE_COLLECTED",
       entityId: payment.id,
-      newData: { receiptNumber, amount: payAmt, paymentMode },
+      newData: { receiptNumber: payment.receiptNumber, amount: payAmt, paymentMode },
     });
 
     return NextResponse.json({ payment }, { status: 201 });

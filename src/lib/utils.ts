@@ -22,3 +22,18 @@ export function formatDateShort(date: Date | string): string {
     year: "numeric",
   });
 }
+
+/**
+ * Neutralizes spreadsheet formula injection (=, +, -, @, tab, CR) on string CSV cells
+ * while preserving numeric values as raw numbers.
+ */
+export function toSafeCsvCell(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return '""';
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : '""';
+  }
+  const str = String(value);
+  const needsGuard = /^[=+\-@\t\r]/.test(str);
+  const neutralized = needsGuard ? `'${str}` : str;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+}
