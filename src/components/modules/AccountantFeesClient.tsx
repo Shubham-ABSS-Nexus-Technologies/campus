@@ -6,6 +6,7 @@ import {
   Award,
   CheckCircle2,
   CreditCard,
+  Download,
   FileText,
   Gavel,
   IndianRupee,
@@ -244,7 +245,7 @@ export function AccountantFeesClient({
   );
   const [classSemesterHalf, setClassSemesterHalf] = useState<1 | 2>(1);
 
-  // Scholarship Form
+  // Scholarship Form & 2000+ Student Search Filters
   const [schForm, setSchForm] = useState({
     studentId: students[0]?.id ?? "",
     title: "Merit Scholarship",
@@ -252,6 +253,11 @@ export function AccountantFeesClient({
     discountValue: "25",
     academicYear: years.find((y) => y.isCurrent)?.name ?? "2026-27",
   });
+  const [schStudentClassFilter, setSchStudentClassFilter] = useState("ALL");
+  const [schStudentQuery, setSchStudentQuery] = useState("");
+  const [schListClassFilter, setSchListClassFilter] = useState("ALL");
+  const [schListTypeFilter, setSchListTypeFilter] = useState<"ALL" | "PERCENTAGE" | "FIXED">("ALL");
+  const [schListQuery, setSchListQuery] = useState("");
 
   // Bill Format Settings State
   const [templateSaving, setTemplateSaving] = useState(false);
@@ -311,6 +317,43 @@ export function AccountantFeesClient({
     () => (selectedStudent ? concessions.filter((c) => c.studentId === selectedStudent.id) : []),
     [concessions, selectedStudent]
   );
+
+  const studentMetaById = useMemo(
+    () => new Map(students.map((s) => [s.id, s])),
+    [students]
+  );
+
+  const schPickStudents = useMemo(() => {
+    const q = schStudentQuery.trim().toLowerCase();
+    return students.filter((s) => {
+      if (schStudentClassFilter !== "ALL" && s.classLevelId !== schStudentClassFilter) return false;
+      if (!q) return true;
+      return (
+        s.fullName.toLowerCase().includes(q) ||
+        s.admissionNumber.toLowerCase().includes(q) ||
+        s.className.toLowerCase().includes(q) ||
+        String(s.rollNumber).includes(q)
+      );
+    });
+  }, [students, schStudentClassFilter, schStudentQuery]);
+
+  const schSelectedStudent = studentMetaById.get(schForm.studentId) ?? null;
+
+  const filteredConcessions = useMemo(() => {
+    const q = schListQuery.trim().toLowerCase();
+    return concessions.filter((c) => {
+      const stu = studentMetaById.get(c.studentId);
+      if (schListClassFilter !== "ALL" && stu?.classLevelId !== schListClassFilter) return false;
+      if (schListTypeFilter !== "ALL" && c.discountType !== schListTypeFilter) return false;
+      if (!q) return true;
+      return (
+        c.studentName.toLowerCase().includes(q) ||
+        c.title.toLowerCase().includes(q) ||
+        (stu?.admissionNumber ?? "").toLowerCase().includes(q) ||
+        (stu?.className ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [concessions, studentMetaById, schListClassFilter, schListTypeFilter, schListQuery]);
   const selectedStudentTotals = selectedStudent
     ? studentDueMap.get(selectedStudent.id) ?? { billed: 0, paid: 0, due: 0, discount: 0, fines: 0 }
     : { billed: 0, paid: 0, due: 0, discount: 0, fines: 0 };
@@ -1955,14 +1998,96 @@ export function AccountantFeesClient({
             </CardHeader>
             <CardContent>
               <form onSubmit={handleAddScholarship} className="space-y-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-600">Select Student</label>
-                  <Select value={schForm.studentId} onChange={(e) => setSchForm({ ...schForm, studentId: e.target.value })}>
-                    {students.map((s) => (
-                      <option key={s.id} value={s.id}>{s.label}</option>
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                    <span>Find Student (ERP # / Class / Name)</span>
+                    <span className="text-slate-500">
+                      {schPickStudents.length} / {students.length}
+                    </span>
+                  </div>
+                  <Select
+                    value={schStudentClassFilter}
+                    onChange={(e) => {
+                      const nextCls = e.target.value;
+                      setSchStudentClassFilter(nextCls);
+                      const firstMatch = students.find(
+                        (s) => nextCls === "ALL" || s.classLevelId === nextCls
+                      );
+                      if (firstMatch) setSchForm((prev) => ({ ...prev, studentId: firstMatch.id }));
+                    }}
+                  >
+                    <option value="ALL">All Classes ({students.length} Students)</option>
+                    {classLevels.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
                     ))}
                   </Select>
+                  <div className="relative">
+                    <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                    <Input
+                      placeholder="Search ERP / Adm #, Roll #, or Name..."
+                      value={schStudentQuery}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSchStudentQuery(val);
+                        const q = val.trim().toLowerCase();
+                        if (q) {
+                          const match = students.find(
+                            (s) =>
+                              (schStudentClassFilter === "ALL" || s.classLevelId === schStudentClassFilter) &&
+                              (s.admissionNumber.toLowerCase() === q ||
+                                s.admissionNumber.toLowerCase().includes(q) ||
+                                s.fullName.toLowerCase().includes(q))
+                          );
+                          if (match) setSchForm((prev) => ({ ...prev, studentId: match.id }));
+                        }
+                      }}
+                      className="pl-8 bg-white"
+                    />
+                  </div>
+                  <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                    {schPickStudents.length === 0 ? (
+                      <p className="p-3 text-xs text-slate-500">No students match this ERP ID / Class.</p>
+                    ) : (
+                      schPickStudents.slice(0, 60).map((s) => {
+                        const active = s.id === schForm.studentId;
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => setSchForm((prev) => ({ ...prev, studentId: s.id }))}
+                            className={`w-full px-3 py-2 text-left text-xs transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                              active ? "bg-red-50 text-red-900 font-semibold" : "hover:bg-slate-50 text-slate-700"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate">{s.fullName}</p>
+                              <p className="text-[11px] text-slate-500 font-mono">
+                                {s.admissionNumber} · Roll #{s.rollNumber}
+                              </p>
+                            </div>
+                            <Badge variant="outline" className="shrink-0">
+                              {s.className}
+                            </Badge>
+                          </button>
+                        );
+                      })
+                    )}
+                    {schPickStudents.length > 60 && (
+                      <p className="p-2 text-center text-[11px] text-slate-400">
+                        Showing first 60 matches — type ERP ID or filter class to narrow down.
+                      </p>
+                    )}
+                  </div>
+                  {schSelectedStudent && (
+                    <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-[11px] text-emerald-900">
+                      Selected: <strong>{schSelectedStudent.fullName}</strong> ({schSelectedStudent.className} ·{" "}
+                      <span className="font-mono">{schSelectedStudent.admissionNumber}</span>)
+                    </div>
+                  )}
                 </div>
+
                 <div>
                   <label className="text-xs font-semibold text-slate-600">Scholarship / Quota Name</label>
                   <Input
@@ -1997,40 +2122,145 @@ export function AccountantFeesClient({
                     />
                   </div>
                 </div>
-                <Button type="submit" className="w-full">Save Scholarship</Button>
+                <Button type="submit" disabled={!schForm.studentId} className="w-full">
+                  Save Scholarship
+                </Button>
               </form>
             </CardContent>
           </Card>
 
           <Card className="lg:col-span-2">
-            <CardHeader>
-              <CardTitle>Active Student Scholarships &amp; Concessions ({concessions.length})</CardTitle>
+            <CardHeader className="flex-wrap gap-3">
+              <div>
+                <CardTitle>
+                  Active Student Scholarships &amp; Concessions ({filteredConcessions.length}
+                  {filteredConcessions.length !== concessions.length ? ` / ${concessions.length}` : ""})
+                </CardTitle>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Search by ERP Admission #, student name, quota title, or filter by class.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 w-full">
+                <div className="relative w-full sm:w-56">
+                  <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                  <Input
+                    placeholder="Search ERP #, name, title..."
+                    value={schListQuery}
+                    onChange={(e) => setSchListQuery(e.target.value)}
+                    className="pl-8 w-full"
+                  />
+                </div>
+                <Select
+                  value={schListClassFilter}
+                  onChange={(e) => setSchListClassFilter(e.target.value)}
+                  className="w-full sm:w-36"
+                >
+                  <option value="ALL">All Classes</option>
+                  {classLevels.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+                <Select
+                  value={schListTypeFilter}
+                  onChange={(e) => setSchListTypeFilter(e.target.value as "ALL" | "PERCENTAGE" | "FIXED")}
+                  className="w-full sm:w-36"
+                >
+                  <option value="ALL">All Types</option>
+                  <option value="PERCENTAGE">Percentage (%)</option>
+                  <option value="FIXED">Fixed (₹)</option>
+                </Select>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const rows = [
+                      ["Student", "ERP / Adm #", "Class", "Scholarship", "Session", "Type", "Value"],
+                      ...filteredConcessions.map((c) => {
+                        const stu = studentMetaById.get(c.studentId);
+                        return [
+                          stu?.fullName ?? c.studentName,
+                          stu?.admissionNumber ?? "",
+                          stu?.className ?? "",
+                          c.title,
+                          c.academicYear,
+                          c.discountType,
+                          c.discountValue,
+                        ];
+                      }),
+                    ];
+                    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+                    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `Scholarships_Report_${new Date().toISOString().slice(0, 10)}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  <Download className="h-3.5 w-3.5" /> CSV
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="divide-y divide-slate-100">
-              {concessions.length > 0 ? (
-                concessions.map((c) => (
-                  <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-                    <div>
-                      <p className="font-bold text-slate-900">{c.studentName}</p>
-                      <p className="text-xs text-slate-500">{c.title} · {c.academicYear}</p>
+              {filteredConcessions.length > 0 ? (
+                filteredConcessions.map((c) => {
+                  const stu = studentMetaById.get(c.studentId);
+                  return (
+                    <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-bold text-slate-900">{stu?.fullName ?? c.studentName}</p>
+                          {stu && (
+                            <>
+                              <Badge variant="outline" className="font-mono text-[11px]">
+                                {stu.admissionNumber}
+                              </Badge>
+                              <Badge variant="outline">{stu.className}</Badge>
+                            </>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {c.title} · {c.academicYear}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="success">
+                          {c.discountType === "PERCENTAGE"
+                            ? `${c.discountValue}% OFF`
+                            : `${formatCurrencyINR(c.discountValue)} OFF`}
+                        </Badge>
+                        {stu && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setSelectedStudentId(stu.id);
+                              setTab("lookup");
+                            }}
+                          >
+                            Fee Ledger
+                          </Button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteScholarship(c.id)}
+                          className="text-slate-400 hover:text-red-600 cursor-pointer"
+                          title="Remove Scholarship"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant="success">
-                        {c.discountType === "PERCENTAGE" ? `${c.discountValue}% OFF` : `${formatCurrencyINR(c.discountValue)} OFF`}
-                      </Badge>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteScholarship(c.id)}
-                        className="text-slate-400 hover:text-red-600 cursor-pointer"
-                        title="Remove Scholarship"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               ) : (
-                <p className="py-6 text-sm text-slate-500">No scholarships assigned yet.</p>
+                <p className="py-6 text-sm text-slate-500">
+                  No scholarships match your ERP ID / Class / Title filter.
+                </p>
               )}
             </CardContent>
           </Card>
