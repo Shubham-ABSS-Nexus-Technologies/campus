@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Save, Trash2, AlertTriangle, Eye, EyeOff, ShieldAlert } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Save, Trash2, AlertTriangle, Eye, EyeOff, ShieldAlert, CheckCircle2, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { getAppDomain } from "@/lib/host";
 import { type InstitutionTypeValue } from "@/lib/institution";
@@ -41,11 +41,34 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
   const [schools, setSchools] = useState(initialSchools);
   const [msg, setMsg] = useState("");
   const [errMsg, setErrMsg] = useState("");
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TenantRow | null>(null);
   const [confirmSlug, setConfirmSlug] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  function showTopPopup(type: "success" | "error", text: string) {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    if (type === "success") {
+      setErrMsg("");
+      setMsg(text);
+    } else {
+      setMsg("");
+      setErrMsg(text);
+    }
+    toastTimerRef.current = setTimeout(() => {
+      setMsg("");
+      setErrMsg("");
+    }, 4000);
+  }
 
   const domain = getAppDomain();
   const displayDomain = domain === "localhost" ? "campuscore.website" : domain;
@@ -81,31 +104,41 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
 
   async function saveSchool(s: TenantRow) {
     setErrMsg("");
-    const res = await fetch("/api/schools", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: s.id,
-        isActive: s.isActive,
-        subscriptionPlan: s.subscriptionPlan,
-        studentCap: Number(s.studentCap),
-        subscriptionExpiresAt: s.subscriptionExpiresAt || null,
-        enabledModules: s.enabledModules,
-        institutionType: s.institutionType,
-        hasHostel: s.hasHostel,
-        hasTransport: s.hasTransport,
-        hasCourseRegistration: s.hasCourseRegistration,
-        hasPlacements: s.hasPlacements,
-        hasOnlineExam: s.hasOnlineExam,
-        hasClubs: s.hasClubs,
-        hasLibrary: s.hasLibrary,
-        logoUrl: s.logoUrl,
-        loginBgUrl: s.loginBgUrl,
-        primaryColor: s.primaryColor,
-      }),
-    });
-    if (res.ok) {
-      setMsg(`Saved SaaS configuration for ${s.name}.`);
+    setSavingId(s.id);
+    try {
+      const res = await fetch("/api/schools", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: s.id,
+          isActive: s.isActive,
+          subscriptionPlan: s.subscriptionPlan,
+          studentCap: Number(s.studentCap),
+          subscriptionExpiresAt: s.subscriptionExpiresAt || null,
+          enabledModules: s.enabledModules,
+          institutionType: s.institutionType,
+          hasHostel: s.hasHostel,
+          hasTransport: s.hasTransport,
+          hasCourseRegistration: s.hasCourseRegistration,
+          hasPlacements: s.hasPlacements,
+          hasOnlineExam: s.hasOnlineExam,
+          hasClubs: s.hasClubs,
+          hasLibrary: s.hasLibrary,
+          logoUrl: s.logoUrl,
+          loginBgUrl: s.loginBgUrl,
+          primaryColor: s.primaryColor,
+        }),
+      });
+      if (res.ok) {
+        showTopPopup("success", `Saved SaaS configuration for ${s.name}.`);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        showTopPopup("error", data.error ?? `Failed to save settings for ${s.name}.`);
+      }
+    } catch {
+      showTopPopup("error", `Network error while saving settings for ${s.name}.`);
+    } finally {
+      setSavingId(null);
     }
   }
 
@@ -130,7 +163,7 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
         return;
       }
       setSchools((prev) => prev.filter((item) => item.id !== deleteTarget.id));
-      setMsg(`Permanently deleted "${deleteTarget.name}" (${deleteTarget.slug}) and all its data.`);
+      showTopPopup("success", `Permanently deleted "${deleteTarget.name}" (${deleteTarget.slug}) and all its data.`);
       setDeleteTarget(null);
       setConfirmSlug("");
       setAdminPassword("");
@@ -143,14 +176,34 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
 
   return (
     <div className="space-y-4">
-      {msg && (
-        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2 text-xs font-medium text-emerald-800">
-          {msg}
-        </div>
-      )}
-      {errMsg && (
-        <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-xs font-medium text-red-700">
-          {errMsg}
+      {(msg || errMsg) && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed top-5 left-1/2 z-[100] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-xl transition-all animate-in fade-in slide-in-from-top-4 duration-200 ${
+            errMsg
+              ? "border-red-300 bg-red-600 text-white"
+              : "border-emerald-300 bg-emerald-600 text-white"
+          }`}
+        >
+          {errMsg ? (
+            <AlertTriangle className="h-5 w-5 shrink-0 text-white" />
+          ) : (
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-white" />
+          )}
+          <span className="flex-1">{errMsg || msg}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => {
+              if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+              setMsg("");
+              setErrMsg("");
+            }}
+            className="rounded-lg p-1 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
       {schools.map((s) => {
@@ -187,8 +240,8 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
               >
                 {s.isActive ? "Suspend" : "Activate"}
               </Button>
-              <Button size="sm" onClick={() => saveSchool(s)}>
-                <Save className="h-4 w-4" /> Save Changes
+              <Button size="sm" onClick={() => saveSchool(s)} disabled={savingId === s.id}>
+                <Save className="h-4 w-4" /> {savingId === s.id ? "Saving..." : "Save Changes"}
               </Button>
             </div>
           </CardHeader>
