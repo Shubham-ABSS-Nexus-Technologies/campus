@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
-import { FeeFrequency, Role } from "@prisma/client";
+import { Role } from "@prisma/client";
 import { getSession } from "@/lib/auth";
+import { computeMonthlyScheduleEstimates } from "@/lib/fee-schedule";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { ParentFeesClient } from "@/components/modules/ParentFeesClient";
 
@@ -54,7 +55,7 @@ export default async function ParentFeesPage() {
       orderBy: { createdAt: "desc" },
     }),
     prisma.feeStructure.findMany({
-      where: { schoolId, frequency: FeeFrequency.MONTHLY },
+      where: { schoolId },
       include: { feeHead: { select: { name: true } } },
     }),
     prisma.feeConcession.findMany({
@@ -64,28 +65,26 @@ export default async function ParentFeesPage() {
 
   const childSchedules = (parent?.children ?? []).map(({ student }) => {
     const isHostel = student.hostelAllocations.length > 0;
-    const baseMonthly = structures
-      .filter(
-        (s) =>
-          s.academicYearId === student.academicYearId &&
-          s.classLevelId === student.section.classLevelId &&
-          !(isHostel && s.feeHead.name.toLowerCase().includes("transport"))
-      )
-      .reduce((sum, s) => sum + Number(s.amount), 0);
+    const hasBusRoute = !isHostel && Boolean(student.transport?.route?.isActive);
     const transMonthly =
-      !isHostel && student.transport?.route?.isActive
+      hasBusRoute && student.transport
         ? Number(student.transport.monthlyFee ?? student.transport.route.monthlyFee ?? 0)
         : 0;
-    const grossMonthly = baseMonthly + transMonthly;
-    let discount = 0;
-    for (const c of concessions.filter((x) => x.studentId === student.id)) {
-      if (c.discountType === "PERCENTAGE") {
-        discount += (grossMonthly * Math.min(100, Math.max(0, c.discountValue))) / 100;
-      } else {
-        discount += Math.max(0, c.discountValue);
-      }
-    }
-    const expectedMonthlyFee = Math.max(0, Math.round((grossMonthly - discount) * 100) / 100);
+    const childEst = computeMonthlyScheduleEstimates({
+      academicYearStart: student.academicYear.startDate.toISOString(),
+      admissionDate: student.admissionDate.toISOString(),
+      rules: structures
+        .filter((s) => s.academicYearId === student.academicYearId && s.classLevelId === student.section.classLevelId)
+        .map((s) => ({
+          feeHeadName: s.feeHead.name,
+          amount: Number(s.amount),
+          frequency: s.frequency,
+        })),
+      isHostelResident: isHostel,
+      hasBusRoute,
+      transportMonthlyFee: transMonthly,
+      concessions: concessions.filter((x) => x.studentId === student.id),
+    });
 
     return {
       studentId: student.id,
@@ -93,7 +92,8 @@ export default async function ParentFeesPage() {
       academicYearName: student.academicYear.name,
       academicYearStart: student.academicYear.startDate.toISOString(),
       admissionDate: student.admissionDate.toISOString(),
-      expectedMonthlyFee,
+      expectedMonthlyFee: childEst.expectedMonthlyBase,
+      expectedByMonthKey: childEst.expectedByMonthKey,
     };
   });
 

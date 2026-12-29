@@ -54,6 +54,7 @@ export function StudentFeesClient({
   academicYearStart = "2026-04-01T00:00:00.000Z",
   admissionDate = "2026-04-01T00:00:00.000Z",
   expectedMonthlyFee = 0,
+  expectedByMonthKey,
   billFormat,
   invoices: initialInvoices,
   payments: initialPayments,
@@ -67,6 +68,7 @@ export function StudentFeesClient({
   academicYearStart?: string;
   admissionDate?: string;
   expectedMonthlyFee?: number;
+  expectedByMonthKey?: Record<string, number>;
   billFormat?: SchoolBillFormatProps;
   invoices: InvoiceRow[];
   payments: PaymentRow[];
@@ -328,6 +330,7 @@ export function StudentFeesClient({
           academicYearStart={academicYearStart}
           admissionDate={admissionDate}
           expectedMonthlyFee={expectedMonthlyFee}
+          expectedByMonthKey={expectedByMonthKey}
           invoices={invoices.map((i) => ({
             id: i.id,
             invoiceNumber: i.invoiceNo,

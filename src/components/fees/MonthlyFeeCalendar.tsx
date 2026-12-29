@@ -13,6 +13,7 @@ export function MonthlyFeeCalendar({
   academicYearStart,
   admissionDate,
   expectedMonthlyFee,
+  expectedByMonthKey,
   invoices,
   mode,
   onPayMonth,
@@ -31,6 +32,7 @@ export function MonthlyFeeCalendar({
   academicYearStart: string;
   admissionDate: string;
   expectedMonthlyFee: number;
+  expectedByMonthKey?: Record<string, number>;
   invoices: ScheduleInvoiceInput[];
   mode: "STUDENT" | "PARENT" | "ACCOUNTANT";
   onPayMonth?: (slot: MonthlyFeeSlot) => void;
@@ -55,10 +57,11 @@ export function MonthlyFeeCalendar({
         admissionDate,
         invoices,
         expectedMonthlyFee,
+        expectedByMonthKey,
         cycleMonths: isCollege ? cycleMonths : 12,
         semesterHalf: isCollege && cycleMonths === 6 ? semesterHalf : 1,
       }),
-    [academicYearStart, admissionDate, invoices, expectedMonthlyFee, isCollege, cycleMonths, semesterHalf]
+    [academicYearStart, admissionDate, invoices, expectedMonthlyFee, expectedByMonthKey, isCollege, cycleMonths, semesterHalf]
   );
 
   const dueSlots = useMemo(
@@ -388,7 +391,10 @@ export function MonthlyFeeCalendar({
                           </p>
                         ) : (
                           <p className="text-[11px] font-medium text-amber-800 flex items-center gap-1">
-                            <Clock className="h-3 w-3" /> Monthly Due (Ready to Pay)
+                            <Clock className="h-3 w-3" />{" "}
+                            {slot.unpaidAmount > expectedMonthlyFee + 1
+                              ? "Monthly + Quarterly/Annual Due"
+                              : "Monthly Due (Ready to Pay)"}
                           </p>
                         )}
                         <div className="flex items-center justify-between pt-1">

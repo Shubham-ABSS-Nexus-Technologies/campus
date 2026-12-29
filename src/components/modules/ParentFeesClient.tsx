@@ -37,6 +37,7 @@ interface ChildScheduleMeta {
   academicYearStart: string;
   admissionDate: string;
   expectedMonthlyFee: number;
+  expectedByMonthKey?: Record<string, number>;
 }
 
 declare global {
@@ -272,6 +273,7 @@ export function ParentFeesClient({
             academicYearStart={child.academicYearStart}
             admissionDate={child.admissionDate}
             expectedMonthlyFee={child.expectedMonthlyFee}
+            expectedByMonthKey={child.expectedByMonthKey}
             invoices={childInvoices.map((i) => ({
               id: i.id,
               invoiceNumber: i.invoiceNumber,

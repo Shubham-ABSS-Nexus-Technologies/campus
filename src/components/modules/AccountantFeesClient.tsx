@@ -30,11 +30,16 @@ import {
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { MonthlyFeeCalendar } from "@/components/fees/MonthlyFeeCalendar";
 import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
-import { buildMonthlyFeeSchedule, listAcademicYearMonths, toMonthKey, type MonthlyFeeSlot } from "@/lib/fee-schedule";
+import {
+  buildMonthlyFeeSchedule,
+  computeMonthlyScheduleEstimates,
+  type MonthlyFeeSlot,
+} from "@/lib/fee-schedule";
 import { formatCurrencyINR, formatDateShort, toSafeCsvCell } from "@/lib/utils";
 
 interface StructureRow {
   id: string;
+  academicYearId?: string;
   classLevelId: string;
   className: string;
   feeHeadId: string;
@@ -62,6 +67,7 @@ interface StudentRow {
   admissionDate: string;
   phone: string;
   isHostelResident: boolean;
+  hasBusRoute?: boolean;
   transportRouteName: string | null;
   transportStopName: string | null;
   transportMonthlyFee: number;
@@ -132,14 +138,6 @@ function toReceiptLineItems(
   if (structured.length > 0) return structured;
   return [{ name: fallbackTitle, amount: fallbackAmount }];
 }
-
-const FREQ_MULTIPLIER: Record<string, number> = {
-  MONTHLY: 12,
-  QUARTERLY: 4,
-  HALF_YEARLY: 2,
-  ANNUAL: 1,
-  ONE_TIME: 1,
-};
 
 export function AccountantFeesClient({
   isCollege = false,
@@ -388,30 +386,27 @@ export function AccountantFeesClient({
         invoiceDue += Math.max(0, inv.totalAmount - inv.paidAmount);
       }
 
-      const baseMonthly = structures
-        .filter(
-          (s) =>
-            s.classLevelId === stu.classLevelId &&
-            s.frequency === "MONTHLY" &&
-            !(stu.isHostelResident && s.feeHeadName.toLowerCase().includes("transport"))
-        )
-        .reduce((sum, s) => sum + s.amount, 0);
-      const transMonthly = !stu.isHostelResident && stu.transportMonthlyFee > 0 ? stu.transportMonthlyFee : 0;
-      const grossMonthly = baseMonthly + transMonthly;
-      let monthlyDisc = 0;
-      for (const c of concessionsByStu.get(stu.id) ?? []) {
-        if (c.discountType === "PERCENTAGE") {
-          monthlyDisc += (grossMonthly * Math.min(100, Math.max(0, c.discountValue))) / 100;
-        } else {
-          monthlyDisc += Math.max(0, c.discountValue);
-        }
-      }
-      const expectedMonthly = Math.max(0, Math.round((grossMonthly - monthlyDisc) * 100) / 100);
+      const activeYearRules = structures.filter(
+        (s) =>
+          s.classLevelId === stu.classLevelId &&
+          (!s.academicYearId || !currentYearObj?.id || s.academicYearId === currentYearObj.id)
+      );
+      const stuEst = computeMonthlyScheduleEstimates({
+        academicYearStart: currentYearObj?.startDate ?? "2026-04-01T00:00:00.000Z",
+        admissionDate: stu.admissionDate,
+        rules: activeYearRules,
+        isHostelResident: stu.isHostelResident,
+        hasBusRoute: stu.hasBusRoute ?? stu.transportMonthlyFee > 0,
+        transportMonthlyFee: stu.transportMonthlyFee,
+        transportRouteName: stu.transportRouteName,
+        concessions: concessionsByStu.get(stu.id) ?? [],
+      });
 
       const sched = buildMonthlyFeeSchedule({
         academicYearStart: currentYearObj?.startDate ?? "2026-04-01T00:00:00.000Z",
         admissionDate: stu.admissionDate,
-        expectedMonthlyFee: expectedMonthly,
+        expectedMonthlyFee: stuEst.expectedMonthlyBase,
+        expectedByMonthKey: stuEst.expectedByMonthKey,
         cycleMonths: 12,
         todayIso,
         invoices: stuInvs.map((i) => ({
@@ -720,85 +715,47 @@ export function AccountantFeesClient({
         fines: 0,
       };
 
-  // Compute Selected Student's Class Full Academic Year Fee Plan (prorated by admissionDate joining month)
-  const selectedStudentAnnualPlan = useMemo(() => {
-    if (!selectedStudent) return { gross: 0, net: 0, discount: 0, activeMonthCount: 12, items: [] as Array<{ name: string; annual: number; detail: string }> };
-    const sessionMonths = listAcademicYearMonths(currentYearObj?.startDate, 12);
-    const startKey = sessionMonths[0].monthKey;
-    const rawJoinKey = toMonthKey(selectedStudent.admissionDate);
-    const joinKey = rawJoinKey < startKey ? startKey : rawJoinKey;
-    const activeMonthCount = Math.max(1, sessionMonths.filter((m) => m.monthKey >= joinKey).length);
-
+  // Compute Selected Student's Class Full Academic Year Fee Plan & Exact Monthly Slot Map
+  const selectedStudentEstimate = useMemo(() => {
+    if (!selectedStudent) {
+      return {
+        expectedMonthlyBase: 0,
+        expectedByMonthKey: {} as Record<string, number>,
+        totalAnnualGross: 0,
+        totalAnnualDiscount: 0,
+        totalAnnualNet: 0,
+        activeMonthCount: 12,
+        items: [] as Array<{ name: string; annual: number; detail: string }>,
+      };
+    }
     const classRules = structures.filter(
       (s) =>
         s.classLevelId === selectedStudent.classLevelId &&
-        !(selectedStudent.isHostelResident && s.feeHeadName.toLowerCase().includes("transport"))
+        (!s.academicYearId || !currentYearObj?.id || s.academicYearId === currentYearObj.id)
     );
-    const items = classRules.map((r) => {
-      const mult =
-        r.frequency === "MONTHLY"
-          ? activeMonthCount
-          : r.frequency === "QUARTERLY"
-          ? Math.max(1, Math.ceil(activeMonthCount / 3))
-          : r.frequency === "HALF_YEARLY"
-          ? Math.max(1, Math.ceil(activeMonthCount / 6))
-          : FREQ_MULTIPLIER[r.frequency] ?? 1;
-      const annual = Math.round(r.amount * mult * 100) / 100;
-      return {
-        name: r.feeHeadName,
-        annual,
-        detail: `${formatCurrencyINR(r.amount)} × ${mult} (${r.frequency})`,
-      };
+    return computeMonthlyScheduleEstimates({
+      academicYearStart: currentYearObj?.startDate ?? "2026-04-01T00:00:00.000Z",
+      admissionDate: selectedStudent.admissionDate,
+      rules: classRules,
+      isHostelResident: selectedStudent.isHostelResident,
+      hasBusRoute: selectedStudent.hasBusRoute ?? selectedStudent.transportMonthlyFee > 0,
+      transportMonthlyFee: selectedStudent.transportMonthlyFee,
+      transportRouteName: selectedStudent.transportRouteName,
+      concessions: selectedStudentConcessions,
     });
-    if (
-      !selectedStudent.isHostelResident &&
-      selectedStudent.transportMonthlyFee > 0 &&
-      !items.some((it) => it.name.toLowerCase().includes("transport"))
-    ) {
-      items.push({
-        name: `Transport Fee (${selectedStudent.transportRouteName ?? "Bus"})`,
-        annual: Math.round(selectedStudent.transportMonthlyFee * activeMonthCount * 100) / 100,
-        detail: `${formatCurrencyINR(selectedStudent.transportMonthlyFee)} × ${activeMonthCount} (MONTHLY)`,
-      });
-    }
-    const gross = items.reduce((s, i) => s + i.annual, 0);
-    let discount = 0;
-    for (const c of selectedStudentConcessions) {
-      if (c.discountType === "PERCENTAGE") {
-        discount += (gross * Math.min(100, Math.max(0, c.discountValue))) / 100;
-      } else {
-        discount += Math.max(0, c.discountValue);
-      }
-    }
-    discount = Math.min(gross, Math.round(discount * 100) / 100);
-    const net = Math.max(0, gross - discount);
-    return { gross, net, discount, activeMonthCount, items };
   }, [selectedStudent, structures, selectedStudentConcessions, currentYearObj]);
-  const selectedStudentExpectedMonthly = useMemo(() => {
-    if (!selectedStudent) return 0;
-    const baseMonthly = structures
-      .filter(
-        (s) =>
-          s.classLevelId === selectedStudent.classLevelId &&
-          s.frequency === "MONTHLY" &&
-          !(selectedStudent.isHostelResident && s.feeHeadName.toLowerCase().includes("transport"))
-      )
-      .reduce((sum, s) => sum + s.amount, 0);
-    const trans =
-      !selectedStudent.isHostelResident && selectedStudent.transportMonthlyFee > 0
-        ? selectedStudent.transportMonthlyFee
-        : 0;
-    const gross = baseMonthly + trans;
-    let discount = 0;
-    for (const c of selectedStudentConcessions) {
-      if (c.discountType === "PERCENTAGE") {
-        discount += (gross * Math.min(100, Math.max(0, c.discountValue))) / 100;
-      } else {
-        discount += Math.max(0, c.discountValue);
-      }
-    }
-    return Math.max(0, Math.round((gross - discount) * 100) / 100);
-  }, [selectedStudent, structures, selectedStudentConcessions]);
+
+  const selectedStudentAnnualPlan = useMemo(
+    () => ({
+      gross: selectedStudentEstimate.totalAnnualGross,
+      net: selectedStudentEstimate.totalAnnualNet,
+      discount: selectedStudentEstimate.totalAnnualDiscount,
+      activeMonthCount: selectedStudentEstimate.activeMonthCount,
+      items: selectedStudentEstimate.items,
+    }),
+    [selectedStudentEstimate]
+  );
+  const selectedStudentExpectedMonthly = selectedStudentEstimate.expectedMonthlyBase;
 
   const structuresByClass = useMemo(() => {
     const grouped = new Map<string, { className: string; rows: StructureRow[]; total: number }>();
@@ -2163,6 +2120,7 @@ export function AccountantFeesClient({
                   academicYearStart={currentYearObj?.startDate ?? "2026-04-01T00:00:00.000Z"}
                   admissionDate={selectedStudent.admissionDate}
                   expectedMonthlyFee={selectedStudentExpectedMonthly}
+                  expectedByMonthKey={selectedStudentEstimate.expectedByMonthKey}
                   invoices={selectedStudentInvoices.map((i) => ({
                     id: i.id,
                     invoiceNumber: i.invoiceNumber,
@@ -2962,7 +2920,7 @@ export function AccountantFeesClient({
                       onChange={(e) => setSchForm({ ...schForm, discountType: e.target.value })}
                     >
                       <option value="PERCENTAGE">Percentage (%)</option>
-                      <option value="FIXED">Fixed Amount (₹)</option>
+                      <option value="FIXED">Fixed Annual Concession (₹/yr)</option>
                     </Select>
                   </div>
                   <div>

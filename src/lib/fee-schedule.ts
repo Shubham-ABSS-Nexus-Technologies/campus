@@ -131,11 +131,169 @@ function matchInvoiceToMonth(inv: ScheduleInvoiceInput, monthKey: string, shortL
   return inv.dueDate.slice(0, 7) === monthKey;
 }
 
+export interface FeeRuleInput {
+  feeHeadName: string;
+  amount: number;
+  frequency: string;
+}
+
+export interface ConcessionInput {
+  discountType: string;
+  discountValue: number;
+}
+
+export interface StudentAnnualEstimateResult {
+  expectedMonthlyBase: number;
+  expectedByMonthKey: Record<string, number>;
+  totalAnnualGross: number;
+  totalAnnualDiscount: number;
+  totalAnnualNet: number;
+  activeMonthCount: number;
+  items: Array<{ name: string; annual: number; detail: string }>;
+}
+
+const ANNUAL_FREQ_MULTIPLIER: Record<string, number> = {
+  MONTHLY: 12,
+  QUARTERLY: 4,
+  HALF_YEARLY: 2,
+  ANNUAL: 1,
+  ONE_TIME: 1,
+};
+
+/**
+ * Single deterministic fee calculator shared across Accountant Desk, Student Portal,
+ * Parent Portal, and Billing Engines so monthly slots match Annual Estimate 100%.
+ */
+export function computeMonthlyScheduleEstimates(params: {
+  academicYearStart?: string | Date | null;
+  admissionDate?: string | Date | null;
+  rules: FeeRuleInput[];
+  isHostelResident: boolean;
+  hasBusRoute?: boolean;
+  transportMonthlyFee: number;
+  transportRouteName?: string | null;
+  concessions: ConcessionInput[];
+}): StudentAnnualEstimateResult {
+  const all12 = listAcademicYearMonths(params.academicYearStart, 12);
+  const startKey = all12[0].monthKey;
+  const rawJoinKey = params.admissionDate ? toMonthKey(params.admissionDate) : startKey;
+  const joinKey = rawJoinKey < startKey ? startKey : rawJoinKey;
+  const activeMonths = all12.filter((m) => m.monthKey >= joinKey);
+  const activeMonthCount = Math.max(1, activeMonths.length);
+
+  const allowTransport = !params.isHostelResident && (params.hasBusRoute ?? params.transportMonthlyFee > 0);
+  const nonTransportRules = params.rules.filter(
+    (r) => !r.feeHeadName.toLowerCase().includes("transport")
+  );
+  const transportStructureRule = params.rules.find((r) =>
+    r.feeHeadName.toLowerCase().includes("transport")
+  );
+  const effectiveTransportMonthly = allowTransport
+    ? params.transportMonthlyFee > 0
+      ? params.transportMonthlyFee
+      : transportStructureRule?.amount ?? 0
+    : 0;
+
+  const expectedByMonthKey: Record<string, number> = {};
+  let totalAnnualGross = 0;
+  let totalAnnualDiscount = 0;
+
+  for (const m of activeMonths) {
+    let monthGross = 0;
+    for (const r of nonTransportRules) {
+      if (r.frequency === "MONTHLY") {
+        monthGross += r.amount;
+      } else if (r.frequency === "QUARTERLY" && m.monthIndex % 3 === 0) {
+        monthGross += r.amount;
+      } else if (r.frequency === "HALF_YEARLY" && m.monthIndex % 6 === 0) {
+        monthGross += r.amount;
+      } else if ((r.frequency === "ANNUAL" || r.frequency === "ONE_TIME") && m.monthKey === joinKey) {
+        monthGross += r.amount;
+      }
+    }
+    if (effectiveTransportMonthly > 0) {
+      monthGross += effectiveTransportMonthly;
+    }
+
+    let monthDisc = 0;
+    for (const c of params.concessions) {
+      if (c.discountType === "PERCENTAGE") {
+        monthDisc += (monthGross * Math.min(100, Math.max(0, c.discountValue))) / 100;
+      } else {
+        monthDisc += Math.max(0, c.discountValue) / activeMonthCount;
+      }
+    }
+    monthDisc = Math.min(monthGross, Math.round(monthDisc * 100) / 100);
+    const monthNet = Math.max(0, Math.round((monthGross - monthDisc) * 100) / 100);
+    expectedByMonthKey[m.monthKey] = monthNet;
+    totalAnnualGross += monthGross;
+    totalAnnualDiscount += monthDisc;
+  }
+
+  totalAnnualGross = Math.round(totalAnnualGross * 100) / 100;
+  totalAnnualDiscount = Math.min(totalAnnualGross, Math.round(totalAnnualDiscount * 100) / 100);
+  const totalAnnualNet = Math.max(0, Math.round((totalAnnualGross - totalAnnualDiscount) * 100) / 100);
+
+  // Recurring monthly baseline (excluding one-time/annual/quarterly spikes)
+  const monthlyRecurringGross =
+    nonTransportRules
+      .filter((r) => r.frequency === "MONTHLY")
+      .reduce((s, r) => s + r.amount, 0) + effectiveTransportMonthly;
+  let monthlyRecurringDisc = 0;
+  for (const c of params.concessions) {
+    if (c.discountType === "PERCENTAGE") {
+      monthlyRecurringDisc += (monthlyRecurringGross * Math.min(100, Math.max(0, c.discountValue))) / 100;
+    } else {
+      monthlyRecurringDisc += Math.max(0, c.discountValue) / activeMonthCount;
+    }
+  }
+  const expectedMonthlyBase = Math.max(
+    0,
+    Math.round((monthlyRecurringGross - monthlyRecurringDisc) * 100) / 100
+  );
+
+  // Annual itemized breakdown matching activeMonths frequencies
+  const items: Array<{ name: string; annual: number; detail: string }> = nonTransportRules.map((r) => {
+    const mult =
+      r.frequency === "MONTHLY"
+        ? activeMonthCount
+        : r.frequency === "QUARTERLY"
+        ? activeMonths.filter((m) => m.monthIndex % 3 === 0).length
+        : r.frequency === "HALF_YEARLY"
+        ? activeMonths.filter((m) => m.monthIndex % 6 === 0).length
+        : ANNUAL_FREQ_MULTIPLIER[r.frequency] ?? 1;
+    const annual = Math.round(r.amount * mult * 100) / 100;
+    return {
+      name: r.feeHeadName,
+      annual,
+      detail: `₹${r.amount.toLocaleString("en-IN")} × ${mult} (${r.frequency})`,
+    };
+  });
+  if (effectiveTransportMonthly > 0) {
+    items.push({
+      name: `Transport Fee (${params.transportRouteName ?? "Bus"})`,
+      annual: Math.round(effectiveTransportMonthly * activeMonthCount * 100) / 100,
+      detail: `₹${effectiveTransportMonthly.toLocaleString("en-IN")} × ${activeMonthCount} (MONTHLY)`,
+    });
+  }
+
+  return {
+    expectedMonthlyBase,
+    expectedByMonthKey,
+    totalAnnualGross,
+    totalAnnualDiscount,
+    totalAnnualNet,
+    activeMonthCount,
+    items,
+  };
+}
+
 export function buildMonthlyFeeSchedule(params: {
   academicYearStart?: string | Date | null;
   admissionDate?: string | Date | null;
   invoices: ScheduleInvoiceInput[];
   expectedMonthlyFee: number;
+  expectedByMonthKey?: Record<string, number>;
   cycleMonths?: 6 | 12;
   semesterHalf?: 1 | 2;
   todayIso?: string;
@@ -235,6 +393,11 @@ export function buildMonthlyFeeSchedule(params: {
     }
 
     // No monthly invoice generated yet for this active month
+    const slotExpected = Math.max(
+      0,
+      Math.round((params.expectedByMonthKey?.[m.monthKey] ?? params.expectedMonthlyFee) * 100) / 100
+    );
+
     if (fullYearPaidInv) {
       return {
         monthIndex: m.monthIndex,
@@ -245,15 +408,15 @@ export function buildMonthlyFeeSchedule(params: {
         isPreAdmission: false,
         isBilled: true,
         status: "PAID",
-        expectedAmount: params.expectedMonthlyFee,
-        billedAmount: params.expectedMonthlyFee,
-        paidAmount: params.expectedMonthlyFee,
+        expectedAmount: slotExpected,
+        billedAmount: slotExpected,
+        paidAmount: slotExpected,
         unpaidAmount: 0,
         matchedInvoices: [fullYearPaidInv],
       };
     }
 
-    const expected = Math.max(0, Math.round(params.expectedMonthlyFee * 100) / 100);
+    const expected = slotExpected;
     const isPastMonth = m.monthKey < currentMonthKey || (m.monthKey === currentMonthKey && todayStr > m.defaultDueDate);
 
     return {

@@ -43,7 +43,8 @@ export async function createFullYearInvoiceForStudent(
   );
 
   const isHostelResident = student.hostelAllocations.length > 0;
-  const allowTransport = !isHostelResident && options?.includeTransport !== false;
+  const hasBusRoute = !isHostelResident && Boolean(student.transport?.route?.isActive);
+  const allowTransport = hasBusRoute && options?.includeTransport !== false;
   const studentAnnualTransport =
     allowTransport && student.transport?.route?.isActive
       ? Math.round(
@@ -85,16 +86,23 @@ export async function createFullYearInvoiceForStudent(
       : Promise.resolve(null),
   ]);
 
+  const activeMonths = sessionMonths.filter((m) => m.monthKey >= effectiveJoinKey);
   const items: Array<{ feeHeadId: string; amount: number }> = structures
-    .filter((s) => !(!allowTransport && s.feeHead.name.toLowerCase().includes("transport")))
+    .filter((s) => {
+      const isTrans = s.feeHead.name.toLowerCase().includes("transport");
+      if (!isTrans) return true;
+      if (!allowTransport) return false;
+      // Avoid double-charging Transport if route fee already gives effectiveTransportAnnual
+      return effectiveTransportAnnual <= 0;
+    })
     .map((s) => {
       const mult =
         s.frequency === FeeFrequency.MONTHLY
           ? activeMonthCount
           : s.frequency === FeeFrequency.QUARTERLY
-          ? Math.max(1, Math.ceil(activeMonthCount / 3))
+          ? activeMonths.filter((m) => m.monthIndex % 3 === 0).length
           : s.frequency === FeeFrequency.HALF_YEARLY
-          ? Math.max(1, Math.ceil(activeMonthCount / 6))
+          ? activeMonths.filter((m) => m.monthIndex % 6 === 0).length
           : ANNUAL_MULTIPLIER[s.frequency] ?? 1;
       return {
         feeHeadId: s.feeHeadId,
@@ -290,10 +298,12 @@ export async function generateScheduleInvoices(params: {
       const isHostel = stu.hostelAllocations.length > 0;
       const rawJoinKey = toMonthKey(stu.admissionDate);
       const joinKey = rawJoinKey < startKey ? startKey : rawJoinKey;
+      const activeMonthCount = Math.max(1, allMonths.filter((m) => m.monthKey >= joinKey).length);
       const stuConcessions = concessions.filter((c) => c.studentId === stu.id);
+      const hasBusRoute = !isHostel && params.includeTransport !== false && Boolean(stu.transport?.route?.isActive);
 
       const transportMonthly =
-        !isHostel && params.includeTransport !== false && stu.transport?.route?.isActive
+        hasBusRoute && stu.transport?.route?.isActive
           ? Number(stu.transport.monthlyFee ?? stu.transport.route.monthlyFee ?? 0)
           : 0;
 
@@ -314,7 +324,8 @@ export async function generateScheduleInvoices(params: {
 
         const items: Array<{ feeHeadId: string; amount: number }> = [];
         for (const fs of stuStructures) {
-          if (isHostel && fs.feeHead.name.toLowerCase().includes("transport")) continue;
+          const isTrans = fs.feeHead.name.toLowerCase().includes("transport");
+          if (isTrans && (!hasBusRoute || transportMonthly > 0)) continue;
           if (fs.frequency === FeeFrequency.MONTHLY) {
             items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
           } else if (fs.frequency === FeeFrequency.QUARTERLY && m.monthIndex % 3 === 0) {
@@ -346,7 +357,7 @@ export async function generateScheduleInvoices(params: {
           if (c.discountType === "PERCENTAGE") {
             discountAmount += (baseAmount * Math.min(100, Math.max(0, c.discountValue))) / 100;
           } else {
-            discountAmount += Math.max(0, c.discountValue);
+            discountAmount += Math.max(0, c.discountValue) / activeMonthCount;
           }
         }
         discountAmount = Math.min(baseAmount, Math.round(discountAmount * 100) / 100);
@@ -463,14 +474,17 @@ export async function ensureMonthInvoiceForStudent(params: {
   ]);
 
   const isHostel = student.hostelAllocations.length > 0;
+  const hasBusRoute = !isHostel && Boolean(student.transport?.route?.isActive);
+  const activeMonthCount = Math.max(1, allMonths.filter((m) => m.monthKey >= joinKey).length);
   const transportMonthly =
-    !isHostel && student.transport?.route?.isActive
+    hasBusRoute && student.transport?.route?.isActive
       ? Number(student.transport.monthlyFee ?? student.transport.route.monthlyFee ?? 0)
       : 0;
 
   const items: Array<{ feeHeadId: string; amount: number }> = [];
   for (const fs of structures) {
-    if (isHostel && fs.feeHead.name.toLowerCase().includes("transport")) continue;
+    const isTrans = fs.feeHead.name.toLowerCase().includes("transport");
+    if (isTrans && (!hasBusRoute || transportMonthly > 0)) continue;
     if (fs.frequency === FeeFrequency.MONTHLY) {
       items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
     } else if (fs.frequency === FeeFrequency.QUARTERLY && targetSlot.monthIndex % 3 === 0) {
@@ -499,7 +513,7 @@ export async function ensureMonthInvoiceForStudent(params: {
     if (c.discountType === "PERCENTAGE") {
       discountAmount += (baseAmount * Math.min(100, Math.max(0, c.discountValue))) / 100;
     } else {
-      discountAmount += Math.max(0, c.discountValue);
+      discountAmount += Math.max(0, c.discountValue) / activeMonthCount;
     }
   }
   discountAmount = Math.min(baseAmount, Math.round(discountAmount * 100) / 100);

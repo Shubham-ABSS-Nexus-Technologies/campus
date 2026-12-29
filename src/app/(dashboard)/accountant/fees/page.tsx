@@ -47,7 +47,7 @@ export default async function AccountantFeesPage() {
         section: { include: { classLevel: true } },
         user: { select: { phone: true, email: true } },
         hostelAllocations: { select: { id: true }, take: 1 },
-        transport: { include: { route: { select: { routeName: true, monthlyFee: true } } } },
+        transport: { include: { route: { select: { routeName: true, monthlyFee: true, isActive: true } } } },
       },
       orderBy: [{ section: { classLevel: { displayOrder: "asc" } } }, { firstName: "asc" }],
     }),
@@ -127,6 +127,7 @@ export default async function AccountantFeesPage() {
         }}
         structures={structures.map((s) => ({
           id: s.id,
+          academicYearId: s.academicYearId,
           classLevelId: s.classLevelId,
           className: s.classLevel.name,
           feeHeadId: s.feeHeadId,
@@ -159,6 +160,7 @@ export default async function AccountantFeesPage() {
           admissionDate: st.admissionDate.toISOString(),
           phone: st.user.phone || st.user.email,
           isHostelResident: st.hostelAllocations.length > 0,
+          hasBusRoute: st.hostelAllocations.length === 0 && Boolean(st.transport?.route?.isActive),
           transportRouteName: st.hostelAllocations.length === 0 ? st.transport?.route?.routeName ?? null : null,
           transportStopName: st.hostelAllocations.length === 0 ? st.transport?.stopName ?? null : null,
           transportMonthlyFee:
