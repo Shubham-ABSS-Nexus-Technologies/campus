@@ -10,6 +10,7 @@ import { sendTenantWelcomeEmail } from "@/lib/mail";
 import { provisionSchoolDefaults } from "@/lib/school-defaults";
 import { invalidateTenantCache } from "@/lib/tenant-cache";
 import { getPlanPreset } from "@/lib/plan-config";
+import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const createSchoolSchema = z.object({
   name: z.string().min(3),
@@ -28,18 +29,30 @@ const createSchoolSchema = z.object({
   adminPassword: z.string().min(6).optional().or(z.literal("")),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     await requireAuth([Role.SUPER_ADMIN]);
-    const schools = await prisma.school.findMany({
-      orderBy: { createdAt: "desc" },
-      include: {
-        _count: {
-          select: { students: true, users: true, staffProfiles: true },
-        },
-      },
+    const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
+      defaultLimit: 100,
+      maxLimit: 500,
     });
-    return NextResponse.json({ schools });
+    const [total, schools] = await Promise.all([
+      prisma.school.count(),
+      prisma.school.findMany({
+        orderBy: { createdAt: "desc" },
+        include: {
+          _count: {
+            select: { students: true, users: true, staffProfiles: true },
+          },
+        },
+        skip,
+        take: limit,
+      }),
+    ]);
+    return NextResponse.json({
+      schools,
+      pagination: buildPaginationMeta(page, limit, total),
+    });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Error";
     return NextResponse.json({ error: msg }, { status: msg === "UNAUTHORIZED" ? 401 : 403 });

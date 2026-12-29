@@ -175,6 +175,8 @@ export function LandingPageClient() {
               <img
                 src="/images/marketing/hero-campus.jpg"
                 alt="Indian school principal using CampusCore ERP tablet dashboard"
+                width={800}
+                height={480}
                 decoding="async"
                 fetchPriority="high"
                 className="h-64 sm:h-80 w-full object-cover"
@@ -232,6 +234,8 @@ export function LandingPageClient() {
                       <img
                         src={item.image}
                         alt={item.title}
+                        width={600}
+                        height={352}
                         loading="lazy"
                         decoding="async"
                         className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -291,6 +295,8 @@ export function LandingPageClient() {
                     <img
                       src={card.image}
                       alt={card.title}
+                      width={600}
+                      height={416}
                       loading="lazy"
                       decoding="async"
                       className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"

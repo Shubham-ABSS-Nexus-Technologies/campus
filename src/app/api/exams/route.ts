@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const termSchema = z.object({
   type: z.literal("TERM"),
@@ -22,24 +23,37 @@ const scheduleSchema = z.object({
   practicalMaxMarks: z.coerce.number().int().min(0).default(20),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth();
     const schoolId = assertTenantId(session.schoolId);
-
-    const terms = await prisma.examTerm.findMany({
-      where: { schoolId },
-      include: {
-        academicYear: true,
-        schedules: {
-          include: { classLevel: true, subject: true },
-          orderBy: { examDate: "asc" },
-        },
-      },
-      orderBy: { startDate: "desc" },
+    const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
+      defaultLimit: 50,
+      maxLimit: 200,
     });
+    const where = { schoolId };
 
-    return NextResponse.json({ terms });
+    const [total, terms] = await Promise.all([
+      prisma.examTerm.count({ where }),
+      prisma.examTerm.findMany({
+        where,
+        include: {
+          academicYear: true,
+          schedules: {
+            include: { classLevel: true, subject: true },
+            orderBy: { examDate: "asc" },
+          },
+        },
+        orderBy: { startDate: "desc" },
+        skip,
+        take: limit,
+      }),
+    ]);
+
+    return NextResponse.json({
+      terms,
+      pagination: buildPaginationMeta(page, limit, total),
+    });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

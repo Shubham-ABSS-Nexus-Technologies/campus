@@ -2,14 +2,27 @@ import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     await requireAuth([Role.SUPER_ADMIN]);
-    const unlocks = await prisma.sandboxUnlock.findMany({
-      orderBy: { unlockedAt: "desc" },
+    const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
+      defaultLimit: 100,
+      maxLimit: 500,
     });
-    return NextResponse.json({ unlocks });
+    const [total, unlocks] = await Promise.all([
+      prisma.sandboxUnlock.count(),
+      prisma.sandboxUnlock.findMany({
+        orderBy: { unlockedAt: "desc" },
+        skip,
+        take: limit,
+      }),
+    ]);
+    return NextResponse.json({
+      unlocks,
+      pagination: buildPaginationMeta(page, limit, total),
+    });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

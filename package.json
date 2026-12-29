@@ -18,6 +18,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:sunrise": "npx tsx scripts/seed-sunrise-demo.ts",
     "db:backup": "npx tsx scripts/backup-db.ts",
+    "jobs:process": "npx tsx scripts/process-jobs.ts",
     "verify:prod": "npx tsx scripts/verify-production.ts",
     "test:smoke": "npx tsx scripts/smoke-test.ts",
     "test:integration": "npx tsx scripts/integration-tests.ts"

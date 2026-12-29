@@ -221,7 +221,7 @@ export function StudentProfileClient({ data }: { data: StudentProfileData }) {
             {data.schoolLogoUrl && (
               <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-0.5 shadow-xs">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={data.schoolLogoUrl} alt={data.schoolName} loading="lazy" decoding="async" className="h-full w-full rounded-full object-contain" />
+                <img src={data.schoolLogoUrl} alt={data.schoolName} width={48} height={48} loading="lazy" decoding="async" className="h-full w-full rounded-full object-contain" />
               </div>
             )}
             <div>
@@ -245,7 +245,7 @@ export function StudentProfileClient({ data }: { data: StudentProfileData }) {
                 <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 border-slate-100 bg-red-50 text-2xl font-bold text-red-700 shadow-sm">
                   {photoUrl ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
-                    <img src={photoUrl} alt={data.fullName} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                    <img src={photoUrl} alt={data.fullName} width={88} height={88} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                   ) : (
                     initials
                   )}
@@ -295,7 +295,7 @@ export function StudentProfileClient({ data }: { data: StudentProfileData }) {
             <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 self-start md:self-center">
               <div className="h-16 w-16 rounded-lg bg-white border border-slate-200 p-1 flex items-center justify-center shrink-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={data.qrImgUrl} alt="Student Verification QR" loading="lazy" decoding="async" className="h-14 w-14" />
+                <img src={data.qrImgUrl} alt="Student Verification QR" width={56} height={56} loading="lazy" decoding="async" className="h-14 w-14" />
               </div>
               <div className="text-xs space-y-1">
                 <p className="font-bold text-slate-900 flex items-center gap-1">

@@ -1,0 +1,35 @@
+name: Scheduled Maintenance (Jobs & Automated Backups)
+
+on:
+  schedule:
+    # Process queued background jobs every 30 minutes
+    - cron: "*/30 * * * *"
+    # Run daily compressed DB backup at 21:00 UTC (2:30 AM IST)
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: lightsail-maintenance
+  cancel-in-progress: false
+
+jobs:
+  maintain:
+    name: Process Background Jobs & Scheduled DB Backup
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Run maintenance on AWS Lightsail via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.LIGHTSAIL_HOST }}
+          username: ${{ secrets.LIGHTSAIL_USER }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          port: 22
+          script: |
+            set -euo pipefail
+            cd ~/campuscore
+            npm run jobs:process
+            HOUR_UTC=$(date -u +%H)
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$HOUR_UTC" = "21" ]; then
+              npm run db:backup
+            fi

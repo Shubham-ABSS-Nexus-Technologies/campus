@@ -1700,6 +1700,10 @@ export function AccountantFeesClient({
         setErrMsg(data.error ?? "Class billing failed.");
         return;
       }
+      if (res.status === 202 && data.queued) {
+        setMsg(data.message ?? "Bulk class billing queued in background worker.");
+        return;
+      }
       setMsg(
         `Generated ${data.createdCount} invoice(s) totaling ${formatCurrencyINR(data.totalBilled)} (${data.skippedCount} skipped/already billed).`
       );

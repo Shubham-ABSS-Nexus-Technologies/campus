@@ -238,6 +238,9 @@ export function DashboardShell({
               <img
                 src={schoolBranding?.logoUrl || "/images/campuscore-logo.svg"}
                 alt={schoolBranding?.name ?? "CampusCore"}
+                width={40}
+                height={40}
+                decoding="async"
                 className="h-full w-full rounded-full object-contain"
               />
             </div>
@@ -375,6 +378,9 @@ export function DashboardShell({
             <img
               src={schoolBranding?.logoUrl || "/images/campuscore-logo.svg"}
               alt={schoolBranding?.name ?? "CampusCore"}
+              width={32}
+              height={32}
+              decoding="async"
               className="h-8 w-8 rounded-full border border-slate-200 bg-white object-contain p-0.5 shrink-0"
             />
             <span className="text-sm font-semibold text-slate-800 truncate">

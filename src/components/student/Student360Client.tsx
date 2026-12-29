@@ -133,6 +133,8 @@ export function Student360Client({
               <img
                 src={student.photoUrl}
                 alt={student.name}
+                width={64}
+                height={64}
                 loading="lazy"
                 decoding="async"
                 className="h-16 w-16 rounded-2xl object-cover border-2 border-white/25"

@@ -2,8 +2,13 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logError, logInfo } from "./logger";
 import { sendEmail } from "./mail";
+import { generateClassInvoicesCore } from "./fee-billing";
 
-export type JobType = "BULK_FEE_REMINDERS" | "PRUNE_IDEMPOTENCY" | "TENANT_DIGEST";
+export type JobType =
+  | "BULK_FEE_REMINDERS"
+  | "BULK_CLASS_INVOICES"
+  | "PRUNE_IDEMPOTENCY"
+  | "TENANT_DIGEST";
 
 export interface EnqueueJobParams {
   schoolId?: string | null;
@@ -28,12 +33,33 @@ export async function enqueueJob(params: EnqueueJobParams) {
   });
 }
 
-async function executeJob(type: string, schoolId: string | null, payload: Record<string, unknown>) {
+async function executeJob(
+  type: string,
+  schoolId: string | null,
+  userId: string | null,
+  payload: Record<string, unknown>
+) {
   if (type === "PRUNE_IDEMPOTENCY") {
     const deleted = await prisma.idempotencyRecord.deleteMany({
       where: { expiresAt: { lt: new Date() } },
     });
     return { prunedIdempotencyRecords: deleted.count };
+  }
+
+  if (type === "BULK_CLASS_INVOICES") {
+    if (!schoolId) throw new Error("schoolId required for BULK_CLASS_INVOICES");
+    return generateClassInvoicesCore({
+      schoolId,
+      actorUserId: userId ?? "SYSTEM",
+      academicYearId: String(payload.academicYearId ?? ""),
+      classLevelId: String(payload.classLevelId ?? "ALL"),
+      title: String(payload.title ?? "Class Fee Bill"),
+      dueDate: String(payload.dueDate ?? new Date().toISOString().slice(0, 10)),
+      feeHeadIds: Array.isArray(payload.feeHeadIds) ? payload.feeHeadIds.map(String) : undefined,
+      includeTransport: payload.includeTransport !== false,
+      transportFeeAmount: Number(payload.transportFeeAmount ?? 0),
+      applyScholarships: payload.applyScholarships !== false,
+    });
   }
 
   if (type === "BULK_FEE_REMINDERS") {
@@ -123,6 +149,7 @@ export async function claimAndProcessJobs(batchSize = 10) {
       const result = await executeJob(
         job.type,
         job.schoolId,
+        job.userId,
         (job.payload as Record<string, unknown>) ?? {}
       );
       await prisma.backgroundJob.update({

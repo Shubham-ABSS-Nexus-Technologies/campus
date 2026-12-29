@@ -62,6 +62,9 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
             <img
               src={logoSrc}
               alt="CampusCore Logo"
+              width={36}
+              height={36}
+              decoding="async"
               className="h-9 w-9 rounded-full object-contain bg-white p-0.5 border border-slate-200 shadow-xs transition-transform duration-300 group-hover:scale-105"
             />
             <span className="text-lg font-bold tracking-tight text-slate-900">CampusCore</span>
@@ -167,6 +170,10 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
               <img
                 src={logoSrc}
                 alt="CampusCore Logo"
+                width={28}
+                height={28}
+                loading="lazy"
+                decoding="async"
                 className="h-7 w-7 rounded-full object-contain bg-white p-0.5"
               />
               CampusCore

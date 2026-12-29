@@ -4,6 +4,7 @@ import { z } from "zod";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
+import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const createPassSchema = z.object({
   type: z.enum(["EARLY_LEAVE", "VISITOR", "HOSTEL_OUTPASS"]).optional().default("EARLY_LEAVE"),
@@ -14,27 +15,40 @@ const createPassSchema = z.object({
   validHours: z.coerce.number().int().min(1).max(72).default(4),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.GATEKEEPER, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
-
-    const passes = await prisma.gatePass.findMany({
-      where: {
-        schoolId,
-        ...(session.role === Role.PARENT || session.role === Role.STUDENT
-          ? { requestedById: session.userId }
-          : {}),
-      },
-      include: {
-        student: { include: { section: { include: { classLevel: true } } } },
-        requestedBy: { select: { name: true } },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 60,
+    const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
+      defaultLimit: 60,
+      maxLimit: 300,
     });
 
-    return NextResponse.json({ passes });
+    const where = {
+      schoolId,
+      ...(session.role === Role.PARENT || session.role === Role.STUDENT
+        ? { requestedById: session.userId }
+        : {}),
+    };
+
+    const [total, passes] = await Promise.all([
+      prisma.gatePass.count({ where }),
+      prisma.gatePass.findMany({
+        where,
+        include: {
+          student: { include: { section: { include: { classLevel: true } } } },
+          requestedBy: { select: { name: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
+    ]);
+
+    return NextResponse.json({
+      passes,
+      pagination: buildPaginationMeta(page, limit, total),
+    });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

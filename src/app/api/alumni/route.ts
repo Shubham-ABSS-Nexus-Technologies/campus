@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
-import bcrypt from "bcryptjs";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { hashPassword } from "@/lib/password";
 
 export async function POST(req: NextRequest) {
   try {
@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "A user with this email already exists." }, { status: 409 });
       }
 
-      const passwordHash = await bcrypt.hash("Campus@123", 10);
+      const passwordHash = await hashPassword("Campus@123");
       const created = await prisma.$transaction(async (tx) => {
         const user = await tx.user.create({
           data: {

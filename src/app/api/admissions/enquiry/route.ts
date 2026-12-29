@@ -5,6 +5,7 @@ import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { getClientIp } from "@/lib/rate-limit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
+import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const enquirySchema = z.object({
   schoolSlug: z.string().optional(),
@@ -47,12 +48,25 @@ export async function GET(req: NextRequest) {
 
     const session = await requireAuth([Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
-    const enquiries = await prisma.admissionEnquiry.findMany({
-      where: { schoolId },
-      include: { applyingForClass: true, academicYear: true },
-      orderBy: { createdAt: "desc" },
+    const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
+      defaultLimit: 100,
+      maxLimit: 500,
     });
-    return NextResponse.json({ enquiries });
+    const where = { schoolId };
+    const [total, enquiries] = await Promise.all([
+      prisma.admissionEnquiry.count({ where }),
+      prisma.admissionEnquiry.findMany({
+        where,
+        include: { applyingForClass: true, academicYear: true },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
+    ]);
+    return NextResponse.json({
+      enquiries,
+      pagination: buildPaginationMeta(page, limit, total),
+    });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { isSafeHttpOrUploadUrl } from "@/lib/security";
+import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const hwSchema = z.object({
   sectionId: z.string().min(1),
@@ -14,22 +15,35 @@ const hwSchema = z.object({
   attachmentUrl: z.string().optional(),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth();
     const schoolId = assertTenantId(session.schoolId);
-
-    const homeworks = await prisma.homework.findMany({
-      where: { schoolId },
-      include: {
-        section: { include: { classLevel: true } },
-        subject: true,
-        teacher: { include: { user: { select: { name: true } } } },
-      },
-      orderBy: { dueDate: "asc" },
+    const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
+      defaultLimit: 50,
+      maxLimit: 300,
     });
+    const where = { schoolId };
 
-    return NextResponse.json({ homeworks });
+    const [total, homeworks] = await Promise.all([
+      prisma.homework.count({ where }),
+      prisma.homework.findMany({
+        where,
+        include: {
+          section: { include: { classLevel: true } },
+          subject: true,
+          teacher: { include: { user: { select: { name: true } } } },
+        },
+        orderBy: { dueDate: "asc" },
+        skip,
+        take: limit,
+      }),
+    ]);
+
+    return NextResponse.json({
+      homeworks,
+      pagination: buildPaginationMeta(page, limit, total),
+    });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

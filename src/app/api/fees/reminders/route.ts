@@ -6,14 +6,19 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import { sendEmail } from "@/lib/mail";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
+import { escapeHtml } from "@/lib/security";
+import { enqueueJob } from "@/lib/queue";
+import { observeApi } from "@/lib/logger";
 
 const reminderSchema = z.object({
   studentId: z.string().min(1).optional(),
-  studentIds: z.array(z.string().min(1)).max(50).optional(),
+  studentIds: z.array(z.string().min(1)).max(200).optional(),
+  asyncMode: z.boolean().optional(),
 });
 
 export async function POST(req: NextRequest) {
-  try {
+  return observeApi({ route: "/api/fees/reminders", method: "POST" }, async () => {
+    try {
     const session = await getSession();
     if (
       !session ||
@@ -37,6 +42,23 @@ export async function POST(req: NextRequest) {
         : [];
     if (ids.length === 0) {
       return NextResponse.json({ error: "Select at least one student." }, { status: 400 });
+    }
+
+    if (parsed.data.asyncMode || ids.length > 25) {
+      const job = await enqueueJob({
+        schoolId,
+        userId: session.userId,
+        type: "BULK_FEE_REMINDERS",
+        payload: { limit: ids.length, studentIds: ids },
+      });
+      return NextResponse.json(
+        {
+          queued: true,
+          jobId: job.id,
+          message: `Queued ${ids.length} fee reminders in background worker.`,
+        },
+        { status: 202 }
+      );
     }
 
     const [school, students, pendingInvoices] = await Promise.all([
@@ -97,7 +119,10 @@ export async function POST(req: NextRequest) {
       const parentName = pUser?.name || "Parent / Guardian";
       const billsListHtml = pendingBills
         .slice(0, 6)
-        .map((b) => `<li><strong>${b.title}</strong> — ₹${b.balance.toLocaleString("en-IN")} (Due: ${b.dueDate})</li>`)
+        .map(
+          (b) =>
+            `<li><strong>${escapeHtml(b.title)}</strong> — ₹${b.balance.toLocaleString("en-IN")} (Due: ${b.dueDate})</li>`
+        )
         .join("");
 
       if (toEmail) {
@@ -106,11 +131,11 @@ export async function POST(req: NextRequest) {
           subject: `Fee Due Reminder: ${stu.firstName} ${stu.lastName} — ₹${totalDue.toLocaleString("en-IN")}`,
           html: `<div style="font-family:sans-serif;max-width:560px;margin:auto;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
             <div style="background:#0f172a;color:#fff;padding:16px 20px;">
-              <h3 style="margin:0;">${schoolName} — Fee Payment Reminder</h3>
+              <h3 style="margin:0;">${escapeHtml(schoolName)} — Fee Payment Reminder</h3>
             </div>
             <div style="padding:20px;color:#1e293b;font-size:14px;line-height:1.5;">
-              <p>Dear <strong>${parentName}</strong>,</p>
-              <p>This is a polite reminder regarding pending school fees for <strong>${stu.firstName} ${stu.lastName}</strong> (${stu.section.classLevel.name}-${stu.section.name}, Adm #${stu.admissionNumber}).</p>
+              <p>Dear <strong>${escapeHtml(parentName)}</strong>,</p>
+              <p>This is a polite reminder regarding pending school fees for <strong>${escapeHtml(stu.firstName)} ${escapeHtml(stu.lastName)}</strong> (${escapeHtml(stu.section.classLevel.name)}-${escapeHtml(stu.section.name)}, Adm #${escapeHtml(stu.admissionNumber)}).</p>
               <p style="font-size:16px;color:#b91c1c;"><strong>Total Balance Due: ₹${totalDue.toLocaleString("en-IN")}</strong></p>
               <ul>${billsListHtml}</ul>
               <p>Please clear the dues via your Parent Portal or at the School Fee Counter at the earliest.</p>
@@ -145,8 +170,9 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ sentCount, skippedCount });
-  } catch (err) {
-    console.error("Send fee reminder error:", err);
-    return NextResponse.json({ error: "Failed to send fee reminders." }, { status: 500 });
-  }
+    } catch (err) {
+      console.error("Send fee reminder error:", err);
+      return NextResponse.json({ error: "Failed to send fee reminders." }, { status: 500 });
+    }
+  });
 }
