@@ -30,7 +30,7 @@ import {
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { MonthlyFeeCalendar } from "@/components/fees/MonthlyFeeCalendar";
 import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
-import { listAcademicYearMonths, toMonthKey, type MonthlyFeeSlot } from "@/lib/fee-schedule";
+import { buildMonthlyFeeSchedule, listAcademicYearMonths, toMonthKey, type MonthlyFeeSlot } from "@/lib/fee-schedule";
 import { formatCurrencyINR, formatDateShort, toSafeCsvCell } from "@/lib/utils";
 
 interface StructureRow {
@@ -336,87 +336,206 @@ export function AccountantFeesClient({
 
   const todayIso = new Date().toISOString().slice(0, 10);
 
-  // Computed Student Dues Map & Full Due Report Dataset
-  const studentDueMap = useMemo(() => {
-    const map = new Map<string, { billed: number; paid: number; due: number; discount: number; fines: number }>();
-    for (const inv of invoices) {
-      if (inv.status === "WAIVED") continue;
-      const prev = map.get(inv.studentId) ?? { billed: 0, paid: 0, due: 0, discount: 0, fines: 0 };
-      prev.billed += inv.totalAmount;
-      prev.paid += inv.paidAmount;
-      prev.discount += inv.discountAmount;
-      prev.fines += inv.lateFeeAmount;
-      prev.due += Math.max(0, inv.totalAmount - inv.paidAmount);
-      map.set(inv.studentId, prev);
-    }
-    return map;
-  }, [invoices]);
+  const currentYearObj = years.find((y) => y.isCurrent) ?? years[0];
 
-  const studentReportRows = useMemo(() => {
-    const invStats = new Map<
+  // Computed Student Dues Map (Combines Generated Invoices + Unbilled Active Session Months)
+  const studentDueMap = useMemo(() => {
+    const invByStu = new Map<string, InvoiceRow[]>();
+    for (const inv of invoices) {
+      const list = invByStu.get(inv.studentId) ?? [];
+      list.push(inv);
+      invByStu.set(inv.studentId, list);
+    }
+
+    const concessionsByStu = new Map<string, ConcessionRow[]>();
+    for (const c of concessions) {
+      const list = concessionsByStu.get(c.studentId) ?? [];
+      list.push(c);
+      concessionsByStu.set(c.studentId, list);
+    }
+
+    const map = new Map<
       string,
       {
         billed: number;
         paid: number;
         due: number;
+        invoiceDue: number;
+        unbilledDue: number;
+        totalSessionFee: number;
+        unbilledMonths: number;
+        paidMonths: number;
+        activeMonths: number;
         discount: number;
         fines: number;
-        pendingCount: number;
-        overdueCount: number;
-        overdueAmount: number;
-        pendingTitles: string[];
       }
     >();
 
+    for (const stu of students) {
+      const stuInvs = invByStu.get(stu.id) ?? [];
+      let billed = 0;
+      let paid = 0;
+      let discount = 0;
+      let fines = 0;
+      let invoiceDue = 0;
+
+      for (const inv of stuInvs) {
+        if (inv.status === "WAIVED") continue;
+        billed += inv.totalAmount;
+        paid += inv.paidAmount;
+        discount += inv.discountAmount;
+        fines += inv.lateFeeAmount;
+        invoiceDue += Math.max(0, inv.totalAmount - inv.paidAmount);
+      }
+
+      const baseMonthly = structures
+        .filter(
+          (s) =>
+            s.classLevelId === stu.classLevelId &&
+            s.frequency === "MONTHLY" &&
+            !(stu.isHostelResident && s.feeHeadName.toLowerCase().includes("transport"))
+        )
+        .reduce((sum, s) => sum + s.amount, 0);
+      const transMonthly = !stu.isHostelResident && stu.transportMonthlyFee > 0 ? stu.transportMonthlyFee : 0;
+      const grossMonthly = baseMonthly + transMonthly;
+      let monthlyDisc = 0;
+      for (const c of concessionsByStu.get(stu.id) ?? []) {
+        if (c.discountType === "PERCENTAGE") {
+          monthlyDisc += (grossMonthly * Math.min(100, Math.max(0, c.discountValue))) / 100;
+        } else {
+          monthlyDisc += Math.max(0, c.discountValue);
+        }
+      }
+      const expectedMonthly = Math.max(0, Math.round((grossMonthly - monthlyDisc) * 100) / 100);
+
+      const sched = buildMonthlyFeeSchedule({
+        academicYearStart: currentYearObj?.startDate ?? "2026-04-01T00:00:00.000Z",
+        admissionDate: stu.admissionDate,
+        expectedMonthlyFee: expectedMonthly,
+        cycleMonths: 12,
+        todayIso,
+        invoices: stuInvs.map((i) => ({
+          id: i.id,
+          invoiceNumber: i.invoiceNumber,
+          title: i.title,
+          dueDate: i.dueDate,
+          totalAmount: i.totalAmount,
+          paidAmount: i.paidAmount,
+          status: i.status,
+        })),
+      });
+
+      const unbilledSlots = sched.months.filter(
+        (m) => !m.isPreAdmission && !m.isBilled && m.unpaidAmount > 0
+      );
+      const unbilledDue = Math.round(unbilledSlots.reduce((s, m) => s + m.unpaidAmount, 0) * 100) / 100;
+
+      map.set(stu.id, {
+        billed: Math.round(billed * 100) / 100,
+        paid: Math.round(paid * 100) / 100,
+        invoiceDue: Math.round(invoiceDue * 100) / 100,
+        unbilledDue,
+        totalSessionFee: Math.round((billed + unbilledDue) * 100) / 100,
+        due: Math.round((invoiceDue + unbilledDue) * 100) / 100,
+        unbilledMonths: unbilledSlots.length,
+        paidMonths: sched.summary.paidMonths,
+        activeMonths: sched.summary.activeMonths,
+        discount: Math.round(discount * 100) / 100,
+        fines: Math.round(fines * 100) / 100,
+      });
+    }
+
+    return map;
+  }, [students, invoices, structures, concessions, currentYearObj, todayIso]);
+
+  const studentReportRows = useMemo(() => {
+    const invByStu = new Map<string, InvoiceRow[]>();
     for (const inv of invoices) {
       if (inv.status === "WAIVED") continue;
       if (reportYearFilter !== "ALL" && inv.academicYearId && inv.academicYearId !== reportYearFilter) continue;
-      const entry = invStats.get(inv.studentId) ?? {
-        billed: 0,
-        paid: 0,
-        due: 0,
-        discount: 0,
-        fines: 0,
-        pendingCount: 0,
-        overdueCount: 0,
-        overdueAmount: 0,
-        pendingTitles: [],
-      };
-      const bal = Math.max(0, inv.totalAmount - inv.paidAmount);
-      entry.billed += inv.totalAmount;
-      entry.paid += inv.paidAmount;
-      entry.discount += inv.discountAmount;
-      entry.fines += inv.lateFeeAmount;
-      entry.due += bal;
-      if (bal > 0 && inv.status !== "PAID") {
-        entry.pendingCount += 1;
-        entry.pendingTitles.push(inv.title);
-        if (inv.dueDate.slice(0, 10) < todayIso || inv.status === "OVERDUE") {
-          entry.overdueCount += 1;
-          entry.overdueAmount += bal;
-        }
-      }
-      invStats.set(inv.studentId, entry);
+      const list = invByStu.get(inv.studentId) ?? [];
+      list.push(inv);
+      invByStu.set(inv.studentId, list);
     }
 
+    const includeCurrentSessionUnbilled =
+      reportYearFilter === "ALL" || reportYearFilter === currentYearObj?.id;
+
     return students.map((stu) => {
-      const s = invStats.get(stu.id) ?? {
-        billed: 0,
-        paid: 0,
-        due: 0,
-        discount: 0,
-        fines: 0,
-        pendingCount: 0,
-        overdueCount: 0,
-        overdueAmount: 0,
-        pendingTitles: [],
-      };
+      const stuInvs = invByStu.get(stu.id) ?? [];
+      let billed = 0;
+      let paid = 0;
+      let discount = 0;
+      let fines = 0;
+      let invoiceDue = 0;
+      let pendingCount = 0;
+      let overdueCount = 0;
+      let overdueAmount = 0;
+      const pendingTitles: string[] = [];
+
+      for (const inv of stuInvs) {
+        const bal = Math.max(0, inv.totalAmount - inv.paidAmount);
+        billed += inv.totalAmount;
+        paid += inv.paidAmount;
+        discount += inv.discountAmount;
+        fines += inv.lateFeeAmount;
+        invoiceDue += bal;
+        if (bal > 0 && inv.status !== "PAID") {
+          pendingCount += 1;
+          pendingTitles.push(inv.title);
+          if (inv.dueDate.slice(0, 10) < todayIso || inv.status === "OVERDUE") {
+            overdueCount += 1;
+            overdueAmount += bal;
+          }
+        }
+      }
+
+      const fullStats = studentDueMap.get(stu.id);
+      const unbilledDue = includeCurrentSessionUnbilled ? (fullStats?.unbilledDue ?? 0) : 0;
+      const unbilledMonths = includeCurrentSessionUnbilled ? (fullStats?.unbilledMonths ?? 0) : 0;
+
+      if (unbilledMonths > 0 && unbilledDue > 0) {
+        pendingCount += unbilledMonths;
+        pendingTitles.push(`${unbilledMonths} unbilled active month(s)`);
+        // Estimate overdue portion of unbilled months up to current month
+        const activeSched = buildMonthlyFeeSchedule({
+          academicYearStart: currentYearObj?.startDate ?? "2026-04-01T00:00:00.000Z",
+          admissionDate: stu.admissionDate,
+          expectedMonthlyFee: unbilledDue / unbilledMonths,
+          cycleMonths: 12,
+          todayIso,
+          invoices: stuInvs.map((i) => ({
+            id: i.id,
+            invoiceNumber: i.invoiceNumber,
+            title: i.title,
+            dueDate: i.dueDate,
+            totalAmount: i.totalAmount,
+            paidAmount: i.paidAmount,
+            status: i.status,
+          })),
+        });
+        for (const slot of activeSched.months) {
+          if (!slot.isPreAdmission && !slot.isBilled && slot.status === "OVERDUE" && slot.unpaidAmount > 0) {
+            overdueCount += 1;
+            overdueAmount += slot.unpaidAmount;
+          }
+        }
+      }
+
       return {
         student: stu,
-        ...s,
+        billed: Math.round((billed + unbilledDue) * 100) / 100,
+        paid: Math.round(paid * 100) / 100,
+        due: Math.round((invoiceDue + unbilledDue) * 100) / 100,
+        discount: Math.round(discount * 100) / 100,
+        fines: Math.round(fines * 100) / 100,
+        pendingCount,
+        overdueCount,
+        overdueAmount: Math.round(overdueAmount * 100) / 100,
+        pendingTitles,
       };
     });
-  }, [students, invoices, todayIso, reportYearFilter]);
+  }, [students, invoices, todayIso, reportYearFilter, currentYearObj, studentDueMap]);
 
   const filteredReportStudents = useMemo(() => {
     const q = reportSearch.trim().toLowerCase();
@@ -574,10 +693,32 @@ export function AccountantFeesClient({
     });
   }, [concessions, studentMetaById, schListClassFilter, schListTypeFilter, schListQuery]);
   const selectedStudentTotals = selectedStudent
-    ? studentDueMap.get(selectedStudent.id) ?? { billed: 0, paid: 0, due: 0, discount: 0, fines: 0 }
-    : { billed: 0, paid: 0, due: 0, discount: 0, fines: 0 };
-
-  const currentYearObj = years.find((y) => y.isCurrent) ?? years[0];
+    ? studentDueMap.get(selectedStudent.id) ?? {
+        billed: 0,
+        paid: 0,
+        due: 0,
+        invoiceDue: 0,
+        unbilledDue: 0,
+        totalSessionFee: 0,
+        unbilledMonths: 0,
+        paidMonths: 0,
+        activeMonths: 12,
+        discount: 0,
+        fines: 0,
+      }
+    : {
+        billed: 0,
+        paid: 0,
+        due: 0,
+        invoiceDue: 0,
+        unbilledDue: 0,
+        totalSessionFee: 0,
+        unbilledMonths: 0,
+        paidMonths: 0,
+        activeMonths: 12,
+        discount: 0,
+        fines: 0,
+      };
 
   // Compute Selected Student's Class Full Academic Year Fee Plan (prorated by admissionDate joining month)
   const selectedStudentAnnualPlan = useMemo(() => {
@@ -1798,7 +1939,7 @@ export function AccountantFeesClient({
                           <span className="text-sm font-bold text-slate-900">{stu.fullName}</span>
                           {totals.due > 0 ? (
                             <Badge variant="danger">Due {formatCurrencyINR(totals.due)}</Badge>
-                          ) : totals.billed > 0 ? (
+                          ) : totals.paid > 0 ? (
                             <Badge variant="success">Paid</Badge>
                           ) : (
                             <Badge variant="outline">No Bills</Badge>
@@ -1869,10 +2010,10 @@ export function AccountantFeesClient({
                       <div className="flex flex-wrap gap-2">
                         {selectedStudentPendingInvoices.length > 0 && (
                           <Button size="sm" onClick={openCollectAllModal}>
-                            <CreditCard className="h-3.5 w-3.5" /> Pay All Pending ({formatCurrencyINR(selectedStudentTotals.due)})
+                            <CreditCard className="h-3.5 w-3.5" /> Pay Billed Pending ({formatCurrencyINR(selectedStudentTotals.invoiceDue)})
                           </Button>
                         )}
-                        {selectedStudentTotals.due > 0 && (
+                        {selectedStudentTotals.invoiceDue > 0 && (
                           <Button
                             size="sm"
                             variant="outline"
@@ -1909,12 +2050,21 @@ export function AccountantFeesClient({
 
                     <div className="grid gap-3 sm:grid-cols-4">
                       <div className="rounded-lg bg-slate-50 p-3 border border-slate-100">
-                        <p className="text-[11px] font-medium text-slate-500">Total Billed (Net)</p>
-                        <p className="text-lg font-bold text-slate-900">{formatCurrencyINR(selectedStudentTotals.billed)}</p>
+                        <p className="text-[11px] font-medium text-slate-500">Session Total (Net)</p>
+                        <p className="text-lg font-bold text-slate-900">{formatCurrencyINR(selectedStudentTotals.totalSessionFee)}</p>
+                        <p className="text-[10px] text-slate-500 mt-0.5">
+                          Billed: {formatCurrencyINR(selectedStudentTotals.billed)}
+                          {selectedStudentTotals.unbilledDue > 0
+                            ? ` · Unbilled (${selectedStudentTotals.unbilledMonths} mo): ${formatCurrencyINR(selectedStudentTotals.unbilledDue)}`
+                            : ""}
+                        </p>
                       </div>
                       <div className="rounded-lg bg-emerald-50 p-3 border border-emerald-100">
                         <p className="text-[11px] font-medium text-emerald-700">Total Paid</p>
                         <p className="text-lg font-bold text-emerald-800">{formatCurrencyINR(selectedStudentTotals.paid)}</p>
+                        <p className="text-[10px] text-emerald-700 mt-0.5">
+                          {selectedStudentTotals.paidMonths} / {selectedStudentTotals.activeMonths} active mo paid
+                        </p>
                       </div>
                       <div className="rounded-lg bg-blue-50 p-3 border border-blue-100">
                         <p className="text-[11px] font-medium text-blue-700">Scholarship / Fines</p>
@@ -1925,6 +2075,16 @@ export function AccountantFeesClient({
                       <div className="rounded-lg bg-red-50 p-3 border border-red-100">
                         <p className="text-[11px] font-medium text-red-700">Balance Due Now</p>
                         <p className="text-lg font-bold text-red-700">{formatCurrencyINR(selectedStudentTotals.due)}</p>
+                        {selectedStudentTotals.due > 0 && (
+                          <p className="text-[10px] text-red-700 mt-0.5">
+                            {selectedStudentTotals.invoiceDue > 0
+                              ? `Billed Due: ${formatCurrencyINR(selectedStudentTotals.invoiceDue)}`
+                              : "Billed Due: ₹0"}
+                            {selectedStudentTotals.unbilledDue > 0
+                              ? ` · Unbilled (${selectedStudentTotals.unbilledMonths} mo): ${formatCurrencyINR(selectedStudentTotals.unbilledDue)}`
+                              : ""}
+                          </p>
+                        )}
                       </div>
                     </div>
 
