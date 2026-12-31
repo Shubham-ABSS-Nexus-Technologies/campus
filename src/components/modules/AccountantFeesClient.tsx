@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Award,
@@ -175,6 +176,7 @@ export function AccountantFeesClient({
     modeBreakdown: Record<string, number>;
   };
 }) {
+  const router = useRouter();
   const [tab, setTab] = useState<"lookup" | "structures" | "scholarships" | "invoices" | "collections" | "reports" | "bill-format">("lookup");
   const [structures, setStructures] = useState(initialStructures);
   const [feeHeads, setFeeHeads] = useState(initialFeeHeads);
@@ -1641,10 +1643,13 @@ export function AccountantFeesClient({
         : [...prev, { id: data.feeHead.id, name: data.feeHead.name, description: data.feeHead.description ?? "", isOptional: Boolean(data.feeHead.isOptional) }];
     });
     setSelectedBulkHeads((prev) => (prev.includes(data.feeHead.id) ? prev : [...prev, data.feeHead.id]));
-    setStructForm((prev) => ({ ...prev, feeHeadId: prev.feeHeadId || data.feeHead.id }));
+    setStructForm((prev) => ({ ...prev, feeHeadId: data.feeHead.id }));
     setNewHeadName("");
     setNewHeadDesc("");
-    setMsg(`Fee Head "${data.feeHead.name}" saved!`);
+    const headMsg = `Fee Head "${data.feeHead.name}" saved!`;
+    setMsg(headMsg);
+    showTopToast("success", headMsg);
+    router.refresh();
   }
 
   async function handleDeleteFeeHead(id: string) {
@@ -1662,6 +1667,12 @@ export function AccountantFeesClient({
 
   async function handleSaveStructure(e: React.FormEvent) {
     e.preventDefault();
+    if (!structForm.feeHeadId) {
+      const err = "Please create/select a Fee Category in Step 1 first.";
+      setErrMsg(err);
+      showTopToast("error", err);
+      return;
+    }
     setStructBusy(true);
     setErrMsg("");
     setMsg("");
@@ -1671,7 +1682,7 @@ export function AccountantFeesClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(structForm),
       });
-      const d = await res.json();
+      const d = await res.json().catch(() => ({}));
       if (res.ok) {
         const savedList: Array<{
           id: string;
@@ -1729,11 +1740,16 @@ export function AccountantFeesClient({
             : "Class fee structure saved & audit-logged.";
         setMsg(successMsg);
         showTopToast("success", successMsg);
+        router.refresh();
       } else {
         const err = typeof d.error === "string" ? d.error : "Failed to save fee structure.";
         setErrMsg(err);
         showTopToast("error", err);
       }
+    } catch {
+      const err = "Network error while saving fee structure.";
+      setErrMsg(err);
+      showTopToast("error", err);
     } finally {
       setStructBusy(false);
     }
@@ -1744,6 +1760,8 @@ export function AccountantFeesClient({
     if (res.ok) {
       setStructures((prev) => prev.filter((s) => s.id !== id));
       setMsg("Fee structure rule removed.");
+      showTopToast("success", "Fee structure rule removed.");
+      router.refresh();
     }
   }
 

@@ -6,7 +6,7 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 
 const structureSchema = z.object({
-  academicYearId: z.string().min(1),
+  academicYearId: z.string().optional(),
   classLevelId: z.string().min(1),
   feeHeadId: z.string().min(1),
   amount: z.coerce.number().positive(),
@@ -60,21 +60,32 @@ export async function POST(req: NextRequest) {
     const schoolId = assertTenantId(session.schoolId);
     const parsed = structureSchema.safeParse(await req.json());
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+      return NextResponse.json(
+        { error: "Please select a valid fee category and enter an amount greater than 0." },
+        { status: 400 }
+      );
     }
 
-    const { academicYearId, classLevelId, feeHeadId, amount, frequency, dueDayOfMonth, lateFeePerDay, maxLateFee } =
+    const { classLevelId, feeHeadId, amount, frequency, dueDayOfMonth, lateFeePerDay, maxLateFee } =
       parsed.data;
 
-    const [academicYear, feeHead] = await Promise.all([
-      prisma.academicYear.findFirst({ where: { id: academicYearId, schoolId }, select: { id: true } }),
+    const [requestedYear, fallbackYear, feeHead] = await Promise.all([
+      parsed.data.academicYearId
+        ? prisma.academicYear.findFirst({ where: { id: parsed.data.academicYearId, schoolId }, select: { id: true } })
+        : Promise.resolve(null),
+      prisma.academicYear.findFirst({
+        where: { schoolId },
+        orderBy: [{ isCurrent: "desc" }, { startDate: "desc" }],
+        select: { id: true },
+      }),
       prisma.feeHead.findFirst({ where: { id: feeHeadId, schoolId }, select: { id: true, name: true } }),
     ]);
+    const academicYear = requestedYear ?? fallbackYear;
     if (!academicYear) {
-      return NextResponse.json({ error: "Academic year not found" }, { status: 404 });
+      return NextResponse.json({ error: "No active academic year found for this school." }, { status: 404 });
     }
     if (!feeHead) {
-      return NextResponse.json({ error: "Fee category not found" }, { status: 404 });
+      return NextResponse.json({ error: "Fee category not found." }, { status: 404 });
     }
 
     if (classLevelId === "ALL") {
@@ -90,13 +101,14 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const structures = await prisma.$transaction(
-        classLevels.map((cls) =>
-          prisma.feeStructure.upsert({
+      const structures = await prisma.$transaction(async (tx) => {
+        const saved = [];
+        for (const cls of classLevels) {
+          const item = await tx.feeStructure.upsert({
             where: {
               schoolId_academicYearId_classLevelId_feeHeadId: {
                 schoolId,
-                academicYearId,
+                academicYearId: academicYear.id,
                 classLevelId: cls.id,
                 feeHeadId,
               },
@@ -104,7 +116,7 @@ export async function POST(req: NextRequest) {
             update: { amount, frequency, dueDayOfMonth, lateFeePerDay, maxLateFee },
             create: {
               schoolId,
-              academicYearId,
+              academicYearId: academicYear.id,
               classLevelId: cls.id,
               feeHeadId,
               amount,
@@ -117,9 +129,11 @@ export async function POST(req: NextRequest) {
               classLevel: { select: { name: true } },
               feeHead: { select: { name: true } },
             },
-          })
-        )
-      );
+          });
+          saved.push(item);
+        }
+        return saved;
+      });
 
       await recordAuditLog({
         schoolId,
@@ -127,7 +141,11 @@ export async function POST(req: NextRequest) {
         action: "UPDATE",
         entityType: "FEE_STRUCTURE",
         entityId: structures[0].id,
-        newData: { ...parsed.data, appliedClassCount: structures.length },
+        newData: {
+          ...parsed.data,
+          academicYearId: academicYear.id,
+          appliedClassCount: structures.length,
+        },
       });
 
       return NextResponse.json(
@@ -141,14 +159,14 @@ export async function POST(req: NextRequest) {
       select: { id: true },
     });
     if (!classLevel) {
-      return NextResponse.json({ error: "Class level not found" }, { status: 404 });
+      return NextResponse.json({ error: "Class level not found." }, { status: 404 });
     }
 
     const structure = await prisma.feeStructure.upsert({
       where: {
         schoolId_academicYearId_classLevelId_feeHeadId: {
           schoolId,
-          academicYearId,
+          academicYearId: academicYear.id,
           classLevelId,
           feeHeadId,
         },
@@ -156,7 +174,7 @@ export async function POST(req: NextRequest) {
       update: { amount, frequency, dueDayOfMonth, lateFeePerDay, maxLateFee },
       create: {
         schoolId,
-        academicYearId,
+        academicYearId: academicYear.id,
         classLevelId,
         feeHeadId,
         amount,
@@ -177,12 +195,16 @@ export async function POST(req: NextRequest) {
       action: "UPDATE",
       entityType: "FEE_STRUCTURE",
       entityId: structure.id,
-      newData: parsed.data,
+      newData: { ...parsed.data, academicYearId: academicYear.id },
     });
 
     return NextResponse.json({ structure, structures: [structure], appliedCount: 1 }, { status: 201 });
-  } catch {
-    return NextResponse.json({ error: "Failed to save fee structure" }, { status: 400 });
+  } catch (err) {
+    console.error("POST /api/fees/structures error:", err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to save fee structure" },
+      { status: 400 }
+    );
   }
 }
 
