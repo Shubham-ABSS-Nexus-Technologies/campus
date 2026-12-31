@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Trash2, Plus, CheckCircle2, Wand2, ShieldAlert, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
+import { ModalPortal } from "@/components/ui/ScreenModal";
 
 interface YearItem {
   id: string;
@@ -633,8 +634,9 @@ export function AcademicsManagerClient({
       )}
 
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+          <div className="my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600 border border-red-100">
@@ -728,6 +730,7 @@ export function AcademicsManagerClient({
             )}
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

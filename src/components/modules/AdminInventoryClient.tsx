@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { AlertTriangle, Download, Edit3, Layers, Minus, Package, Plus, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Download, Edit3, Layers, Minus, Package, Plus, Search, Trash2 } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { ScreenModal } from "@/components/ui/ScreenModal";
 import { toSafeCsvCell } from "@/lib/utils";
 
 export interface InventoryRow {
@@ -183,26 +184,33 @@ export function AdminInventoryClient({ initialItems }: { initialItems: Inventory
         </Card>
       </div>
 
-      {editing && (
-        <Card className="border-2 border-indigo-200 bg-indigo-50/40">
-          <CardHeader className="flex-row items-center justify-between">
-            <CardTitle className="text-base">Edit Asset: {editing.name}</CardTitle>
-            <button type="button" onClick={() => setEditing(null)} className="text-slate-500">
-              <X className="h-4 w-4" />
-            </button>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={saveEdit} className="grid gap-3 sm:grid-cols-4">
+      <ScreenModal
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title={`Edit Asset: ${editing?.name ?? ""}`}
+        subtitle={editing?.category}
+        maxWidthClass="max-w-md"
+      >
+        {editing && (
+          <form onSubmit={saveEdit} className="space-y-3">
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Asset Name</label>
               <Input
                 required
                 value={editing.name}
                 onChange={(e) => setEditing({ ...editing, name: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Category</label>
               <Input
                 required
                 value={editing.category}
                 onChange={(e) => setEditing({ ...editing, category: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Quantity</label>
               <Input
                 type="number"
                 min={0}
@@ -210,13 +218,18 @@ export function AdminInventoryClient({ initialItems }: { initialItems: Inventory
                 value={editing.quantity}
                 onChange={(e) => setEditing({ ...editing, quantity: Number(e.target.value) || 0 })}
               />
-              <Button type="submit" disabled={saving}>
-                Save Changes
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button type="button" variant="outline" onClick={() => setEditing(null)}>
+                Cancel
               </Button>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+              <Button type="submit" disabled={saving}>
+                {saving ? "Saving..." : "Save Changes"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </ScreenModal>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">

@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { FileBadge, Printer, QrCode, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
+import { ModalPortal } from "@/components/ui/ScreenModal";
 
 interface CertRow {
   id: string;
@@ -84,8 +85,9 @@ export function CertificatesClient({
       </Card>
 
       {preview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 print:bg-white print:p-0">
-          <div className="w-full max-w-lg rounded-xl bg-white p-8 shadow-2xl border-2 border-slate-800 space-y-5 print:shadow-none">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4 overflow-y-auto print:bg-white print:p-0">
+          <div className="my-auto w-full max-w-lg rounded-xl bg-white p-8 shadow-2xl border-2 border-slate-800 space-y-5 print:shadow-none">
             <div className="flex justify-between items-center print:hidden">
               <span className="text-xs font-bold uppercase text-slate-500">Document Preview</span>
               <div className="flex gap-2">
@@ -135,6 +137,7 @@ export function CertificatesClient({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

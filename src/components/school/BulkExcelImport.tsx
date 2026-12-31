@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
+import { ModalPortal } from "@/components/ui/ScreenModal";
 import type { BulkImportType } from "@/lib/excel-import";
 
 interface FailureRow {
@@ -151,8 +152,9 @@ export function BulkExcelImport({ type }: { type: BulkImportType }) {
       </Button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <div className="relative w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto backdrop-blur-xs">
+          <div className="relative my-auto w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -360,6 +362,7 @@ export function BulkExcelImport({ type }: { type: BulkImportType }) {
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </>
   );

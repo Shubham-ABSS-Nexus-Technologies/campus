@@ -7,6 +7,7 @@ import { MonthlyFeeCalendar } from "@/components/fees/MonthlyFeeCalendar";
 import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
 import type { MonthlyFeeSlot } from "@/lib/fee-schedule";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
+import { ModalPortal } from "@/components/ui/ScreenModal";
 
 interface InvoiceRow {
   id: string;
@@ -492,8 +493,9 @@ export function StudentFeesClient({
       )}
 
       {counterModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
-          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-3 sm:p-4 overflow-y-auto">
+          <div className="my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-bold text-slate-900">Pay Selected Due Fee</h3>
@@ -517,6 +519,7 @@ export function StudentFeesClient({
             </Button>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {activeReceipt && <FeeReceiptModal receipt={activeReceipt} onClose={() => setActiveReceipt(null)} />}

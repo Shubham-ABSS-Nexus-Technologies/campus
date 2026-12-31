@@ -7,6 +7,7 @@ import { StudentTabs } from "@/components/student/StudentTabs";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
 import { FileUploadButton } from "@/components/ui/FileUploadButton";
 import { showTopToast } from "@/lib/toast";
+import { ModalPortal } from "@/components/ui/ScreenModal";
 
 interface HomeworkRow {
   id: string;
@@ -313,8 +314,9 @@ export function TeacherAssignmentsClient({
       )}
 
       {editingHw && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-3">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+          <div className="my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl space-y-3">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <h3 className="text-base font-bold text-slate-900">Edit Homework</h3>
               <button
@@ -361,6 +363,7 @@ export function TeacherAssignmentsClient({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {activeTab === "grading" && (

@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Briefcase, Building2, Download, Edit3, Plus, Search, Trash2, Users, X } from "lucide-react";
+import { Briefcase, Building2, Download, Edit3, Plus, Search, Trash2, Users } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { ScreenModal } from "@/components/ui/ScreenModal";
 
 interface ApplicationRow {
   id: string;
@@ -324,49 +325,67 @@ export function TpoPlacementsClient({
       </Card>
 
       {/* Edit Drive Modal */}
-      {editingDrive && (
-        <Card className="border-2 border-indigo-200 bg-indigo-50/40">
-          <CardHeader className="flex-row items-center justify-between">
-            <CardTitle className="text-base">Edit Drive: {editingDrive.companyName}</CardTitle>
-            <button type="button" onClick={() => setEditingDrive(null)} className="text-slate-500">
-              <X className="h-4 w-4" />
-            </button>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={saveEditDrive} className="grid gap-3 sm:grid-cols-3">
+      <ScreenModal
+        open={Boolean(editingDrive)}
+        onClose={() => setEditingDrive(null)}
+        title={`Edit Drive: ${editingDrive?.companyName ?? ""}`}
+        subtitle={editingDrive?.roleTitle}
+        maxWidthClass="max-w-lg"
+      >
+        {editingDrive && (
+          <form onSubmit={saveEditDrive} className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Company Name</label>
               <Input
                 required
                 value={editingDrive.companyName}
                 onChange={(e) => setEditingDrive({ ...editingDrive, companyName: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Role Title</label>
               <Input
                 required
                 value={editingDrive.roleTitle}
                 onChange={(e) => setEditingDrive({ ...editingDrive, roleTitle: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Package (CTC)</label>
               <Input
                 required
                 value={editingDrive.packageText}
                 onChange={(e) => setEditingDrive({ ...editingDrive, packageText: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Eligibility</label>
               <Input
                 required
                 value={editingDrive.eligibility}
                 onChange={(e) => setEditingDrive({ ...editingDrive, eligibility: e.target.value })}
               />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-xs font-semibold text-slate-600">Application Deadline</label>
               <Input
                 type="date"
                 required
                 value={editingDrive.deadline}
                 onChange={(e) => setEditingDrive({ ...editingDrive, deadline: e.target.value })}
               />
-              <Button type="submit" disabled={busy}>
-                Save Drive
+            </div>
+            <div className="sm:col-span-2 flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button type="button" variant="outline" onClick={() => setEditingDrive(null)}>
+                Cancel
               </Button>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+              <Button type="submit" disabled={busy}>
+                {busy ? "Saving..." : "Save Drive"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </ScreenModal>
 
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">

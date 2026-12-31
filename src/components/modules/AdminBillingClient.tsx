@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Check, CreditCard, Printer, Receipt, ShieldCheck, Sparkles, X } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
+import { ModalPortal } from "@/components/ui/ScreenModal";
 import {
   calculateSubscriptionAmount,
   COLLEGE_PLAN_MATRIX,
@@ -244,8 +245,9 @@ export function AdminBillingClient({
 
       {/* Confirmation & GST Modal */}
       {confirmModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4">
-          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/60 p-3 sm:p-4 overflow-y-auto">
+          <div className="my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-5 w-5 text-red-600" />
@@ -298,12 +300,14 @@ export function AdminBillingClient({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Printable Subscription Tax Invoice Modal */}
       {printInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4">
-          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/60 p-3 sm:p-4 overflow-y-auto print:bg-white print:p-0">
+          <div className="my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between border-b border-slate-200 pb-3">
               <div>
                 <p className="text-xs font-bold uppercase text-red-600">CampusCore Tax Invoice</p>
@@ -347,6 +351,7 @@ export function AdminBillingClient({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Subscription Invoice History */}

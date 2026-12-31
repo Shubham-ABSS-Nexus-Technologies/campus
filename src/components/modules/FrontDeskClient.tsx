@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { ModalPortal, ScreenModal } from "@/components/ui/ScreenModal";
 
 interface VisitorRow {
   id: string;
@@ -276,53 +277,72 @@ export function FrontDeskClient({
       </Card>
 
       {/* Edit Modal */}
-      {editing && (
-        <Card className="border-2 border-indigo-200 bg-indigo-50/40">
-          <CardHeader className="flex-row items-center justify-between">
-            <CardTitle className="text-base">Edit Visitor Entry: {editing.visitorName}</CardTitle>
-            <button type="button" onClick={() => setEditing(null)} className="text-slate-500">
-              <X className="h-4 w-4" />
-            </button>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={saveEdit} className="grid gap-3 sm:grid-cols-6">
+      <ScreenModal
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title={`Edit Visitor Entry: ${editing?.visitorName ?? ""}`}
+        subtitle={editing?.phone}
+        maxWidthClass="max-w-lg"
+      >
+        {editing && (
+          <form onSubmit={saveEdit} className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Visitor Name</label>
               <Input
                 required
                 value={editing.visitorName}
                 onChange={(e) => setEditing({ ...editing, visitorName: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Phone</label>
               <Input
                 required
                 value={editing.phone}
                 onChange={(e) => setEditing({ ...editing, phone: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Purpose</label>
               <Input
                 required
                 value={editing.purpose}
                 onChange={(e) => setEditing({ ...editing, purpose: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Person to Meet</label>
               <Input
                 required
                 value={editing.personToMeet}
                 onChange={(e) => setEditing({ ...editing, personToMeet: e.target.value })}
               />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-xs font-semibold text-slate-600">Notes</label>
               <Input
                 placeholder="Notes"
                 value={editing.notes}
                 onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
               />
-              <Button type="submit" disabled={busy}>
-                Save Changes
+            </div>
+            <div className="sm:col-span-2 flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button type="button" variant="outline" onClick={() => setEditing(null)}>
+                Cancel
               </Button>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+              <Button type="submit" disabled={busy}>
+                {busy ? "Saving..." : "Save Changes"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </ScreenModal>
 
       {/* Printable Visitor Badge Preview */}
       {badgePass && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4">
-          <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl border-2 border-slate-900">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/60 p-3 sm:p-4 overflow-y-auto print:bg-white print:p-0">
+            <div className="my-auto w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-2xl border-2 border-slate-900">
             <div className="flex items-start justify-between border-b border-slate-200 pb-3">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-red-600">Visitor Gate Badge</p>
@@ -374,7 +394,8 @@ export function FrontDeskClient({
               </Button>
             </div>
           </div>
-        </div>
+          </div>
+        </ModalPortal>
       )}
 
       {/* Register + Filters */}

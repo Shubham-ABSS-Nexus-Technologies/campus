@@ -7,6 +7,7 @@ import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge 
 import { StudentExcelImportBox } from "./StudentExcelImportBox";
 import { showTopToast } from "@/lib/toast";
 import { useDebounce } from "@/hooks/useDebounce";
+import { ModalPortal } from "@/components/ui/ScreenModal";
 
 interface EnquiryRow {
   id: string;
@@ -426,8 +427,9 @@ export function AdmissionsDirectoryClient({
           </Card>
 
           {editingStudent && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-              <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4">
+            <ModalPortal>
+            <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+              <div className="my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <div>
                     <h3 className="text-base font-bold text-slate-900">Quick Edit Student</h3>
@@ -523,6 +525,7 @@ export function AdmissionsDirectoryClient({
                 </div>
               </div>
             </div>
+            </ModalPortal>
           )}
         </div>
       )}

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Briefcase, CheckCircle2, MapPin, Send, X } from "lucide-react";
+import { ModalPortal } from "@/components/ui/ScreenModal";
 
 export interface PublicJobItem {
   id: string;
@@ -89,8 +90,9 @@ export function JobsClient({ jobs }: { jobs: PublicJobItem[] }) {
       </div>
 
       {selectedRole && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4 overflow-y-auto">
+          <div className="my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">Apply: {selectedRole}</h3>
               <button type="button" onClick={() => setSelectedRole(null)} className="rounded p-1 text-slate-500 hover:bg-slate-100 cursor-pointer">
@@ -124,6 +126,7 @@ export function JobsClient({ jobs }: { jobs: PublicJobItem[] }) {
             )}
           </div>
         </div>
+        </ModalPortal>
       )}
     </>
   );

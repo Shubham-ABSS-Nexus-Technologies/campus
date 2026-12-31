@@ -12,9 +12,9 @@ import {
   RefreshCw,
   Search,
   Trash2,
-  X,
 } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { ScreenModal } from "@/components/ui/ScreenModal";
 import { formatCurrencyINR } from "@/lib/utils";
 
 interface BookRow {
@@ -449,56 +449,72 @@ export function AdminLibraryClient({
       </div>
 
       {/* Edit Book Modal */}
-      {editingBook && (
-        <Card className="border-2 border-indigo-200 bg-indigo-50/40">
-          <CardHeader className="flex-row items-center justify-between">
-            <CardTitle className="text-base">Edit Book: {editingBook.title}</CardTitle>
-            <button type="button" onClick={() => setEditingBook(null)} className="text-slate-500 hover:text-slate-800">
-              <X className="h-4 w-4" />
-            </button>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={saveEditBook} className="grid gap-3 sm:grid-cols-5">
+      <ScreenModal
+        open={Boolean(editingBook)}
+        onClose={() => setEditingBook(null)}
+        title={`Edit Book: ${editingBook?.title ?? ""}`}
+        subtitle={editingBook ? `ISBN ${editingBook.isbn} · ${editingBook.author}` : undefined}
+        maxWidthClass="max-w-lg"
+      >
+        {editingBook && (
+          <form onSubmit={saveEditBook} className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-semibold text-slate-600">ISBN</label>
               <Input
                 value={editingBook.isbn}
                 required
                 placeholder="ISBN"
                 onChange={(e) => setEditingBook({ ...editingBook, isbn: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Title</label>
               <Input
                 value={editingBook.title}
                 required
                 placeholder="Title"
                 onChange={(e) => setEditingBook({ ...editingBook, title: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Author</label>
               <Input
                 value={editingBook.author}
                 required
                 placeholder="Author"
                 onChange={(e) => setEditingBook({ ...editingBook, author: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Category</label>
               <Input
                 value={editingBook.category}
                 required
                 placeholder="Category"
                 onChange={(e) => setEditingBook({ ...editingBook, category: e.target.value })}
               />
-              <div className="flex gap-2">
-                <Input
-                  type="number"
-                  min={1}
-                  required
-                  value={editingBook.totalCopies}
-                  onChange={(e) => setEditingBook({ ...editingBook, totalCopies: Number(e.target.value) || 1 })}
-                />
-                <Button type="submit" disabled={busy}>
-                  Save
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-xs font-semibold text-slate-600">Total Copies</label>
+              <Input
+                type="number"
+                min={1}
+                required
+                value={editingBook.totalCopies}
+                onChange={(e) => setEditingBook({ ...editingBook, totalCopies: Number(e.target.value) || 1 })}
+              />
+            </div>
+            <div className="sm:col-span-2 flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button type="button" variant="outline" onClick={() => setEditingBook(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {busy ? "Saving..." : "Save Changes"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </ScreenModal>
 
       {/* Catalog Search + Grid */}
       <Card>

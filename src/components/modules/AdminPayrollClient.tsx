@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Wallet, Printer, X } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Badge } from "@/components/ui/primitives";
+import { ModalPortal } from "@/components/ui/ScreenModal";
 import { formatCurrencyINR } from "@/lib/utils";
 
 interface PayrollRow {
@@ -126,8 +127,9 @@ export function AdminPayrollClient({
       </Card>
 
       {slip && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 print:bg-white print:p-0">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl space-y-4 print:shadow-none">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4 overflow-y-auto print:bg-white print:p-0">
+          <div className="my-auto w-full max-w-md rounded-xl bg-white p-6 shadow-2xl space-y-4 print:shadow-none">
             <div className="flex justify-between items-center print:hidden">
               <h3 className="font-bold text-slate-900">Salary Slip ({slip.month})</h3>
               <div className="flex gap-2">
@@ -152,6 +154,7 @@ export function AdminPayrollClient({
             <Badge variant="success">PAID</Badge>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

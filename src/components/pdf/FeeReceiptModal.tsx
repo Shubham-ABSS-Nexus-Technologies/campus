@@ -3,6 +3,7 @@
 import React from "react";
 import { Printer, X, CheckCircle2, Eye } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
+import { ModalPortal } from "@/components/ui/ScreenModal";
 import { formatCurrencyINR, formatDateShort } from "@/lib/utils";
 
 export interface SchoolBillFormatProps {
@@ -53,7 +54,8 @@ export function FeeReceiptModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4 overflow-y-auto print:bg-white print:p-0">
+    <ModalPortal>
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-3 sm:p-4 overflow-y-auto print:bg-white print:p-0">
       <div className="relative w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-xl bg-white shadow-2xl border border-slate-200 print:max-h-none print:overflow-visible print:shadow-none print:border-0 my-auto">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 sm:px-6 py-3 sm:py-4 print:hidden bg-white sticky top-0 z-10">
           <h3 className="font-bold text-slate-900">
@@ -243,5 +245,6 @@ export function FeeReceiptModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

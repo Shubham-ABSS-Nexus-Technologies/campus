@@ -3,6 +3,7 @@
 import React from "react";
 import { Printer, X, Award } from "lucide-react";
 import { Button, Badge } from "@/components/ui/primitives";
+import { ModalPortal } from "@/components/ui/ScreenModal";
 
 export interface ReportCardData {
   schoolName: string;
@@ -42,8 +43,9 @@ export function NepReportCardModal({
   onClose: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto print:bg-white print:p-0">
-      <div className="w-full max-w-2xl rounded-xl bg-white shadow-2xl border border-slate-200 overflow-hidden print:shadow-none print:border-0">
+    <ModalPortal>
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4 overflow-y-auto print:bg-white print:p-0">
+      <div className="my-auto w-full max-w-2xl rounded-xl bg-white shadow-2xl border border-slate-200 overflow-hidden print:shadow-none print:border-0">
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 print:hidden">
           <h3 className="font-bold text-slate-900">NEP 2020 Holistic Progress Card</h3>
           <div className="flex items-center gap-2">
@@ -143,5 +145,6 @@ export function NepReportCardModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

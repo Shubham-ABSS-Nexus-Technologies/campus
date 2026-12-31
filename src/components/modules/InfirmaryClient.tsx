@@ -12,9 +12,9 @@ import {
   Search,
   ShieldCheck,
   Trash2,
-  X,
 } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { ScreenModal } from "@/components/ui/ScreenModal";
 
 interface StudentMedicalMeta {
   id: string;
@@ -322,38 +322,50 @@ export function InfirmaryClient({
       </div>
 
       {/* Edit Modal */}
-      {editing && (
-        <Card className="border-2 border-indigo-200 bg-indigo-50/40">
-          <CardHeader className="flex-row items-center justify-between">
-            <CardTitle className="text-base">Edit Medical Record: {editing.studentName}</CardTitle>
-            <button type="button" onClick={() => setEditing(null)} className="text-slate-500">
-              <X className="h-4 w-4" />
-            </button>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={saveEdit} className="grid gap-3 sm:grid-cols-4">
+      <ScreenModal
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title={`Edit Medical Record: ${editing?.studentName ?? ""}`}
+        subtitle={editing ? `${editing.className} · ${editing.visitDate}` : undefined}
+        maxWidthClass="max-w-md"
+      >
+        {editing && (
+          <form onSubmit={saveEdit} className="space-y-3">
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Symptoms / Reason</label>
               <Input
                 required
                 value={editing.symptoms}
                 onChange={(e) => setEditing({ ...editing, symptoms: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Treatment / First Aid</label>
               <Input
                 required
                 value={editing.treatment}
                 onChange={(e) => setEditing({ ...editing, treatment: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">Confidential Notes</label>
               <Input
                 placeholder="Confidential Notes"
                 value={editing.notes}
                 onChange={(e) => setEditing({ ...editing, notes: e.target.value })}
               />
-              <Button type="submit" disabled={busy}>
-                Save Changes
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button type="button" variant="outline" onClick={() => setEditing(null)}>
+                Cancel
               </Button>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+              <Button type="submit" disabled={busy}>
+                {busy ? "Saving..." : "Save Changes"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </ScreenModal>
 
       {/* Infirmary Log */}
       <Card>
