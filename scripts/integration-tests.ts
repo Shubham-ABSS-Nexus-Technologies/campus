@@ -1024,6 +1024,7 @@ async function main() {
     for (const relPath of [
       "src/app/api/support/route.ts",
       "src/app/api/public/demo-lead/route.ts",
+      "src/app/api/auth/demo-unlock/route.ts",
     ]) {
       const src = fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
       assert.ok(src.includes("verifyTurnstileToken"));

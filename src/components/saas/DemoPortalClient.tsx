@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
   Building2,
@@ -21,6 +21,7 @@ import {
   Users,
 } from "lucide-react";
 import { ScrollReveal } from "@/components/marketing/MotionPrimitives";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 
 const DEMO_ROLES = [
   {
@@ -112,6 +113,9 @@ export function DemoPortalClient({
   const [schoolName, setSchoolName] = useState("");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const handleTurnstileToken = useCallback((t: string) => setTurnstileToken(t), []);
 
   useEffect(() => {
     if (initialUnlocked) return;
@@ -168,13 +172,16 @@ export function DemoPortalClient({
           schoolName: schoolName.trim(),
           phone: normalizedPhone,
           code: code.trim(),
+          turnstileToken,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.unlocked) {
         setError(data.error ?? "Unable to unlock sandbox. Please check your details.");
+        setTurnstileReset((n) => n + 1);
         return;
       }
+      setTurnstileToken("");
       setUnlocked(true);
     } catch {
       setError("Network error while unlocking sandbox.");
@@ -400,6 +407,12 @@ export function DemoPortalClient({
                         />
                       </div>
                     </div>
+
+                    <TurnstileWidget
+                      action="demo-unlock"
+                      onToken={handleTurnstileToken}
+                      resetCounter={turnstileReset}
+                    />
 
                     <button
                       type="submit"

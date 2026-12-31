@@ -4,19 +4,22 @@ import { prisma } from "@/lib/prisma";
 import { signShortLivedToken } from "@/lib/auth";
 import { getRequestHost, getRequestProto } from "@/lib/host";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 
 const DEMO_UNLOCK_COOKIE_NAME = "cc_demo_unlocked";
 
 const formUnlockSchema = z.object({
   autoLink: z.literal(false).optional(),
-  fullName: z.string().trim().min(2, "Please enter your full name."),
-  schoolName: z.string().trim().min(2, "Please enter your school or college name."),
+  fullName: z.string().trim().min(2, "Please enter your full name.").max(100),
+  schoolName: z.string().trim().min(2, "Please enter your school or college name.").max(150),
   phone: z
     .string()
     .trim()
+    .max(20, "Please enter a valid 10-digit phone number.")
     .transform((v) => v.replace(/[\s\-+]/g, "").replace(/^91(?=\d{10}$)/, ""))
     .refine((v) => /^\d{10}$/.test(v), "Please enter a valid 10-digit phone number."),
-  code: z.string().trim().optional().default(""),
+  code: z.string().trim().max(64).optional().default(""),
+  turnstileToken: z.string().optional(),
 });
 
 const autoLinkSchema = z.object({
@@ -51,6 +54,18 @@ export async function POST(req: NextRequest) {
         );
       }
     } else {
+      const turnstile = await verifyTurnstileToken({
+        token: rawBody?.turnstileToken,
+        expectedAction: "demo-unlock",
+        clientIp: ip,
+      });
+      if (!turnstile.ok) {
+        return NextResponse.json(
+          { error: turnstile.error ?? "Human verification failed." },
+          { status: 403 }
+        );
+      }
+
       const parsed = formUnlockSchema.safeParse(rawBody);
       if (!parsed.success) {
         const firstIssue = parsed.error.issues[0]?.message ?? "Please complete all required fields.";
