@@ -21,37 +21,35 @@ export async function POST(req: NextRequest) {
       });
 
       const gradYear = new Date().getFullYear();
+      const userIds = students.map((s) => s.userId).filter((id): id is string => Boolean(id));
 
       await prisma.$transaction(async (tx) => {
-        await Promise.all(
-          students.map(async (s) => {
-            await tx.studentProfile.update({
-              where: { id: s.id },
-              data: { status: StudentStatus.ALUMNI },
+        await tx.studentProfile.updateMany({
+          where: { id: { in: students.map((s) => s.id) }, schoolId },
+          data: { status: StudentStatus.ALUMNI },
+        });
+        if (userIds.length > 0) {
+          await tx.user.updateMany({
+            where: { id: { in: userIds }, schoolId },
+            data: { isAlumni: true },
+          });
+          for (const s of students) {
+            if (!s.userId) continue;
+            await tx.alumniProfile.upsert({
+              where: { userId: s.userId },
+              update: {
+                graduationYear: gradYear,
+                lastClassOrProgram: `${s.section.classLevel.name} - ${s.section.name}`,
+              },
+              create: {
+                schoolId,
+                userId: s.userId,
+                graduationYear: gradYear,
+                lastClassOrProgram: `${s.section.classLevel.name} - ${s.section.name}`,
+              },
             });
-            if (s.userId) {
-              await Promise.all([
-                tx.user.update({
-                  where: { id: s.userId },
-                  data: { isAlumni: true },
-                }),
-                tx.alumniProfile.upsert({
-                  where: { userId: s.userId },
-                  update: {
-                    graduationYear: gradYear,
-                    lastClassOrProgram: `${s.section.classLevel.name} - ${s.section.name}`,
-                  },
-                  create: {
-                    schoolId,
-                    userId: s.userId,
-                    graduationYear: gradYear,
-                    lastClassOrProgram: `${s.section.classLevel.name} - ${s.section.name}`,
-                  },
-                }),
-              ]);
-            }
-          })
-        );
+          }
+        }
       });
 
       void logAudit({
