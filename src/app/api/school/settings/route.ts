@@ -89,6 +89,10 @@ export async function PATCH(req: NextRequest) {
       typeof body.sessionTtlDays === "number" || typeof body.sessionTtlDays === "string"
         ? Math.min(30, Math.max(1, Number(body.sessionTtlDays) || 7))
         : undefined;
+    const visitorRetention =
+      typeof body.visitorLogRetentionDays === "number" || typeof body.visitorLogRetentionDays === "string"
+        ? Math.min(365, Math.max(30, Math.round(Number(body.visitorLogRetentionDays)) || 90))
+        : undefined;
 
     const hasHostel = resolveModuleToggle(prev, body.hasHostel, "HOSTEL");
     const hasTransport = resolveModuleToggle(prev, body.hasTransport, "TRANSPORT");
@@ -137,6 +141,12 @@ export async function PATCH(req: NextRequest) {
         ...(typeof body.enforceSecurityHeaders === "boolean"
           ? { enforceSecurityHeaders: body.enforceSecurityHeaders }
           : {}),
+        ...(typeof body.showDriverDetailsToParents === "boolean"
+          ? { showDriverDetailsToParents: body.showDriverDetailsToParents }
+          : {}),
+        ...(visitorRetention !== undefined
+          ? { visitorLogRetentionDays: visitorRetention }
+          : {}),
       },
       select: {
         id: true,
@@ -165,6 +175,8 @@ export async function PATCH(req: NextRequest) {
         minPasswordLength: true,
         sessionTtlDays: true,
         enforceSecurityHeaders: true,
+        showDriverDetailsToParents: true,
+        visitorLogRetentionDays: true,
       },
     });
 

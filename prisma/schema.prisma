@@ -295,6 +295,8 @@ model School {
   minPasswordLength     Int       @default(6) @map("min_password_length")
   sessionTtlDays        Int       @default(7) @map("session_ttl_days")
   enforceSecurityHeaders Boolean  @default(true) @map("enforce_security_headers")
+  showDriverDetailsToParents Boolean @default(false) @map("show_driver_details_to_parents")
+  visitorLogRetentionDays    Int     @default(90) @map("visitor_log_retention_days")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 

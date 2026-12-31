@@ -33,44 +33,56 @@ export async function GET() {
     }
 
     if (session.role === Role.STUDENT || session.role === Role.PARENT) {
-      const routes = await prisma.busRoute.findMany({
-        where: {
-          schoolId,
-          isActive: true,
-          students: {
-            some: {
-              schoolId,
-              student:
-                session.role === Role.STUDENT
-                  ? { userId: session.userId, schoolId }
-                  : {
-                      schoolId,
-                      parents: {
-                        some: {
-                          schoolId,
-                          parent: { userId: session.userId, schoolId },
+      const [school, routes] = await Promise.all([
+        prisma.school.findUnique({
+          where: { id: schoolId },
+          select: { showDriverDetailsToParents: true },
+        }),
+        prisma.busRoute.findMany({
+          where: {
+            schoolId,
+            isActive: true,
+            students: {
+              some: {
+                schoolId,
+                student:
+                  session.role === Role.STUDENT
+                    ? { userId: session.userId, schoolId }
+                    : {
+                        schoolId,
+                        parents: {
+                          some: {
+                            schoolId,
+                            parent: { userId: session.userId, schoolId },
+                          },
                         },
                       },
-                    },
+              },
             },
           },
-        },
-        select: {
-          id: true,
-          routeName: true,
-          latitude: true,
-          longitude: true,
-          speed: true,
-          currentStop: true,
-          tripStatus: true,
-          gpsUpdatedAt: true,
-          createdAt: true,
-        },
-        orderBy: { routeName: "asc" },
-      });
+          select: {
+            id: true,
+            routeName: true,
+            driverName: true,
+            vehicleNumber: true,
+            latitude: true,
+            longitude: true,
+            speed: true,
+            currentStop: true,
+            tripStatus: true,
+            gpsUpdatedAt: true,
+            createdAt: true,
+          },
+          orderBy: { routeName: "asc" },
+        }),
+      ]);
+
+      const showDriverDetails = Boolean(
+        school?.showDriverDetailsToParents && session.role === Role.PARENT
+      );
 
       return NextResponse.json({
-        routes: routes.map((r) => projectBusRouteForRider(r)),
+        routes: routes.map((r) => projectBusRouteForRider(r, { showDriverDetails })),
       });
     }
 

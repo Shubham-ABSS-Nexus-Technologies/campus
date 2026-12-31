@@ -20,6 +20,8 @@ export interface BusRouteLike {
 export interface RiderBusRouteProjection {
   id: string;
   routeName: string;
+  driverName?: string | null;
+  vehicleNumber?: string | null;
   latitude: unknown;
   longitude: unknown;
   speed: number | null;
@@ -54,12 +56,22 @@ export function canViewFullGpsRoutes(session: SessionPayload): boolean {
 }
 
 /**
- * Strips driver PII (driverName, driverPhone, vehicleNumber) for PARENT/STUDENT riders.
+ * Strips driver personal phone (`driverPhone`) for PARENT/STUDENT riders,
+ * and exposes `driverName` + `vehicleNumber` only when `showDriverDetails` is enabled by the School Admin.
  */
-export function projectBusRouteForRider(route: BusRouteLike): RiderBusRouteProjection {
+export function projectBusRouteForRider(
+  route: BusRouteLike,
+  options?: { showDriverDetails?: boolean }
+): RiderBusRouteProjection {
   return {
     id: route.id,
     routeName: route.routeName,
+    ...(options?.showDriverDetails
+      ? {
+          driverName: route.driverName ?? null,
+          vehicleNumber: route.vehicleNumber ?? null,
+        }
+      : {}),
     latitude: route.latitude,
     longitude: route.longitude,
     speed: route.speed,

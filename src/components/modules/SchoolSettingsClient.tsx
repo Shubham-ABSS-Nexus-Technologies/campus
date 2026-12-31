@@ -33,6 +33,8 @@ export function SchoolSettingsClient({
     hasOnlineExam: boolean;
     hasClubs: boolean;
     hasLibrary: boolean;
+    showDriverDetailsToParents: boolean;
+    visitorLogRetentionDays: number;
   };
 }) {
   const router = useRouter();
@@ -155,7 +157,7 @@ export function SchoolSettingsClient({
               <label className="text-xs font-semibold text-slate-600">Principal / Dean Signature Text</label>
               <Input value={form.principalSignature} onChange={(e) => setForm({ ...form, principalSignature: e.target.value })} />
             </div>
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-2 space-y-2.5">
               <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
@@ -164,6 +166,34 @@ export function SchoolSettingsClient({
                 />
                 Enable Meta WhatsApp Cloud API Alerts (Absent, Fee Receipts, Gate Pass &amp; Infirmary)
               </label>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.showDriverDetailsToParents}
+                  onChange={(e) =>
+                    setForm({ ...form, showDriverDetailsToParents: e.target.checked })
+                  }
+                />
+                Show Bus Driver Name &amp; Vehicle Number to Parents on Live GPS Tracking
+              </label>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  Front-Desk Visitor Log Retention (Days, min 30):
+                </label>
+                <Input
+                  type="number"
+                  min={30}
+                  max={365}
+                  value={form.visitorLogRetentionDays}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      visitorLogRetentionDays: Math.max(30, Math.min(365, Number(e.target.value) || 90)),
+                    })
+                  }
+                  className="w-28"
+                />
+              </div>
             </div>
             <div className="sm:col-span-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
               <p className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">

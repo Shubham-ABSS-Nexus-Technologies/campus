@@ -42,6 +42,8 @@ export default async function AdminSettingsPage() {
             hasOnlineExam: school.hasOnlineExam,
             hasClubs: school.hasClubs,
             hasLibrary: school.hasLibrary,
+            showDriverDetailsToParents: school.showDriverDetailsToParents,
+            visitorLogRetentionDays: school.visitorLogRetentionDays,
           }}
         />
       )}

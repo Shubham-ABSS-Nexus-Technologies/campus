@@ -102,8 +102,23 @@ export async function POST(req: NextRequest) {
   const feeRemindersSent = feeRes.filter((r) => r.status === "fulfilled").length;
   const libraryOverdueSent = libRes.filter((r) => r.status === "fulfilled").length;
 
+  // Enforce per-school front-desk visitor_logs retention policy (default 90d, min 30d)
+  let visitorLogsPurged = 0;
+  const activeSchools = await prisma.school.findMany({
+    where: { isActive: true },
+    select: { id: true, visitorLogRetentionDays: true },
+  });
+  for (const s of activeSchools) {
+    const retentionDays = Math.min(365, Math.max(30, s.visitorLogRetentionDays || 90));
+    const cutoff = new Date(Date.now() - retentionDays * 86400000);
+    const purged = await prisma.visitorLog.deleteMany({
+      where: { schoolId: s.id, checkInAt: { lt: cutoff } },
+    });
+    visitorLogsPurged += purged.count;
+  }
+
   return NextResponse.json({
     ok: true,
-    summary: { absenteeAlertsSent, feeRemindersSent, libraryOverdueSent },
+    summary: { absenteeAlertsSent, feeRemindersSent, libraryOverdueSent, visitorLogsPurged },
   });
 }

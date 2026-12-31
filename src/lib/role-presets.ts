@@ -86,7 +86,7 @@ export const ROLE_PRESETS_25: RolePreset[] = [
       "academics.manage", "attendance.mark", "exams.manage", "admissions.manage",
       "hr.manage", "payroll.approve", "fees.collect", "expenses.manage",
       "roles.configure", "audit.view", "frontdesk.manage", "hostel.manage",
-      "lab.manage", "infirmary.view", "transport.manage", "library.manage", "placements.manage",
+      "lab.manage", "infirmary.view", "infirmary.manage", "transport.manage", "library.manage", "placements.manage",
     ],
   },
   {
