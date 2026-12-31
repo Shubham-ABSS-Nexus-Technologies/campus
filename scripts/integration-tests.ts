@@ -15,6 +15,7 @@ import { checkDistributedRateLimit } from "../src/lib/rate-limit";
 import { pruneOldBackups } from "../src/lib/backup-prune";
 import { getSenderAddress } from "../src/lib/mail";
 import { getRequiredModuleForRoute, isModuleEnabledForTenant } from "../src/lib/plan-config";
+import { EDGE_PUBLIC_CACHE_CONTROL, jsonWithEtag } from "../src/lib/http-cache";
 import os from "node:os";
 
 function loadDotEnvIfNeeded() {
@@ -238,6 +239,22 @@ async function main() {
     assert.equal(getRequiredModuleForRoute("/admin/backup"), "MULTI_BRANCH");
     assert.equal(getRequiredModuleForRoute("/accountant/fees"), "FEES");
     assert.equal(getRequiredModuleForRoute("/admin/billing"), null);
+  });
+
+  await test("ETag & edge Cache-Control helper emits 304 (0 KB) on matching If-None-Match", async () => {
+    const req1 = new Request("https://campuscore.website/api/public/branding");
+    const res1 = jsonWithEtag(req1, { ok: true, name: "CampusCore" });
+    assert.equal(res1.status, 200);
+    const etag = res1.headers.get("etag");
+    assert.ok(etag && etag.startsWith('W/"'));
+    assert.equal(res1.headers.get("cache-control"), EDGE_PUBLIC_CACHE_CONTROL);
+
+    const req2 = new Request("https://campuscore.website/api/public/branding", {
+      headers: { "if-none-match": etag },
+    });
+    const res2 = jsonWithEtag(req2, { ok: true, name: "CampusCore" });
+    assert.equal(res2.status, 304);
+    assert.equal((await res2.text()).length, 0);
   });
 
   const requireDb = process.env.REQUIRE_DB_TESTS === "1";

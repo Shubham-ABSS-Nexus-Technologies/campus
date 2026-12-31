@@ -58,19 +58,20 @@ export async function POST(req: NextRequest) {
       if (user && user.isActive) {
         const otp = String(Math.floor(100000 + Math.random() * 900000));
         const otpHash = await hashPassword(otp);
-        await prisma.user.update({
-          where: { id: user.id },
-          data: {
-            resetOtpHash: otpHash,
-            resetOtpExpiresAt: new Date(Date.now() + 15 * 60_000),
-          },
-        });
-
-        await sendEmail({
-          to: user.email,
-          subject: "CampusCore Password Reset OTP",
-          html: `<p>Hello <strong>${user.name}</strong>,</p><p>Your one-time password (OTP) to reset your CampusCore password is:</p><h2 style="letter-spacing:4px;color:#dc2626;">${otp}</h2><p>This OTP is valid for 15 minutes.</p>`,
-        });
+        await Promise.all([
+          prisma.user.update({
+            where: { id: user.id },
+            data: {
+              resetOtpHash: otpHash,
+              resetOtpExpiresAt: new Date(Date.now() + 15 * 60_000),
+            },
+          }),
+          sendEmail({
+            to: user.email,
+            subject: "CampusCore Password Reset OTP",
+            html: `<p>Hello <strong>${user.name}</strong>,</p><p>Your one-time password (OTP) to reset your CampusCore password is:</p><h2 style="letter-spacing:4px;color:#dc2626;">${otp}</h2><p>This OTP is valid for 15 minutes.</p>`,
+          }),
+        ]);
       }
 
       // Always return generic success to prevent email enumeration

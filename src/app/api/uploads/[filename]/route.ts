@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { readFile } from "fs/promises";
@@ -29,7 +30,7 @@ function isPrivateUpload(filename: string, ext: string): boolean {
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ filename: string }> }
 ) {
   const { filename } = await context.params;
@@ -68,15 +69,22 @@ export async function GET(
   for (const dir of candidateDirs) {
     try {
       const data = await readFile(path.join(dir, filename));
+      const etag = `"${crypto.createHash("sha256").update(data).digest("hex").slice(0, 20)}"`;
+      const headers = {
+        "Content-Type": contentType,
+        ETag: etag,
+        "X-Content-Type-Options": "nosniff",
+        Vary: "Accept-Encoding",
+        "Cache-Control": requiresAuth
+          ? "private, max-age=3600"
+          : "public, max-age=31536000, immutable",
+      };
+      if (req.headers.get("if-none-match")?.includes(etag)) {
+        return new NextResponse(null, { status: 304, headers });
+      }
       return new NextResponse(data, {
         status: 200,
-        headers: {
-          "Content-Type": contentType,
-          "X-Content-Type-Options": "nosniff",
-          "Cache-Control": requiresAuth
-            ? "private, max-age=3600"
-            : "public, max-age=31536000, immutable",
-        },
+        headers,
       });
     } catch {
       // Try next directory

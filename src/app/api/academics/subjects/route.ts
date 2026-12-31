@@ -3,6 +3,7 @@ import { Role, SubjectType } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { jsonWithEtag, PRIVATE_ETAG_CACHE_CONTROL } from "@/lib/http-cache";
 
 const subjectSchema = z.object({
   name: z.string().min(2),
@@ -10,7 +11,7 @@ const subjectSchema = z.object({
   type: z.nativeEnum(SubjectType).default(SubjectType.CORE),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth();
     const schoolId = assertTenantId(session.schoolId);
@@ -18,7 +19,11 @@ export async function GET() {
       where: { schoolId },
       orderBy: { name: "asc" },
     });
-    return NextResponse.json({ subjects });
+    return jsonWithEtag(
+      req,
+      { subjects },
+      { cacheControl: PRIVATE_ETAG_CACHE_CONTROL, vary: "Cookie, Accept-Encoding" }
+    );
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

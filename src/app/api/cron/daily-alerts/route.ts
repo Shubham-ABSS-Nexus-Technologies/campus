@@ -51,44 +51,56 @@ export async function POST(req: NextRequest) {
     }),
   ]);
 
-  let absenteeAlertsSent = 0;
-  for (const a of absences) {
-    const parent = a.student.parents[0]?.parent?.user;
-    const to = parent?.email ?? a.student.user?.email;
-    if (!to) continue;
-    await sendAbsentAlertEmail({
-      parentEmail: to,
-      parentName: parent?.name ?? "Parent/Guardian",
-      studentName: `${a.student.firstName} ${a.student.lastName}`,
-      schoolName: a.school.name,
-      date: today.toISOString().slice(0, 10),
-    });
-    absenteeAlertsSent++;
-  }
+  const todayIso = today.toISOString().slice(0, 10);
 
-  let feeRemindersSent = 0;
-  for (const inv of dueInvoices) {
-    const to = inv.student.parents[0]?.parent?.user?.email ?? inv.student.user?.email;
-    if (!to) continue;
-    const dueAmt = Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount));
-    await sendEmail({
-      to,
-      subject: `Upcoming Fee Due (${inv.invoiceNumber}) — ${inv.school.name}`,
-      html: `<p>Dear Parent/Student,</p><p>Invoice <strong>${inv.invoiceNumber}</strong> (${inv.title}) of <strong>₹${dueAmt.toLocaleString("en-IN")}</strong> is due on <strong>${inv.dueDate.toISOString().slice(0, 10)}</strong>.</p><p>Please log in at https://${inv.school.slug}.campuscore.website/login to pay online.</p>`,
-    });
-    feeRemindersSent++;
-  }
+  const [absRes, feeRes, libRes] = await Promise.all([
+    Promise.allSettled(
+      absences
+        .map((a) => {
+          const parent = a.student.parents[0]?.parent?.user;
+          const to = parent?.email ?? a.student.user?.email;
+          if (!to) return null;
+          return sendAbsentAlertEmail({
+            parentEmail: to,
+            parentName: parent?.name ?? "Parent/Guardian",
+            studentName: `${a.student.firstName} ${a.student.lastName}`,
+            schoolName: a.school.name,
+            date: todayIso,
+          });
+        })
+        .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    ),
+    Promise.allSettled(
+      dueInvoices
+        .map((inv) => {
+          const to = inv.student.parents[0]?.parent?.user?.email ?? inv.student.user?.email;
+          if (!to) return null;
+          const dueAmt = Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount));
+          return sendEmail({
+            to,
+            subject: `Upcoming Fee Due (${inv.invoiceNumber}) — ${inv.school.name}`,
+            html: `<p>Dear Parent/Student,</p><p>Invoice <strong>${inv.invoiceNumber}</strong> (${inv.title}) of <strong>₹${dueAmt.toLocaleString("en-IN")}</strong> is due on <strong>${inv.dueDate.toISOString().slice(0, 10)}</strong>.</p><p>Please log in at https://${inv.school.slug}.campuscore.website/login to pay online.</p>`,
+          });
+        })
+        .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    ),
+    Promise.allSettled(
+      overdueIssues
+        .map((iss) => {
+          if (!iss.borrower.email) return null;
+          return sendEmail({
+            to: iss.borrower.email,
+            subject: `Library Book Overdue: ${iss.book.title}`,
+            html: `<p>Hello <strong>${iss.borrower.name}</strong>,</p><p>Your borrowed book <strong>${iss.book.title}</strong> from ${iss.school.name} was due on ${iss.dueDate.toISOString().slice(0, 10)}. Please return it soon to avoid additional overdue fines.</p>`,
+          });
+        })
+        .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    ),
+  ]);
 
-  let libraryOverdueSent = 0;
-  for (const iss of overdueIssues) {
-    if (!iss.borrower.email) continue;
-    await sendEmail({
-      to: iss.borrower.email,
-      subject: `Library Book Overdue: ${iss.book.title}`,
-      html: `<p>Hello <strong>${iss.borrower.name}</strong>,</p><p>Your borrowed book <strong>${iss.book.title}</strong> from ${iss.school.name} was due on ${iss.dueDate.toISOString().slice(0, 10)}. Please return it soon to avoid additional overdue fines.</p>`,
-    });
-    libraryOverdueSent++;
-  }
+  const absenteeAlertsSent = absRes.filter((r) => r.status === "fulfilled").length;
+  const feeRemindersSent = feeRes.filter((r) => r.status === "fulfilled").length;
+  const libraryOverdueSent = libRes.filter((r) => r.status === "fulfilled").length;
 
   return NextResponse.json({
     ok: true,

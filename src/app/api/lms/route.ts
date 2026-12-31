@@ -46,12 +46,12 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "CREATE_CHAPTER") {
-      const course = await prisma.lmsCourse.findFirst({
-        where: { id: String(body.courseId ?? ""), schoolId },
-        select: { id: true },
-      });
+      const courseId = String(body.courseId ?? "");
+      const [course, count] = await Promise.all([
+        prisma.lmsCourse.findFirst({ where: { id: courseId, schoolId }, select: { id: true } }),
+        prisma.lmsChapter.count({ where: { schoolId, courseId } }),
+      ]);
       if (!course) return NextResponse.json({ error: "Course not found" }, { status: 404 });
-      const count = await prisma.lmsChapter.count({ where: { schoolId, courseId: course.id } });
       const chapter = await prisma.lmsChapter.create({
         data: {
           schoolId,
@@ -67,12 +67,12 @@ export async function POST(req: NextRequest) {
       if (!isSafeHttpOrUploadUrl(body.contentUrl)) {
         return NextResponse.json({ error: "Invalid lesson contentUrl protocol." }, { status: 400 });
       }
-      const chapter = await prisma.lmsChapter.findFirst({
-        where: { id: String(body.chapterId ?? ""), schoolId },
-        select: { id: true },
-      });
+      const chapterId = String(body.chapterId ?? "");
+      const [chapter, count] = await Promise.all([
+        prisma.lmsChapter.findFirst({ where: { id: chapterId, schoolId }, select: { id: true } }),
+        prisma.lmsLesson.count({ where: { schoolId, chapterId } }),
+      ]);
       if (!chapter) return NextResponse.json({ error: "Chapter not found" }, { status: 404 });
-      const count = await prisma.lmsLesson.count({ where: { schoolId, chapterId: chapter.id } });
       const lesson = await prisma.lmsLesson.create({
         data: {
           schoolId,

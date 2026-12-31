@@ -33,29 +33,28 @@ export async function POST(req: NextRequest) {
     }
 
     const d = parsed.data;
-    const section = await prisma.section.findFirst({
-      where: { id: d.sectionId, schoolId },
-    });
+    const [section, seatCheck, passwordHash] = await Promise.all([
+      prisma.section.findFirst({ where: { id: d.sectionId, schoolId } }),
+      checkStudentSeatLimit(schoolId, 1),
+      hashPassword("Demo@123"),
+    ]);
     if (!section) {
       return NextResponse.json({ error: "Section not found" }, { status: 404 });
     }
-
-    const seatCheck = await checkStudentSeatLimit(schoolId, 1);
     if (!seatCheck.allowed) {
       return NextResponse.json({ error: seatCheck.message }, { status: 402 });
     }
 
-    const passwordHash = await hashPassword("Demo@123");
-
     const student = await prisma.$transaction(async (tx) => {
       // Auto-generate next roll number in this section
-      const lastRoll = await tx.studentProfile.aggregate({
-        where: { schoolId, sectionId: section.id },
-        _max: { rollNumber: true },
-      });
+      const [lastRoll, totalStudents] = await Promise.all([
+        tx.studentProfile.aggregate({
+          where: { schoolId, sectionId: section.id },
+          _max: { rollNumber: true },
+        }),
+        tx.studentProfile.count({ where: { schoolId } }),
+      ]);
       const nextRoll = (lastRoll._max.rollNumber ?? 0) + 1;
-
-      const totalStudents = await tx.studentProfile.count({ where: { schoolId } });
       const admissionNumber = `ADM-${new Date().getFullYear()}-${String(totalStudents + 1).padStart(4, "0")}`;
 
       const user = await tx.user.create({

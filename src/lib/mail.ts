@@ -244,33 +244,42 @@ export async function sendDemoLeadEmails(params: {
   const domain = getRootMailDomain();
   const isSyntheticLeadEmail = params.email.endsWith(`@lead.${domain}`) || params.email.endsWith("@lead.campuscore.website");
 
+  const superAdminEmail = process.env.SUPER_ADMIN_EMAIL ?? `superadmin@${domain}`;
+  const tasks: Array<Promise<{ ok: boolean; skipped?: boolean }>> = [];
+
   if (!isSyntheticLeadEmail) {
-    await sendEmail({
-      channel: "contact",
-      to: params.email,
-      subject: `Demo Request Confirmed — ${params.schoolName}`,
-      html: wrapEmailLayout(
-        "Demo Request Received",
-        `<p>Hi <strong>${escapeHtml(params.contactName)}</strong>,</p>
+    tasks.push(
+      sendEmail({
+        channel: "contact",
+        to: params.email,
+        subject: `Demo Request Confirmed — ${params.schoolName}`,
+        html: wrapEmailLayout(
+          "Demo Request Received",
+          `<p>Hi <strong>${escapeHtml(params.contactName)}</strong>,</p>
          <p>Thank you for requesting a CampusCore demo for <strong>${escapeHtml(params.schoolName)}</strong> (${escapeHtml(params.city)}).</p>
          <p>Our Solutions Specialist will contact you on <strong>${escapeHtml(params.phone)}</strong> within 2 business hours. Simply reply to this email if you would like to share your preferred slot or questions.</p>`
-      ),
-    });
+        ),
+      })
+    );
   }
 
-  const superAdminEmail = process.env.SUPER_ADMIN_EMAIL ?? `superadmin@${domain}`;
-  return sendEmail({
-    channel: "noreply",
-    replyTo: !isSyntheticLeadEmail ? params.email : undefined,
-    to: superAdminEmail,
-    subject: `New Demo Lead: ${params.schoolName} (${params.studentCount} students)`,
-    html: wrapEmailLayout(
-      "New Inbound SaaS Lead",
-      `<p><strong>School:</strong> ${escapeHtml(params.schoolName)} (${escapeHtml(params.board)}, ${escapeHtml(params.city)})</p>
+  tasks.push(
+    sendEmail({
+      channel: "noreply",
+      replyTo: !isSyntheticLeadEmail ? params.email : undefined,
+      to: superAdminEmail,
+      subject: `New Demo Lead: ${params.schoolName} (${params.studentCount} students)`,
+      html: wrapEmailLayout(
+        "New Inbound SaaS Lead",
+        `<p><strong>School:</strong> ${escapeHtml(params.schoolName)} (${escapeHtml(params.board)}, ${escapeHtml(params.city)})</p>
        <p><strong>Contact:</strong> ${escapeHtml(params.contactName)} · ${escapeHtml(params.phone)} · ${escapeHtml(params.email)}</p>
        <p><strong>Strength:</strong> ${params.studentCount} students</p>`
-    ),
-  });
+      ),
+    })
+  );
+
+  const results = await Promise.all(tasks);
+  return results[results.length - 1];
 }
 
 export async function sendTenantWelcomeEmail(params: {

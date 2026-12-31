@@ -5,6 +5,7 @@ import { requireAuth } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
 import { logAudit } from "@/lib/audit";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { jsonWithEtag, PRIVATE_ETAG_CACHE_CONTROL } from "@/lib/http-cache";
 
 const sectionSchema = z.object({
   academicYearId: z.string().min(1),
@@ -14,7 +15,7 @@ const sectionSchema = z.object({
   classTeacherId: z.string().optional().nullable(),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth();
     const schoolId = assertTenantId(session.schoolId);
@@ -39,7 +40,11 @@ export async function GET() {
       }),
     ]);
 
-    return NextResponse.json({ sections, classLevels, staff });
+    return jsonWithEtag(
+      req,
+      { sections, classLevels, staff },
+      { cacheControl: PRIVATE_ETAG_CACHE_CONTROL, vary: "Cookie, Accept-Encoding" }
+    );
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

@@ -1,18 +1,16 @@
-import { NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getCachedPlatformBranding } from "@/lib/tenant-cache";
+import { EDGE_PUBLIC_CACHE_CONTROL, jsonWithEtag } from "@/lib/http-cache";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const branding = await getCachedPlatformBranding();
-  return NextResponse.json(
+  return jsonWithEtag(
+    req,
     {
       platformName: branding.platformName,
       logoUrl: branding.logoUrl,
       primaryColor: branding.primaryColor,
     },
-    {
-      headers: {
-        "Cache-Control": "public, max-age=60, stale-while-revalidate=120",
-      },
-    }
+    { cacheControl: EDGE_PUBLIC_CACHE_CONTROL }
   );
 }

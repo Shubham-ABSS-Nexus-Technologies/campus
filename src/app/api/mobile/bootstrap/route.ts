@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getAppDomain } from "@/lib/host";
+import { EDGE_PUBLIC_CACHE_CONTROL, jsonWithEtag } from "@/lib/http-cache";
 
 export async function GET(req: NextRequest) {
   try {
@@ -52,13 +53,17 @@ export async function GET(req: NextRequest) {
     const appDomain = getAppDomain();
     const prodDomain = appDomain === "localhost" ? "campuscore.website" : appDomain;
 
-    return NextResponse.json({
-      schools: schools.map((s) => ({
-        ...s,
-        primaryColor: "#dc2626",
-        portalUrl: `https://${s.slug}.${prodDomain}`,
-      })),
-    });
+    return jsonWithEtag(
+      req,
+      {
+        schools: schools.map((s) => ({
+          ...s,
+          primaryColor: "#dc2626",
+          portalUrl: `https://${s.slug}.${prodDomain}`,
+        })),
+      },
+      { cacheControl: EDGE_PUBLIC_CACHE_CONTROL }
+    );
   } catch (err) {
     console.error("Mobile bootstrap error:", err);
     return NextResponse.json({ error: "Failed to load schools" }, { status: 500 });

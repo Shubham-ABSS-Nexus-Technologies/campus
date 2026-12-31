@@ -6,6 +6,7 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 import { getClientIp } from "@/lib/rate-limit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
+import { EDGE_PUBLIC_CACHE_CONTROL, jsonWithEtag } from "@/lib/http-cache";
 
 const enquirySchema = z.object({
   schoolSlug: z.string().optional(),
@@ -43,7 +44,7 @@ export async function GET(req: NextRequest) {
           classLevels: { orderBy: { displayOrder: "asc" }, select: { id: true, name: true } },
         },
       });
-      return NextResponse.json({ school });
+      return jsonWithEtag(req, { school }, { cacheControl: EDGE_PUBLIC_CACHE_CONTROL });
     }
 
     const session = await requireAuth([Role.SCHOOL_ADMIN]);

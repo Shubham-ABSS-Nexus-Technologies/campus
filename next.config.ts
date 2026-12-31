@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
+const EDGE_PUBLIC_CACHE = "public, s-maxage=60, stale-while-revalidate=300";
+
 const nextConfig: NextConfig = {
   compress: true,
+  generateEtags: true,
   images: {
     unoptimized: true,
     remotePatterns: [
@@ -12,6 +15,22 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
+    const publicMarketingPaths = [
+      "/features",
+      "/roles",
+      "/pricing",
+      "/about",
+      "/book-demo",
+      "/privacy",
+      "/privacy-policy",
+      "/terms",
+      "/refund-policy",
+      "/status",
+      "/support",
+      "/campus-hub",
+      "/jobs",
+    ];
+
     return [
       {
         source: "/(.*)",
@@ -25,6 +44,20 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: "/images/(.*)",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+          { key: "Vary", value: "Accept-Encoding" },
+        ],
+      },
+      ...publicMarketingPaths.map((source) => ({
+        source,
+        headers: [
+          { key: "Cache-Control", value: EDGE_PUBLIC_CACHE },
+          { key: "Vary", value: "Accept-Encoding" },
+        ],
+      })),
     ];
   },
 };

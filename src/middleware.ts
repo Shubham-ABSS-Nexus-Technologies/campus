@@ -210,7 +210,12 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/api/webhooks/") ||
       pathname.startsWith("/api/cron/")
     ) {
-      return NextResponse.next({ request: { headers: requestHeaders } });
+      const res = NextResponse.next({ request: { headers: requestHeaders } });
+      if (pathname === "/" && !classification.saasSubdomain) {
+        res.headers.set("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+        res.headers.set("Vary", "Accept-Encoding");
+      }
+      return res;
     }
 
     // /api/leads on root domain: POST only

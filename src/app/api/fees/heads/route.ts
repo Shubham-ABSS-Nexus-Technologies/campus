@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
+import { jsonWithEtag, PRIVATE_ETAG_CACHE_CONTROL } from "@/lib/http-cache";
 
 const headSchema = z.object({
   name: z.string().trim().min(2).max(60),
@@ -11,7 +12,7 @@ const headSchema = z.object({
   isOptional: z.boolean().optional().default(false),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await getSession();
     if (
@@ -27,7 +28,11 @@ export async function GET() {
       where: { schoolId },
       orderBy: { name: "asc" },
     });
-    return NextResponse.json({ feeHeads });
+    return jsonWithEtag(
+      req,
+      { feeHeads },
+      { cacheControl: PRIVATE_ETAG_CACHE_CONTROL, vary: "Cookie, Accept-Encoding" }
+    );
   } catch {
     return NextResponse.json({ error: "Failed to load fee heads" }, { status: 500 });
   }

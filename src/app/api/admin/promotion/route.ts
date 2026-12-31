@@ -23,31 +23,35 @@ export async function POST(req: NextRequest) {
       const gradYear = new Date().getFullYear();
 
       await prisma.$transaction(async (tx) => {
-        for (const s of students) {
-          await tx.studentProfile.update({
-            where: { id: s.id },
-            data: { status: StudentStatus.ALUMNI },
-          });
-          if (s.userId) {
-            await tx.user.update({
-              where: { id: s.userId },
-              data: { isAlumni: true },
+        await Promise.all(
+          students.map(async (s) => {
+            await tx.studentProfile.update({
+              where: { id: s.id },
+              data: { status: StudentStatus.ALUMNI },
             });
-            await tx.alumniProfile.upsert({
-              where: { userId: s.userId },
-              update: {
-                graduationYear: gradYear,
-                lastClassOrProgram: `${s.section.classLevel.name} - ${s.section.name}`,
-              },
-              create: {
-                schoolId,
-                userId: s.userId,
-                graduationYear: gradYear,
-                lastClassOrProgram: `${s.section.classLevel.name} - ${s.section.name}`,
-              },
-            });
-          }
-        }
+            if (s.userId) {
+              await Promise.all([
+                tx.user.update({
+                  where: { id: s.userId },
+                  data: { isAlumni: true },
+                }),
+                tx.alumniProfile.upsert({
+                  where: { userId: s.userId },
+                  update: {
+                    graduationYear: gradYear,
+                    lastClassOrProgram: `${s.section.classLevel.name} - ${s.section.name}`,
+                  },
+                  create: {
+                    schoolId,
+                    userId: s.userId,
+                    graduationYear: gradYear,
+                    lastClassOrProgram: `${s.section.classLevel.name} - ${s.section.name}`,
+                  },
+                }),
+              ]);
+            }
+          })
+        );
       });
 
       void logAudit({
@@ -62,30 +66,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, count: students.length, mode: "GRADUATED" });
     }
 
-    const targetSection = await prisma.section.findFirst({
-      where: { id: String(targetSectionId), schoolId },
-    });
+    const [targetSection, maxRollAgg] = await Promise.all([
+      prisma.section.findFirst({ where: { id: String(targetSectionId), schoolId } }),
+      prisma.studentProfile.aggregate({
+        where: { schoolId, sectionId: String(targetSectionId) },
+        _max: { rollNumber: true },
+      }),
+    ]);
     if (!targetSection) {
       return NextResponse.json({ error: "Target section not found." }, { status: 404 });
     }
 
-    const maxRollAgg = await prisma.studentProfile.aggregate({
-      where: { schoolId, sectionId: targetSection.id },
-      _max: { rollNumber: true },
-    });
-    let nextRoll = (maxRollAgg._max.rollNumber ?? 0) + 1;
+    const startRoll = (maxRollAgg._max.rollNumber ?? 0) + 1;
 
     await prisma.$transaction(async (tx) => {
-      for (const sid of studentIds) {
-        await tx.studentProfile.updateMany({
-          where: { id: String(sid), schoolId },
-          data: {
-            sectionId: targetSection.id,
-            academicYearId: targetSection.academicYearId,
-            rollNumber: nextRoll++,
-          },
-        });
-      }
+      await Promise.all(
+        studentIds.map((sid: unknown, idx: number) =>
+          tx.studentProfile.updateMany({
+            where: { id: String(sid), schoolId },
+            data: {
+              sectionId: targetSection.id,
+              academicYearId: targetSection.academicYearId,
+              rollNumber: startRoll + idx,
+            },
+          })
+        )
+      );
     });
 
     void logAudit({

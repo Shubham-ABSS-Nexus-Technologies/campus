@@ -3,6 +3,7 @@ import { Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { EDGE_PUBLIC_CACHE_CONTROL, jsonWithEtag } from "@/lib/http-cache";
 
 const DEFAULT_JOBS = [
   {
@@ -43,7 +44,7 @@ const jobSchema = z.object({
   summary: z.string().trim().min(10),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   let jobs = await prisma.jobPosting.findMany({
     where: { isActive: true },
     orderBy: { createdAt: "desc" },
@@ -60,7 +61,7 @@ export async function GET() {
     }
   }
 
-  return NextResponse.json({ jobs });
+  return jsonWithEtag(req, { jobs }, { cacheControl: EDGE_PUBLIC_CACHE_CONTROL });
 }
 
 export async function POST(req: NextRequest) {
