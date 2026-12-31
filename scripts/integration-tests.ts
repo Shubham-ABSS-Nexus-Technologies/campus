@@ -957,6 +957,14 @@ async function main() {
     assert.equal(riderView.routeName, "Route 1");
     assert.equal(riderView.tripStatus, "IN_TRANSIT");
     assert.ok(riderView.updatedAt instanceof Date);
+
+    // When admin enables showDriverDetailsToParents, driverName & vehicleNumber appear but driverPhone remains hidden
+    const optedInRiderView = projectBusRouteForRider(sampleRoute, {
+      showDriverDetails: true,
+    }) as unknown as Record<string, unknown>;
+    assert.equal("driverPhone" in optedInRiderView, false);
+    assert.equal(optedInRiderView.driverName, "Ramesh Kumar");
+    assert.equal(optedInRiderView.vehicleNumber, "DL-01-AB-1234");
   });
 
   await test("Biometric integration verifies SHA-256 hash with timingSafeEqual and rejects legacy plain keys", () => {
@@ -1039,9 +1047,8 @@ async function main() {
     assert.ok(nursePreset && principalPreset);
     assert.ok(nursePreset.permissions.includes("infirmary.view"));
     assert.ok(nursePreset.permissions.includes("infirmary.manage"));
-    // PRINCIPAL kept at infirmary.view until product owner confirms write grant
     assert.ok(principalPreset.permissions.includes("infirmary.view"));
-    assert.equal(principalPreset.permissions.includes("infirmary.manage"), false);
+    assert.ok(principalPreset.permissions.includes("infirmary.manage"));
 
     // Branch user holding only infirmary.view fails infirmary.manage (403)
     const viewOnlySession = {
