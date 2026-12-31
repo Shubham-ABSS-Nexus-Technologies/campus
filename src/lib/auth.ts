@@ -32,7 +32,7 @@ const loadLiveAuthUser = cache(async (userId: string) => {
       schoolId: true,
       isActive: true,
       tokenVersion: true,
-      school: { select: { name: true } },
+      school: { select: { name: true, organizationId: true, isActive: true } },
       roleAssignments: {
         where: { roleDef: { isEnabled: true } },
         orderBy: { isPrimary: "desc" },
@@ -55,7 +55,7 @@ const loadLiveAuthUser = cache(async (userId: string) => {
 
 async function validateLiveSession(verified: SessionPayload): Promise<SessionPayload | null> {
   const user = await loadLiveAuthUser(verified.userId);
-  if (!user || !user.isActive) {
+  if (!user || !user.isActive || (user.school && !user.school.isActive)) {
     return null;
   }
 
@@ -74,13 +74,16 @@ async function validateLiveSession(verified: SessionPayload): Promise<SessionPay
     permissions: a.roleDef.permissions,
   }));
 
-  if (
+  const isCrossBranch =
     user.role !== "SUPER_ADMIN" &&
-    verified.schoolId &&
-    verified.schoolId !== user.schoolId &&
+    Boolean(verified.schoolId) &&
+    verified.schoolId !== user.schoolId;
+
+  if (
+    isCrossBranch &&
     !canAccessBranch({
       homeSchoolId: user.schoolId,
-      targetBranchId: verified.schoolId,
+      targetBranchId: verified.schoolId!,
       assignments: liveAssignments,
     })
   ) {
@@ -90,15 +93,13 @@ async function validateLiveSession(verified: SessionPayload): Promise<SessionPay
   const activeCode = verified.activeRoleCode;
   if (activeCode && activeCode !== user.role) {
     const matched = liveAssignments.find((a) => a.roleCode === activeCode);
-    if (!matched) {
-      return null;
-    }
-    if (!isAssignmentValidForBranch(matched, user.schoolId, verified.schoolId)) {
+    if (!matched || !isAssignmentValidForBranch(matched, user.schoolId, verified.schoolId)) {
       return null;
     }
     return {
       ...verified,
       role: user.role,
+      organizationId: user.school?.organizationId ?? null,
       tokenVersion: user.tokenVersion,
       activeRoleLabel: matched.displayName,
       activePermissions: matched.permissions,
@@ -106,9 +107,14 @@ async function validateLiveSession(verified: SessionPayload): Promise<SessionPay
     };
   }
 
+  if (isCrossBranch) {
+    return null;
+  }
+
   return {
     ...verified,
     role: user.role,
+    organizationId: user.school?.organizationId ?? null,
     tokenVersion: user.tokenVersion,
     assignments: liveAssignments,
   };

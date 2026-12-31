@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  if (!user || !user.isActive) {
+  if (!user || !user.isActive || (user.school && !user.school.isActive)) {
     return NextResponse.json({ error: "Account inactive or not found." }, { status: 401 });
   }
 
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
   let nextSchoolSlug = session.schoolSlug ?? user.school?.slug ?? null;
 
   if (requestedBranchId && requestedBranchId !== nextSchoolId) {
-    const orgId = user.school?.organizationId ?? session.organizationId;
+    const orgId = user.school?.organizationId;
     if (!orgId) {
       return NextResponse.json({ error: "Forbidden: Organization scope unavailable." }, { status: 403 });
     }
@@ -116,6 +116,13 @@ export async function POST(req: NextRequest) {
     matched =
       currentMatched ??
       liveAssignments.find((a) => isAssignmentValidForBranch(a, user.schoolId, nextSchoolId));
+  }
+
+  if (user.role !== "SUPER_ADMIN" && nextSchoolId !== user.schoolId && !matched) {
+    return NextResponse.json(
+      { error: "Forbidden: You do not have an active role assignment for this branch." },
+      { status: 403 }
+    );
   }
 
   const nextRoleCode = matched?.roleCode ?? user.role;
