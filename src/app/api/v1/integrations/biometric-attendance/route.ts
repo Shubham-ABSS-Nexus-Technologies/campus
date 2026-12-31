@@ -3,12 +3,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { AttendanceStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req.headers);
-    if (!checkRateLimit(`bio:${ip}`, 60, 60_000).allowed) {
+    if (!(await checkDistributedRateLimit(`bio:${ip}`, 60, 60_000)).allowed) {
       return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
     }
 

@@ -79,15 +79,24 @@ export async function PATCH(
         },
       });
 
-      const userUpdate: { name?: string; isActive?: boolean; passwordHash?: string } = {};
+      const userUpdate: {
+        name?: string;
+        isActive?: boolean;
+        passwordHash?: string;
+        tokenVersion?: { increment: number };
+      } = {};
       if (d.firstName || d.lastName) {
         userUpdate.name = `${nextFirst} ${nextLast}`;
       }
       if (d.status) {
         userUpdate.isActive = d.status === StudentStatus.ACTIVE;
+        if (d.status !== StudentStatus.ACTIVE) {
+          userUpdate.tokenVersion = { increment: 1 };
+        }
       }
       if (generatedPassword) {
         userUpdate.passwordHash = await hashPassword(generatedPassword);
+        userUpdate.tokenVersion = { increment: 1 };
       }
 
       if (Object.keys(userUpdate).length > 0) {

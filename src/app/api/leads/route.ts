@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendDemoLeadEmails, sendTenantWelcomeEmail } from "@/lib/mail";
 import { buildSubdomainUrl, isReservedSubdomain } from "@/lib/tenant";
 import { getRequestHost } from "@/lib/host";
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req.headers);
-    const rl = checkRateLimit(`leads:${ip}`, 10, 60_000);
+    const rl = await checkDistributedRateLimit(`leads:${ip}`, 10, 60_000);
     if (!rl.allowed) {
       return NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 });
     }

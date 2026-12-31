@@ -226,6 +226,7 @@ export async function POST(req: NextRequest) {
       .map((a) => ({
         roleCode: a.roleDef.code,
         displayName: a.roleDef.displayName,
+        scope: a.roleDef.scope,
         branchId: a.branchId ?? user.schoolId,
         branchName: user.school?.name ?? null,
         permissions: a.roleDef.permissions,
@@ -244,6 +245,7 @@ export async function POST(req: NextRequest) {
       schoolSlug: user.school?.slug ?? null,
       schoolName: user.school?.name ?? "CampusCore Platform",
       organizationId: user.school?.organizationId ?? null,
+      tokenVersion: user.tokenVersion,
       activeRoleCode: primary?.roleCode ?? user.role,
       activeRoleLabel: primary?.displayName,
       activePermissions: primary?.permissions ?? [],

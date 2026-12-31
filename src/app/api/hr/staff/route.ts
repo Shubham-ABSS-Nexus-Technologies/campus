@@ -255,9 +255,13 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
 
     if (body.action === "TOGGLE_ACTIVE") {
+      const nextActive = Boolean(body.isActive);
       await prisma.user.updateMany({
         where: { id: body.userId, schoolId },
-        data: { isActive: Boolean(body.isActive) },
+        data: {
+          isActive: nextActive,
+          ...(nextActive ? {} : { tokenVersion: { increment: 1 } }),
+        },
       });
       return NextResponse.json({ ok: true });
     }

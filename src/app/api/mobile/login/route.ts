@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/password";
 import { signSessionToken, type RoleAssignmentClaim } from "@/lib/auth";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { buildAuthUserWhere } from "@/lib/user-uniqueness";
 
 const mobileLoginSchema = z.object({
@@ -28,7 +28,7 @@ const ROLE_CODE_HOME: Record<string, string> = {
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req.headers);
-    const rl = checkRateLimit(`mobile-auth:${ip}`, 20, 60_000);
+    const rl = await checkDistributedRateLimit(`mobile-auth:${ip}`, 20, 60_000);
     if (!rl.allowed) {
       return NextResponse.json(
         { error: "Too many login attempts. Please wait a minute." },
@@ -106,6 +106,7 @@ export async function POST(req: NextRequest) {
       .map((a) => ({
         roleCode: a.roleDef.code,
         displayName: a.roleDef.displayName,
+        scope: a.roleDef.scope,
         branchId: a.branchId ?? user.schoolId,
         branchName: user.school?.name ?? null,
         permissions: a.roleDef.permissions,
@@ -126,6 +127,7 @@ export async function POST(req: NextRequest) {
       schoolSlug: user.school.slug,
       schoolName: user.school.name,
       organizationId: user.school.organizationId ?? null,
+      tokenVersion: user.tokenVersion,
       activeRoleCode: activeRole,
       activeRoleLabel: primary?.displayName,
       activePermissions: permissions,

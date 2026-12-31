@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getAppDomain } from "@/lib/host";
 import { EDGE_PUBLIC_CACHE_CONTROL, jsonWithEtag } from "@/lib/http-cache";
 
 export async function GET(req: NextRequest) {
   try {
     const ip = getClientIp(req.headers);
-    const rl = checkRateLimit(`mobile-bootstrap:${ip}`, 60, 60_000);
+    const rl = await checkDistributedRateLimit(`mobile-bootstrap:${ip}`, 60, 60_000);
     if (!rl.allowed) {
       return NextResponse.json(
         { error: "Too many requests. Please try again shortly." },

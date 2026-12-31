@@ -4,7 +4,7 @@ import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId } from "@/lib/prisma";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   ALLOWED_UPLOAD_TYPES,
   MAX_UPLOAD_BYTES,
@@ -34,7 +34,7 @@ async function resolveUploadDir(): Promise<string> {
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req.headers);
-    if (!checkRateLimit(`upload:${ip}`, 20, 60_000).allowed) {
+    if (!(await checkDistributedRateLimit(`upload:${ip}`, 20, 60_000)).allowed) {
       return NextResponse.json({ error: "Too many upload requests. Please wait a minute." }, { status: 429 });
     }
     const session = await requireAuth();
@@ -107,11 +107,13 @@ export async function POST(req: NextRequest) {
     }
 
     const uploadDir = await resolveUploadDir();
+    const privateDir = path.join(uploadDir, "private");
+    await mkdir(privateDir, { recursive: true });
     const safePrefix = schoolId.replace(/[^a-zA-Z0-9_-]/g, "");
     const safeCat = category.replace(/[^a-zA-Z0-9_-]/g, "");
     const ext = path.extname(safeName).toLowerCase() || ".bin";
     const filename = `priv-${safePrefix}-${safeCat}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
-    await writeFile(path.join(uploadDir, filename), buffer);
+    await writeFile(path.join(privateDir, filename), buffer);
 
     const url = `/api/uploads/${filename}`;
     return NextResponse.json({ mode: "LOCAL", url, publicUrl: url, key: filename });

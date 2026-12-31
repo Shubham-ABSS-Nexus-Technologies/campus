@@ -54,6 +54,7 @@ export async function POST(req: NextRequest) {
         passwordHash,
         failedLoginAttempts: 0,
         lockedUntil: null,
+        tokenVersion: { increment: 1 },
       },
     });
 

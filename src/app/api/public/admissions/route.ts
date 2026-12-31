@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { EnquiryStatus, Gender } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { classifyHost, getRequestHost } from "@/lib/host";
 import { sendEmail } from "@/lib/email";
 
@@ -20,7 +20,7 @@ const publicAdmissionSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req.headers);
-    if (!checkRateLimit(`public-admissions:${ip}`, 10, 60_000).allowed) {
+    if (!(await checkDistributedRateLimit(`public-admissions:${ip}`, 10, 60_000)).allowed) {
       return NextResponse.json({ error: "Too many requests. Please wait a minute." }, { status: 429 });
     }
 

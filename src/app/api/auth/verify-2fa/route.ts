@@ -98,6 +98,7 @@ export async function POST(req: NextRequest) {
       schoolSlug: user.school?.slug ?? null,
       schoolName: user.school?.name ?? "CampusCore",
       organizationId: user.school?.organizationId ?? null,
+      tokenVersion: user.tokenVersion,
     });
 
     const host = getRequestHost(req.headers);

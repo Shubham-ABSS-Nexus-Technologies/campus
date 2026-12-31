@@ -10,6 +10,7 @@ import {
 } from "@/lib/tenant-cache";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import { SchoolUnavailableCard } from "@/components/auth/SchoolUnavailableCard";
+import { canAccessBranch } from "@/lib/branch-access";
 import type { TenantModuleFlags } from "@/lib/institution";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -53,7 +54,7 @@ export default async function DashboardLayout({
   const hostZone = hdrs.get("x-host-zone");
   const tenantSlug = hdrs.get("x-tenant-slug");
 
-  const [tenantSchool, branches, activeSchool] = await Promise.all([
+  const [tenantSchool, orgBranches, activeSchool] = await Promise.all([
     hostZone === "SCHOOL_TENANT" && tenantSlug
       ? getCachedSchoolBySlug(tenantSlug)
       : Promise.resolve(null),
@@ -64,6 +65,16 @@ export default async function DashboardLayout({
       ? getCachedSchoolById(session.schoolId)
       : Promise.resolve(null),
   ]);
+
+  const branches = orgBranches.filter(
+    (b) =>
+      session.role === "SUPER_ADMIN" ||
+      canAccessBranch({
+        homeSchoolId: session.schoolId,
+        targetBranchId: b.id,
+        assignments: session.assignments,
+      })
+  );
 
   if (hostZone === "SCHOOL_TENANT" && tenantSlug) {
     if (!tenantSchool || !tenantSchool.isActive) {

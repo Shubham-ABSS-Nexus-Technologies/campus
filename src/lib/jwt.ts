@@ -14,6 +14,7 @@ export type AppRole =
 export interface RoleAssignmentClaim {
   roleCode: string;
   displayName: string;
+  scope?: string;
   branchId: string | null;
   branchName: string | null;
   permissions: string[];
@@ -28,6 +29,7 @@ export interface SessionPayload {
   schoolSlug: string | null;
   schoolName: string | null;
   organizationId?: string | null;
+  tokenVersion?: number;
   activeRoleCode?: string;
   activeRoleLabel?: string;
   activePermissions?: string[];

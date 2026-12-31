@@ -60,9 +60,13 @@ export async function PATCH(req: NextRequest) {
       if (!target || target.role !== Role.SUPER_ADMIN) {
         return NextResponse.json({ error: "Super Admin not found." }, { status: 404 });
       }
+      const nextActive = !target.isActive;
       const updated = await prisma.user.update({
         where: { id: targetId },
-        data: { isActive: !target.isActive },
+        data: {
+          isActive: nextActive,
+          ...(nextActive ? {} : { tokenVersion: { increment: 1 } }),
+        },
         select: { id: true, name: true, email: true, isActive: true },
       });
       return NextResponse.json({ admin: updated });
@@ -115,7 +119,7 @@ export async function PATCH(req: NextRequest) {
       data: {
         ...(d.name ? { name: d.name.trim() } : {}),
         ...(normalizedEmail ? { email: normalizedEmail } : {}),
-        ...(passwordHash ? { passwordHash } : {}),
+        ...(passwordHash ? { passwordHash, tokenVersion: { increment: 1 } } : {}),
       },
       select: { id: true, name: true, email: true, isActive: true },
     });

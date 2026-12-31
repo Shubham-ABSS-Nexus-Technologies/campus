@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { signShortLivedToken } from "@/lib/auth";
 import { getRequestHost, getRequestProto } from "@/lib/host";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const DEMO_UNLOCK_COOKIE_NAME = "cc_demo_unlocked";
 
@@ -27,7 +27,7 @@ const autoLinkSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req.headers);
-    if (!checkRateLimit(`demo-unlock:${ip}`, 15, 60_000).allowed) {
+    if (!(await checkDistributedRateLimit(`demo-unlock:${ip}`, 15, 60_000)).allowed) {
       return NextResponse.json(
         { error: "Too many unlock attempts. Please wait a minute." },
         { status: 429 }

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { BoardType, LeadStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendDemoLeadEmails } from "@/lib/mail";
 
 const demoLeadSchema = z.object({
@@ -23,7 +23,7 @@ const demoLeadSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req.headers);
-    if (!checkRateLimit(`public-lead:${ip}`, 10, 60_000).allowed) {
+    if (!(await checkDistributedRateLimit(`public-lead:${ip}`, 10, 60_000)).allowed) {
       return NextResponse.json({ error: "Too many requests. Please wait a minute." }, { status: 429 });
     }
 

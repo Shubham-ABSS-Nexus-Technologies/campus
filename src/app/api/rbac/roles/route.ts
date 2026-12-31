@@ -27,6 +27,11 @@ export async function PATCH(req: NextRequest) {
         });
       }
 
+      await prisma.user.updateMany({
+        where: { schoolId },
+        data: { tokenVersion: { increment: 1 } },
+      });
+
       await recordAuditLog({
         schoolId,
         userId: session.userId,
@@ -50,6 +55,10 @@ export async function PATCH(req: NextRequest) {
       if (updated.count === 0) {
         return NextResponse.json({ error: "Role definition not found in this school." }, { status: 404 });
       }
+      await prisma.user.updateMany({
+        where: { schoolId, roleAssignments: { some: { roleDefId } } },
+        data: { tokenVersion: { increment: 1 } },
+      });
       await recordAuditLog({
         schoolId,
         userId: session.userId,
@@ -76,26 +85,32 @@ export async function PATCH(req: NextRequest) {
         );
       }
 
-      const assignment = await prisma.userRoleAssignment.upsert({
-        where: {
-          userId_roleDefId: {
+      const [assignment] = await prisma.$transaction([
+        prisma.userRoleAssignment.upsert({
+          where: {
+            userId_roleDefId: {
+              userId: targetUser.id,
+              roleDefId: targetRoleDef.id,
+            },
+          },
+          update: {
+            departmentName: body.departmentName || null,
+            isPrimary: Boolean(body.isPrimary),
+          },
+          create: {
+            schoolId,
             userId: targetUser.id,
             roleDefId: targetRoleDef.id,
+            branchId: schoolId,
+            departmentName: body.departmentName || null,
+            isPrimary: Boolean(body.isPrimary),
           },
-        },
-        update: {
-          departmentName: body.departmentName || null,
-          isPrimary: Boolean(body.isPrimary),
-        },
-        create: {
-          schoolId,
-          userId: targetUser.id,
-          roleDefId: targetRoleDef.id,
-          branchId: schoolId,
-          departmentName: body.departmentName || null,
-          isPrimary: Boolean(body.isPrimary),
-        },
-      });
+        }),
+        prisma.user.update({
+          where: { id: targetUser.id },
+          data: { tokenVersion: { increment: 1 } },
+        }),
+      ]);
       await recordAuditLog({
         schoolId,
         userId: session.userId,
@@ -105,6 +120,37 @@ export async function PATCH(req: NextRequest) {
         newData: { userId: targetUser.id, roleDefId: targetRoleDef.id },
       });
       return NextResponse.json({ assignment }, { status: 201 });
+    }
+
+    if (body.action === "REVOKE_USER_ROLE") {
+      const targetUserId = String(body.userId ?? "");
+      const targetRoleDefId = String(body.roleDefId ?? "");
+      if (!targetUserId || !targetRoleDefId) {
+        return NextResponse.json({ error: "userId and roleDefId are required." }, { status: 400 });
+      }
+      const existing = await prisma.userRoleAssignment.findFirst({
+        where: { userId: targetUserId, roleDefId: targetRoleDefId, schoolId },
+        select: { id: true },
+      });
+      if (!existing) {
+        return NextResponse.json({ error: "Role assignment not found in this school." }, { status: 404 });
+      }
+      await prisma.$transaction([
+        prisma.userRoleAssignment.delete({ where: { id: existing.id } }),
+        prisma.user.update({
+          where: { id: targetUserId },
+          data: { tokenVersion: { increment: 1 } },
+        }),
+      ]);
+      await recordAuditLog({
+        schoolId,
+        userId: session.userId,
+        action: "DELETE",
+        entityType: "USER_ROLE_ASSIGNMENT",
+        entityId: existing.id,
+        previousData: { userId: targetUserId, roleDefId: targetRoleDefId },
+      });
+      return NextResponse.json({ ok: true });
     }
 
     return NextResponse.json({ error: "Unsupported action" }, { status: 400 });

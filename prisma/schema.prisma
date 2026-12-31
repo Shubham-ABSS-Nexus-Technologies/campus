@@ -388,6 +388,7 @@ model User {
   avatarUrl    String?   @map("avatar_url")
   role         Role
   isActive     Boolean   @default(true) @map("is_active")
+  tokenVersion Int       @default(1) @map("token_version")
   isAlumni     Boolean   @default(false) @map("is_alumni")
   twoFactorEnabled Boolean @default(false) @map("two_factor_enabled")
   notificationPrefs Json? @map("notification_prefs")

@@ -4,7 +4,7 @@ import crypto from "crypto";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { getSession, hasActivePermission } from "@/lib/auth";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createS3PresignedPutUrl, isCloudStorageConfigured } from "@/lib/storage";
 
 const ALLOWED_BRANDING_TYPES: Record<string, string> = {
@@ -31,7 +31,7 @@ async function resolveUploadDir(): Promise<string> {
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req.headers);
-    if (!checkRateLimit(`upload-branding:${ip}`, 30, 60_000).allowed) {
+    if (!(await checkDistributedRateLimit(`upload-branding:${ip}`, 30, 60_000)).allowed) {
       return NextResponse.json(
         { error: "Too many upload requests. Please wait a minute." },
         { status: 429 }
@@ -92,9 +92,11 @@ export async function POST(req: NextRequest) {
     }
 
     const uploadDir = await resolveUploadDir();
+    const publicDir = path.join(uploadDir, "public");
+    await mkdir(publicDir, { recursive: true });
     const safePrefix = prefix.replace(/[^a-zA-Z0-9_-]/g, "");
-    const filename = `${safePrefix}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-    await writeFile(path.join(uploadDir, filename), buffer);
+    const filename = `pub-${safePrefix}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+    await writeFile(path.join(publicDir, filename), buffer);
 
     return NextResponse.json({ url: `/api/uploads/${filename}` });
   } catch (err) {

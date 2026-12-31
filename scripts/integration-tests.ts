@@ -22,6 +22,10 @@ import {
   normalizeEmail,
   normalizePhone,
 } from "../src/lib/user-uniqueness";
+import {
+  canAccessBranch,
+  isAssignmentValidForBranch,
+} from "../src/lib/branch-access";
 import { Role } from "@prisma/client";
 import os from "node:os";
 
@@ -351,6 +355,77 @@ async function main() {
     assert.ok(!templateSrc.includes("animate-fade-slide-up"));
     assert.match(globalsSrc, /\.animate-page-fade\s*\{[^}]*pageFadeIn/);
     assert.doesNotMatch(globalsSrc, /\.animate-fade-slide-up\s*\{[^}]*forwards/);
+  });
+
+  await test("Branch access control blocks cross-branch switching without membership or ORG leadership", () => {
+    assert.equal(
+      canAccessBranch({
+        homeSchoolId: "branch_a",
+        targetBranchId: "branch_a",
+        assignments: [{ roleCode: "CLASS_TEACHER", scope: "BRANCH", branchId: "branch_a" }],
+      }),
+      true
+    );
+    assert.equal(
+      canAccessBranch({
+        homeSchoolId: "branch_a",
+        targetBranchId: "branch_b",
+        assignments: [{ roleCode: "CLASS_TEACHER", scope: "BRANCH", branchId: "branch_a" }],
+      }),
+      false
+    );
+    assert.equal(
+      canAccessBranch({
+        homeSchoolId: "branch_a",
+        targetBranchId: "branch_b",
+        assignments: [{ roleCode: "OWNER_CHAIRMAN", scope: "ORG", branchId: "branch_a" }],
+      }),
+      true
+    );
+    assert.equal(
+      isAssignmentValidForBranch(
+        { roleCode: "ACCOUNTANT", scope: "BRANCH", branchId: "branch_a" },
+        "branch_a",
+        "branch_b"
+      ),
+      false
+    );
+    assert.equal(
+      isAssignmentValidForBranch(
+        { roleCode: "CEO_DIRECTOR", scope: "ORG", branchId: "branch_a" },
+        "branch_a",
+        "branch_b"
+      ),
+      true
+    );
+  });
+
+  await test("All API routes use distributed rate limiting and default-private upload isolation", () => {
+    const apiRoot = path.join(process.cwd(), "src/app/api");
+    const stack = [apiRoot];
+    while (stack.length > 0) {
+      const dir = stack.pop()!;
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          stack.push(full);
+        } else if (entry.name.endsWith(".ts")) {
+          const content = fs.readFileSync(full, "utf8");
+          assert.equal(
+            /\bcheckRateLimit\s*\(/.test(content),
+            false,
+            `Unexpected direct checkRateLimit call in ${full}`
+          );
+        }
+      }
+    }
+    const uploadGet = fs.readFileSync(
+      path.join(apiRoot, "uploads/[filename]/route.ts"),
+      "utf8"
+    );
+    assert.ok(uploadGet.includes('path.join(dir, "private", filename)'));
+    assert.ok(uploadGet.includes('path.join(dir, "public", filename)'));
+    assert.ok(uploadGet.includes("isVerifiedLegacyBrandingFile"));
   });
 
   const requireDb = process.env.REQUIRE_DB_TESTS === "1";
