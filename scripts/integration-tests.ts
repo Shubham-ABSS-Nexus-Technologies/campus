@@ -338,6 +338,21 @@ async function main() {
     assert.equal(differentSchoolHit, null);
   });
 
+  await test("Dashboard page wrapper does not create a CSS transform containing block for fixed modals", () => {
+    const templateSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/(dashboard)/template.tsx"),
+      "utf8"
+    );
+    const globalsSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/globals.css"),
+      "utf8"
+    );
+    assert.ok(templateSrc.includes("animate-page-fade"));
+    assert.ok(!templateSrc.includes("animate-fade-slide-up"));
+    assert.match(globalsSrc, /\.animate-page-fade\s*\{[^}]*pageFadeIn/);
+    assert.doesNotMatch(globalsSrc, /\.animate-fade-slide-up\s*\{[^}]*forwards/);
+  });
+
   const requireDb = process.env.REQUIRE_DB_TESTS === "1";
   if (process.env.DATABASE_URL) {
     const prisma = new PrismaClient();

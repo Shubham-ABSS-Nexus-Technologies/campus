@@ -42,6 +42,15 @@
   }
 }
 
+@keyframes pageFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes fadeSlideUp {
   from {
     opacity: 0;
@@ -49,7 +58,7 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -66,8 +75,12 @@
   animation: floatSlow 6s ease-in-out infinite;
 }
 
+.animate-page-fade {
+  animation: pageFadeIn 0.18s ease-out;
+}
+
 .animate-fade-slide-up {
-  animation: fadeSlideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeSlideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 @keyframes toastSlideDown {
