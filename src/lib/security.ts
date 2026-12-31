@@ -16,6 +16,23 @@ export function isSafeHttpOrUploadUrl(rawUrl: string | null | undefined): boolea
   }
 }
 
+/**
+ * Stricter validation for school branding URLs: allows only https:// URLs or
+ * local app upload/asset paths (/api/uploads/, /images/), plus empty/null to clear.
+ */
+export function isSafeSchoolAssetUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl || !rawUrl.trim()) return true;
+  const val = rawUrl.trim();
+  if (!isSafeHttpOrUploadUrl(val)) return false;
+  if (val.startsWith("/api/uploads/") || val.startsWith("/images/")) return true;
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -95,4 +112,11 @@ export async function getTeacherAccessScope(schoolId: string, userId: string) {
     classTeacherClassLevelIds,
     assignedSubjectIds,
   };
+}
+
+export function canTeacherAccessSection(
+  scope: { assignedSectionIds: ReadonlySet<string> },
+  sectionId: string
+): boolean {
+  return scope.assignedSectionIds.has(sectionId);
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PaymentMethod, PaymentStatus, Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
+import { assertBranchPermission } from "@/lib/branch-access";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { fetchWithTimeout } from "@/lib/timeout";
@@ -14,6 +15,18 @@ export async function POST(req: NextRequest) {
     try {
     const session = await requireAuth([Role.PARENT, Role.STUDENT, Role.ACCOUNTANT, Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
+    if (session.role === Role.PARENT || session.role === Role.STUDENT) {
+      if (session.homeSchoolId && session.homeSchoolId !== schoolId) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    } else {
+      const branchCheck = assertBranchPermission(session, schoolId, "fees.collect", {
+        allowHomeRoles: [Role.ACCOUNTANT, Role.SCHOOL_ADMIN],
+      });
+      if (!branchCheck.ok) {
+        return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
+      }
+    }
     const rl = await checkDistributedRateLimit(`rzp-order:${schoolId}:${session.userId}`, 25, 60_000);
     if (!rl.allowed) {
       return NextResponse.json({ error: "Too many payment attempts. Please wait a minute." }, { status: 429 });
@@ -41,13 +54,25 @@ export async function POST(req: NextRequest) {
 
     const invoices = await prisma.feeInvoice.findMany({
       where: { id: { in: ids }, schoolId },
-      include: { student: true },
+      include: {
+        student: {
+          include: {
+            parents: { select: { parent: { select: { userId: true } } } },
+          },
+        },
+      },
     });
     if (invoices.length === 0) {
       return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     }
 
     if (session.role === Role.STUDENT && invoices.some((inv) => inv.student.userId !== session.userId)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    if (
+      session.role === Role.PARENT &&
+      invoices.some((inv) => !inv.student.parents.some((rel) => rel.parent.userId === session.userId))
+    ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

@@ -188,6 +188,7 @@ export async function middleware(request: NextRequest) {
       pathname === "/login" ||
       pathname === "/forgot-password" ||
       pathname === "/reset-password" ||
+      pathname === "/change-password" ||
       pathname === "/demo-portal" ||
       pathname === "/status" ||
       pathname === "/support" ||
@@ -209,6 +210,7 @@ export async function middleware(request: NextRequest) {
       pathname === "/api/auth/verify-2fa" ||
       pathname === "/api/auth/forgot-password" ||
       pathname === "/api/auth/reset-password" ||
+      pathname === "/api/auth/change-password" ||
       pathname === "/api/auth/demo-unlock" ||
       pathname === "/api/auth/demo-login" ||
       pathname === "/api/auth/google/callback" ||
@@ -281,8 +283,13 @@ export async function middleware(request: NextRequest) {
       return NextResponse.next({ request: { headers: requestHeaders } });
     }
 
-    // /login, /forgot-password, /reset-password on admin subdomain
-    if (pathname === "/login" || pathname === "/forgot-password" || pathname === "/reset-password") {
+    // /login, /forgot-password, /reset-password, /change-password on admin subdomain
+    if (
+      pathname === "/login" ||
+      pathname === "/forgot-password" ||
+      pathname === "/reset-password" ||
+      pathname === "/change-password"
+    ) {
       return NextResponse.next({ request: { headers: requestHeaders } });
     }
 
@@ -340,6 +347,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/login" ||
     pathname === "/forgot-password" ||
     pathname === "/reset-password" ||
+    pathname === "/change-password" ||
     pathname === "/admissions" ||
     pathname === "/admission-enquiry" ||
     pathname === "/manifest.webmanifest" ||
@@ -351,6 +359,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/auth/verify-2fa" ||
     pathname === "/api/auth/forgot-password" ||
     pathname === "/api/auth/reset-password" ||
+    pathname === "/api/auth/change-password" ||
     pathname === "/api/auth/demo-login" ||
     pathname === "/api/auth/google" ||
     pathname === "/api/auth/google/exchange" ||

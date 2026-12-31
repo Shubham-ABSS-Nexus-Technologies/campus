@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/password";
-import { signSessionToken, type RoleAssignmentClaim } from "@/lib/auth";
+import { signSessionToken, signShortLivedToken, type RoleAssignmentClaim } from "@/lib/auth";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { buildAuthUserWhere } from "@/lib/user-uniqueness";
@@ -96,6 +96,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (user.mustChangePassword) {
+      const changeToken = await signShortLivedToken(
+        { userId: user.id, purpose: "password_change_required" },
+        "15m"
+      );
+      return NextResponse.json({
+        mustChangePassword: true,
+        token: changeToken,
+        redirectTo: "/change-password",
+      });
+    }
+
     await prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
@@ -107,9 +119,12 @@ export async function POST(req: NextRequest) {
         roleCode: a.roleDef.code,
         displayName: a.roleDef.displayName,
         scope: a.roleDef.scope,
+        schoolId: a.schoolId,
         branchId: a.branchId ?? user.schoolId,
         branchName: user.school?.name ?? null,
-        permissions: a.roleDef.permissions,
+        permissions: a.roleDef.permissions.filter(
+          (p) => !(a.roleDef.code === "CENTRAL_ADMIN" && p === "roles.configure")
+        ),
       }));
 
     const primary = assignments[0];
@@ -123,6 +138,7 @@ export async function POST(req: NextRequest) {
       email: user.email,
       name: user.name,
       role: user.role,
+      homeSchoolId: user.schoolId,
       schoolId: user.schoolId,
       schoolSlug: user.school.slug,
       schoolName: user.school.name,

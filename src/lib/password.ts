@@ -4,6 +4,7 @@
  * Seamlessly verifies legacy pbkdf2_sha256$ and bcrypt ($2a$/$2b$) hashes
  * so existing accounts continue working without forced resets.
  */
+import { randomInt } from "node:crypto";
 import { argon2Verify, argon2id } from "hash-wasm";
 
 const LEGACY_PBKDF2_ITERATIONS = 100_000;
@@ -87,4 +88,97 @@ export async function verifyPassword(password: string, storedHash: string): Prom
   // Legacy bcrypt fallback ($2a$ / $2b$)
   const bcrypt = await import("bcryptjs");
   return bcrypt.compare(password, storedHash);
+}
+
+export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_PASSWORD_LENGTH = 128;
+
+const COMMON_PASSWORDS = new Set([
+  "password",
+  "password1",
+  "password123",
+  "12345678",
+  "123456789",
+  "1234567890",
+  "qwerty123",
+  "admin123",
+  "letmein1",
+  "welcome1",
+  "campuscore",
+  "campus123",
+  "school123",
+  "abc12345",
+  "11111111",
+  "00000000",
+  "iloveyou",
+  "monkey123",
+  "dragon123",
+  "passw0rd",
+]);
+
+export type PasswordValidationResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
+/**
+ * Enforces a consistent password policy across reset and admin account flows.
+ */
+export function validateNewPassword(
+  password: string,
+  email?: string | null
+): PasswordValidationResult {
+  if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+    return {
+      ok: false,
+      error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`,
+    };
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return {
+      ok: false,
+      error: `Password must not exceed ${MAX_PASSWORD_LENGTH} characters.`,
+    };
+  }
+  const normalizedPw = password.trim().toLowerCase();
+  if (email && normalizedPw === email.trim().toLowerCase()) {
+    return {
+      ok: false,
+      error: "Password cannot be the same as your email address.",
+    };
+  }
+  if (COMMON_PASSWORDS.has(normalizedPw)) {
+    return {
+      ok: false,
+      error: "Please choose a stronger, less common password.",
+    };
+  }
+  return { ok: true };
+}
+
+const TEMP_UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const TEMP_LOWER = "abcdefghijkmnopqrstuvwxyz";
+const TEMP_DIGITS = "23456789";
+export const TEMP_PASSWORD_ALPHABET = `${TEMP_UPPER}${TEMP_LOWER}${TEMP_DIGITS}`;
+export const TEMP_PASSWORD_LENGTH = 12;
+
+/**
+ * Generates a cryptographically random 12-character temporary password
+ * from an unambiguous alphabet (excludes 0, O, 1, l, I) with at least one
+ * uppercase letter, one lowercase letter, and one digit.
+ */
+export function generateTempPassword(length = TEMP_PASSWORD_LENGTH): string {
+  const targetLen = Math.max(length, 3);
+  const chars: string[] = [
+    TEMP_UPPER[randomInt(0, TEMP_UPPER.length)],
+    TEMP_LOWER[randomInt(0, TEMP_LOWER.length)],
+    TEMP_DIGITS[randomInt(0, TEMP_DIGITS.length)],
+  ];
+  for (let i = chars.length; i < targetLen; i++) {
+    chars.push(TEMP_PASSWORD_ALPHABET[randomInt(0, TEMP_PASSWORD_ALPHABET.length)]);
+  }
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(0, i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
 }

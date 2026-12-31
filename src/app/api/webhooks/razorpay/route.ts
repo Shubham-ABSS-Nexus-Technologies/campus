@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
-import { InvoiceStatus, PaymentStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
+import { sendFeeReceiptEmail } from "@/lib/mail";
+import { settlePendingPayments } from "@/lib/payments/settle";
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,40 +35,15 @@ export async function POST(req: NextRequest) {
       const paymentId: string | undefined = entity?.id;
 
       if (orderId) {
-        const pendingRows = await prisma.feePayment.findMany({
-          where: { transactionRef: orderId, status: PaymentStatus.PENDING },
-          include: { invoice: true },
+        const settledRows = await settlePendingPayments({
+          orderId,
+          paymentId,
+          remarksPrefix: "Settled via Razorpay Webhook",
         });
-        if (pendingRows.length > 0) {
-          await prisma.$transaction(async (tx) => {
-            for (let idx = 0; idx < pendingRows.length; idx++) {
-              const pending = pendingRows[idx];
-              const newPaid = Number(pending.invoice.paidAmount) + Number(pending.amount);
-              const total = Number(pending.invoice.totalAmount);
-              await tx.feePayment.update({
-                where: { id: pending.id },
-                data: {
-                  status: PaymentStatus.SUCCESS,
-                  transactionRef:
-                    pendingRows.length > 1 && paymentId
-                      ? `${paymentId}#${idx + 1}`
-                      : paymentId ?? orderId,
-                  paidAt: new Date(),
-                  remarks: `Settled via Razorpay Webhook (${orderId})`,
-                },
-              });
-              await tx.feeInvoice.update({
-                where: { id: pending.invoiceId },
-                data: {
-                  paidAmount: newPaid,
-                  status: newPaid >= total ? InvoiceStatus.PAID : InvoiceStatus.PARTIAL,
-                },
-              });
-            }
-          });
 
-          const first = pendingRows[0];
-          const totalSettled = pendingRows.reduce((s, r) => s + Number(r.amount), 0);
+        if (settledRows.length > 0) {
+          const first = settledRows[0];
+          const totalSettled = settledRows.reduce((s, r) => s + Number(r.amount), 0);
           let auditUserId = first.collectedById;
           if (!auditUserId) {
             const adminUser = await prisma.user.findFirst({
@@ -86,10 +62,40 @@ export async function POST(req: NextRequest) {
               newData: {
                 orderId,
                 paymentId: paymentId ?? null,
-                invoiceCount: pendingRows.length,
+                invoiceCount: settledRows.length,
                 totalSettled,
               },
             });
+          }
+
+          try {
+            const stu = await prisma.studentProfile.findFirst({
+              where: { id: first.studentId, schoolId: first.schoolId },
+              include: {
+                school: { select: { name: true } },
+                parents: {
+                  include: { parent: { include: { user: { select: { email: true } } } } },
+                  take: 1,
+                },
+              },
+            });
+            const parentEmail = stu?.parents[0]?.parent.user.email;
+            if (stu && parentEmail) {
+              void sendFeeReceiptEmail({
+                parentEmail,
+                studentName: `${stu.firstName} ${stu.lastName}`,
+                schoolName: stu.school.name,
+                receiptNumber: settledRows.map((s) => s.receiptNumber).join(", "),
+                amount: totalSettled,
+                title:
+                  settledRows.length > 1
+                    ? `${settledRows.length} Monthly Fee Bills`
+                    : first.invoiceTitle,
+                paymentMethod: "RAZORPAY",
+              });
+            }
+          } catch (mailErr) {
+            console.error("Non-blocking Razorpay webhook receipt mail error:", mailErr);
           }
         }
       }

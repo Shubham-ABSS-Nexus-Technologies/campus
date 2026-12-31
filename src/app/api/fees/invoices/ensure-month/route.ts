@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { z } from "zod";
-import { getSession, hasActivePermission } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
+import { assertBranchPermission } from "@/lib/branch-access";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { ensureMonthInvoiceForStudent, generateScheduleInvoices } from "@/lib/fee-billing";
 
@@ -63,6 +64,9 @@ export async function POST(req: NextRequest) {
     let targetStudentId = parsed.data.studentId;
 
     if (session.role === Role.STUDENT) {
+      if (session.homeSchoolId && session.homeSchoolId !== schoolId) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
       const stu = await prisma.studentProfile.findFirst({
         where: { schoolId, userId: session.userId },
         select: { id: true },
@@ -70,6 +74,9 @@ export async function POST(req: NextRequest) {
       if (!stu) return NextResponse.json({ error: "Student profile not found" }, { status: 404 });
       targetStudentId = stu.id;
     } else if (session.role === Role.PARENT) {
+      if (session.homeSchoolId && session.homeSchoolId !== schoolId) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
       const parent = await prisma.parentProfile.findFirst({
         where: { schoolId, userId: session.userId },
         include: { children: { select: { studentId: true } } },
@@ -78,12 +85,13 @@ export async function POST(req: NextRequest) {
       if (!targetStudentId || !allowedIds.includes(targetStudentId)) {
         return NextResponse.json({ error: "Forbidden for this student" }, { status: 403 });
       }
-    } else if (
-      session.role !== Role.ACCOUNTANT &&
-      session.role !== Role.SCHOOL_ADMIN &&
-      !hasActivePermission(session, "fees.collect")
-    ) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    } else {
+      const branchCheck = assertBranchPermission(session, schoolId, "fees.collect", {
+        allowHomeRoles: [Role.ACCOUNTANT, Role.SCHOOL_ADMIN],
+      });
+      if (!branchCheck.ok) {
+        return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
+      }
     }
 
     if (!targetStudentId) {

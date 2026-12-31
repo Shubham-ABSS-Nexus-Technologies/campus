@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, needsPasswordRehash, verifyPassword } from "@/lib/password";
-import { signSessionToken, SESSION_COOKIE_NAME, type RoleAssignmentClaim } from "@/lib/auth";
+import { signSessionToken, signShortLivedToken, SESSION_COOKIE_NAME, type RoleAssignmentClaim } from "@/lib/auth";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
 import { classifyHost, getRequestHost, getRequestProto } from "@/lib/host";
 import { buildAuthUserWhere } from "@/lib/user-uniqueness";
@@ -196,6 +196,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (user.mustChangePassword) {
+      const changeToken = await signShortLivedToken(
+        { userId: user.id, purpose: "password_change_required" },
+        "15m"
+      );
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginAttempts: 0, lockedUntil: null },
+      });
+      return NextResponse.json({
+        mustChangePassword: true,
+        token: changeToken,
+        redirectTo: "/change-password",
+      });
+    }
+
     const upgradedHash = needsPasswordRehash(user.passwordHash)
       ? await hashPassword(password)
       : undefined;
@@ -227,9 +243,12 @@ export async function POST(req: NextRequest) {
         roleCode: a.roleDef.code,
         displayName: a.roleDef.displayName,
         scope: a.roleDef.scope,
+        schoolId: a.schoolId,
         branchId: a.branchId ?? user.schoolId,
         branchName: user.school?.name ?? null,
-        permissions: a.roleDef.permissions,
+        permissions: a.roleDef.permissions.filter(
+          (p) => !(a.roleDef.code === "CENTRAL_ADMIN" && p === "roles.configure")
+        ),
       }));
 
     const primary = assignments[0];
@@ -241,6 +260,7 @@ export async function POST(req: NextRequest) {
       email: user.email,
       name: user.name,
       role: user.role,
+      homeSchoolId: user.schoolId,
       schoolId: user.schoolId,
       schoolSlug: user.school?.slug ?? null,
       schoolName: user.school?.name ?? "CampusCore Platform",

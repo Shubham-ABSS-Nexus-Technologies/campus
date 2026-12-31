@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { InvoiceStatus, PaymentMethod, PaymentStatus, Role } from "@prisma/client";
 import { z } from "zod";
-import { getSession, hasActivePermission } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
+import { assertBranchPermission } from "@/lib/branch-access";
 import { verifyPassword } from "@/lib/password";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
@@ -34,19 +35,14 @@ export async function POST(req: NextRequest) {
   return observeApi({ route: "/api/fees/pay", method: "POST" }, async () => {
     try {
     const session = await getSession();
-    if (
-      !session ||
-      (session.role !== Role.ACCOUNTANT &&
-        session.role !== Role.SCHOOL_ADMIN &&
-        !hasActivePermission(session, "fees.collect"))
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "Forbidden: Only authorized Fee Desk / Accountant staff can record counter payments. Students & Parents must use verified online checkout.",
-        },
-        { status: 403 }
-      );
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const branchCheck = assertBranchPermission(session, session.schoolId, "fees.collect", {
+      allowHomeRoles: [Role.ACCOUNTANT, Role.SCHOOL_ADMIN],
+    });
+    if (!branchCheck.ok) {
+      return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
     }
     const schoolId = assertTenantId(session.schoolId);
     const modCheck = await assertSchoolModuleEnabled(schoolId, "FEES");
@@ -314,13 +310,14 @@ export async function PATCH(req: NextRequest) {
   return observeApi({ route: "/api/fees/pay", method: "PATCH" }, async () => {
     try {
     const session = await getSession();
-    if (
-      !session ||
-      (session.role !== Role.ACCOUNTANT &&
-        session.role !== Role.SCHOOL_ADMIN &&
-        !hasActivePermission(session, "fees.collect"))
-    ) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const branchCheck = assertBranchPermission(session, session.schoolId, "fees.collect", {
+      allowHomeRoles: [Role.ACCOUNTANT, Role.SCHOOL_ADMIN],
+    });
+    if (!branchCheck.ok) {
+      return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
     }
     const schoolId = assertTenantId(session.schoolId);
     const modCheck = await assertSchoolModuleEnabled(schoolId, "FEES");

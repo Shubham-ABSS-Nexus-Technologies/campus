@@ -117,6 +117,11 @@ export function LoginClient({
         setTurnstileReset((n) => n + 1);
         return;
       }
+      if (data.mustChangePassword && data.token) {
+        sessionStorage.setItem("campuscore_pw_change_token", String(data.token));
+        window.location.assign(data.redirectTo || "/change-password");
+        return;
+      }
       window.location.assign(data.redirectTo);
     } catch {
       setError("Network error. Please try again.");

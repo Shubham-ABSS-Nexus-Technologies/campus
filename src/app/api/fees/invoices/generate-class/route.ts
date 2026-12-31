@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { z } from "zod";
-import { getSession, hasActivePermission } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
+import { assertBranchPermission } from "@/lib/branch-access";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { generateClassInvoicesCore } from "@/lib/fee-billing";
 import { enqueueJob } from "@/lib/queue";
@@ -24,13 +25,14 @@ export async function POST(req: NextRequest) {
   return observeApi({ route: "/api/fees/invoices/generate-class", method: "POST" }, async () => {
     try {
       const session = await getSession();
-      if (
-        !session ||
-        (session.role !== Role.ACCOUNTANT &&
-          session.role !== Role.SCHOOL_ADMIN &&
-          !hasActivePermission(session, "fees.collect"))
-      ) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      if (!session) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const branchCheck = assertBranchPermission(session, session.schoolId, "fees.collect", {
+        allowHomeRoles: [Role.ACCOUNTANT, Role.SCHOOL_ADMIN],
+      });
+      if (!branchCheck.ok) {
+        return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
       }
       const schoolId = assertTenantId(session.schoolId);
       const rawBody = await req.text();

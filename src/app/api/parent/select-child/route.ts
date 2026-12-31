@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
+import { assertParentOwnsStudent } from "@/lib/guardian-access";
 import { getRequestProto } from "@/lib/host";
-import { assertTenantId, prisma } from "@/lib/prisma";
+import { assertTenantId } from "@/lib/prisma";
 
 const ACTIVE_CHILD_COOKIE = "campuscore_active_child";
 
@@ -15,15 +16,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "studentId is required" }, { status: 400 });
     }
 
-    const link = await prisma.studentParent.findFirst({
-      where: {
-        schoolId,
-        studentId,
-        parent: { userId: session.userId, schoolId },
-      },
-      select: { id: true },
-    });
-    if (!link) {
+    const ownership = await assertParentOwnsStudent(schoolId, session.userId, studentId);
+    if (!ownership.ok) {
       return NextResponse.json(
         { error: "Forbidden: Selected student is not linked to your parent account." },
         { status: 403 }

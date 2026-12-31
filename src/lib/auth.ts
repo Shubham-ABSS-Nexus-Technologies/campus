@@ -2,9 +2,15 @@ import type { Role } from "@prisma/client";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { prisma } from "./prisma";
-import { canAccessBranch, isAssignmentValidForBranch } from "./branch-access";
+import {
+  canAccessBranch,
+  hasBranchScopedPermission,
+  isAssignmentValidForBranch,
+  ORG_LEADERSHIP_ROLE_CODES,
+} from "./branch-access";
 import {
   SESSION_COOKIE_NAME,
+  isSessionVersionValid,
   signSessionToken,
   verifySessionToken,
   signShortLivedToken,
@@ -31,6 +37,7 @@ const loadLiveAuthUser = cache(async (userId: string) => {
       role: true,
       schoolId: true,
       isActive: true,
+      mustChangePassword: true,
       tokenVersion: true,
       school: { select: { name: true, organizationId: true, isActive: true } },
       roleAssignments: {
@@ -55,13 +62,18 @@ const loadLiveAuthUser = cache(async (userId: string) => {
 
 async function validateLiveSession(verified: SessionPayload): Promise<SessionPayload | null> {
   const user = await loadLiveAuthUser(verified.userId);
-  if (!user || !user.isActive || (user.school && !user.school.isActive)) {
+  if (
+    !user ||
+    !user.isActive ||
+    user.mustChangePassword ||
+    (user.school && !user.school.isActive)
+  ) {
     return null;
   }
 
   // Any password reset, deactivation, or role/preset change increments tokenVersion,
   // immediately invalidating previously issued 7-day JWTs across all workers.
-  if (user.tokenVersion !== (verified.tokenVersion ?? 1)) {
+  if (!isSessionVersionValid(user.tokenVersion, verified.tokenVersion)) {
     return null;
   }
 
@@ -69,9 +81,12 @@ async function validateLiveSession(verified: SessionPayload): Promise<SessionPay
     roleCode: a.roleDef.code,
     displayName: a.roleDef.displayName,
     scope: a.roleDef.scope,
+    schoolId: a.schoolId,
     branchId: a.branchId ?? a.schoolId ?? user.schoolId,
     branchName: user.school?.name ?? null,
-    permissions: a.roleDef.permissions,
+    permissions: a.roleDef.permissions.filter(
+      (p) => !(a.roleDef.code === "CENTRAL_ADMIN" && p === "roles.configure")
+    ),
   }));
 
   const isCrossBranch =
@@ -96,13 +111,23 @@ async function validateLiveSession(verified: SessionPayload): Promise<SessionPay
     if (!matched || !isAssignmentValidForBranch(matched, user.schoolId, verified.schoolId)) {
       return null;
     }
+
+    const hasBranchAssignment = Boolean(verified.schoolId && matched.schoolId === verified.schoolId);
+    const activePermissions =
+      isCrossBranch && !hasBranchAssignment && matched.scope === "ORG"
+        ? matched.roleCode === "OWNER_CHAIRMAN"
+          ? ["org.overview", "roles.configure"]
+          : ["org.overview"]
+        : matched.permissions;
+
     return {
       ...verified,
       role: user.role,
+      homeSchoolId: user.schoolId,
       organizationId: user.school?.organizationId ?? null,
       tokenVersion: user.tokenVersion,
       activeRoleLabel: matched.displayName,
-      activePermissions: matched.permissions,
+      activePermissions,
       assignments: liveAssignments,
     };
   }
@@ -114,6 +139,7 @@ async function validateLiveSession(verified: SessionPayload): Promise<SessionPay
   return {
     ...verified,
     role: user.role,
+    homeSchoolId: user.schoolId,
     organizationId: user.school?.organizationId ?? null,
     tokenVersion: user.tokenVersion,
     assignments: liveAssignments,
@@ -151,7 +177,21 @@ export async function requireAuth(allowedRoles?: Role[]): Promise<SessionPayload
 }
 
 export function hasActivePermission(session: SessionPayload, permissionKey: string): boolean {
-  if (session.role === "SUPER_ADMIN" || session.role === "SCHOOL_ADMIN") {
+  if (session.role === "SUPER_ADMIN") {
+    return true;
+  }
+  const homeSchoolId = session.homeSchoolId ?? session.schoolId;
+  const isCrossBranch = Boolean(homeSchoolId && session.schoolId && session.schoolId !== homeSchoolId);
+  if (isCrossBranch) {
+    return hasBranchScopedPermission(session, session.schoolId, permissionKey).ok;
+  }
+  if (permissionKey === "roles.configure" && session.activeRoleCode === "CENTRAL_ADMIN") {
+    return false;
+  }
+  if (
+    session.role === "SCHOOL_ADMIN" &&
+    (!session.activeRoleCode || !ORG_LEADERSHIP_ROLE_CODES.has(session.activeRoleCode))
+  ) {
     return true;
   }
   return session.activePermissions?.includes(permissionKey) ?? false;

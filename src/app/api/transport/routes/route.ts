@@ -1,8 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
+
+const MAX_TRANSPORT_MONTHLY_FEE = 100_000;
+
+const createRouteSchema = z.object({
+  action: z.literal("CREATE_ROUTE"),
+  routeName: z.string().trim().min(1),
+  vehicleNumber: z.string().trim().min(1),
+  driverName: z.string().trim().min(1),
+  driverPhone: z.string().trim().min(1),
+  monthlyFee: z.coerce.number().min(0).max(MAX_TRANSPORT_MONTHLY_FEE).default(0),
+  stopsText: z.string().optional(),
+});
+
+const assignStudentSchema = z.object({
+  action: z.literal("ASSIGN_STUDENT"),
+  studentId: z.string().trim().min(1),
+  routeId: z.string().trim().min(1),
+  stopName: z.string().trim().optional(),
+  pickupTime: z.string().trim().optional(),
+  monthlyFee: z
+    .union([
+      z.coerce.number().min(0).max(MAX_TRANSPORT_MONTHLY_FEE),
+      z.literal(""),
+    ])
+    .optional(),
+  generateInvoice: z.boolean().optional(),
+});
 
 export async function POST(req: NextRequest) {
   try {
@@ -18,7 +46,15 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     if (body.action === "CREATE_ROUTE") {
-      const stopsArr = String(body.stopsText ?? "")
+      const parsed = createRouteSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "Invalid transport route input." },
+          { status: 400 }
+        );
+      }
+
+      const stopsArr = String(parsed.data.stopsText ?? "")
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean)
@@ -27,11 +63,11 @@ export async function POST(req: NextRequest) {
       const route = await prisma.busRoute.create({
         data: {
           schoolId,
-          routeName: String(body.routeName).trim(),
-          vehicleNumber: String(body.vehicleNumber).trim(),
-          driverName: String(body.driverName).trim(),
-          driverPhone: String(body.driverPhone).trim(),
-          monthlyFee: Math.max(0, Number(body.monthlyFee) || 0),
+          routeName: parsed.data.routeName,
+          vehicleNumber: parsed.data.vehicleNumber,
+          driverName: parsed.data.driverName,
+          driverPhone: parsed.data.driverPhone,
+          monthlyFee: parsed.data.monthlyFee,
           stops: stopsArr,
         },
       });
@@ -39,8 +75,16 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "ASSIGN_STUDENT") {
-      const studentId = String(body.studentId ?? "");
-      const routeId = String(body.routeId ?? "");
+      const parsed = assignStudentSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "Invalid transport assignment input." },
+          { status: 400 }
+        );
+      }
+
+      const studentId = parsed.data.studentId;
+      const routeId = parsed.data.routeId;
 
       const [student, route, hostelAlloc] = await Promise.all([
         prisma.studentProfile.findFirst({ where: { id: studentId, schoolId } }),
@@ -64,67 +108,97 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const routeDefaultFee = Number(route.monthlyFee);
       const feeOverride =
-        body.monthlyFee !== undefined && body.monthlyFee !== ""
-          ? Math.max(0, Number(body.monthlyFee) || 0)
-          : Number(route.monthlyFee);
+        parsed.data.monthlyFee !== undefined && parsed.data.monthlyFee !== ""
+          ? Number(parsed.data.monthlyFee)
+          : routeDefaultFee;
+      const isOverride = feeOverride !== routeDefaultFee;
 
-      const assign = await prisma.studentTransport.upsert({
-        where: { studentId: student.id },
-        update: {
-          routeId: route.id,
-          stopName: String(body.stopName || "Main Stop").trim(),
-          pickupTime: String(body.pickupTime || "07:30"),
-          monthlyFee: feeOverride,
-        },
-        create: {
-          schoolId,
-          studentId: student.id,
-          routeId: route.id,
-          stopName: String(body.stopName || "Main Stop").trim(),
-          pickupTime: String(body.pickupTime || "07:30"),
-          monthlyFee: feeOverride,
-        },
-      });
-
-      let generatedInvoice = null;
-      if (body.generateInvoice && feeOverride > 0) {
-        const transportHead = await prisma.feeHead.upsert({
-          where: { schoolId_name: { schoolId, name: "Transport Fee" } },
-          update: {},
-          create: { schoolId, name: "Transport Fee", description: "School bus route fee" },
-        });
-        const count = await prisma.feeInvoice.count({ where: { schoolId } });
-        const invoiceNumber = `INV-${new Date().getFullYear()}-${String(count + 1).padStart(5, "0")}`;
-        generatedInvoice = await prisma.feeInvoice.create({
-          data: {
+      const { assign, generatedInvoice } = await prisma.$transaction(async (tx) => {
+        const upserted = await tx.studentTransport.upsert({
+          where: { studentId: student.id },
+          update: {
+            routeId: route.id,
+            stopName: parsed.data.stopName || "Main Stop",
+            pickupTime: parsed.data.pickupTime || "07:30",
+            monthlyFee: feeOverride,
+          },
+          create: {
             schoolId,
-            academicYearId: student.academicYearId,
             studentId: student.id,
-            invoiceNumber,
-            title: `Transport Fee — ${route.routeName} (${assign.stopName})`,
-            dueDate: new Date(Date.now() + 10 * 86400000),
-            baseAmount: feeOverride,
-            discountAmount: 0,
-            totalAmount: feeOverride,
-            items: {
-              create: {
-                schoolId,
-                feeHeadId: transportHead.id,
-                amount: feeOverride,
-              },
-            },
+            routeId: route.id,
+            stopName: parsed.data.stopName || "Main Stop",
+            pickupTime: parsed.data.pickupTime || "07:30",
+            monthlyFee: feeOverride,
           },
         });
-      }
 
-      await recordAuditLog({
-        schoolId,
-        userId: session.userId,
-        action: "CREATE",
-        entityType: "TRANSPORT_ASSIGNED",
-        entityId: assign.id,
-        newData: { studentId: student.id, routeId: route.id, monthlyFee: feeOverride, generatedInvoiceId: generatedInvoice?.id ?? null },
+        let invoice = null;
+        if (parsed.data.generateInvoice && feeOverride > 0) {
+          const transportHead = await tx.feeHead.upsert({
+            where: { schoolId_name: { schoolId, name: "Transport Fee" } },
+            update: {},
+            create: { schoolId, name: "Transport Fee", description: "School bus route fee" },
+          });
+          const count = await tx.feeInvoice.count({ where: { schoolId } });
+          const invoiceNumber = `INV-${new Date().getFullYear()}-${String(count + 1).padStart(5, "0")}`;
+          invoice = await tx.feeInvoice.create({
+            data: {
+              schoolId,
+              academicYearId: student.academicYearId,
+              studentId: student.id,
+              invoiceNumber,
+              title: `Transport Fee — ${route.routeName} (${upserted.stopName})`,
+              dueDate: new Date(Date.now() + 10 * 86400000),
+              baseAmount: feeOverride,
+              discountAmount: 0,
+              totalAmount: feeOverride,
+              items: {
+                create: {
+                  schoolId,
+                  feeHeadId: transportHead.id,
+                  amount: feeOverride,
+                },
+              },
+            },
+          });
+        }
+
+        if (isOverride) {
+          await recordAuditLog({
+            tx,
+            schoolId,
+            userId: session.userId,
+            action: "CREATE",
+            entityType: "TRANSPORT_FEE_OVERRIDE",
+            entityId: upserted.id,
+            previousData: { routeDefaultFee },
+            newData: {
+              studentId: student.id,
+              routeId: route.id,
+              amount: feeOverride,
+              generatedInvoiceId: invoice?.id ?? null,
+            },
+          });
+        }
+
+        await recordAuditLog({
+          tx,
+          schoolId,
+          userId: session.userId,
+          action: "CREATE",
+          entityType: "TRANSPORT_ASSIGNED",
+          entityId: upserted.id,
+          newData: {
+            studentId: student.id,
+            routeId: route.id,
+            monthlyFee: feeOverride,
+            generatedInvoiceId: invoice?.id ?? null,
+          },
+        });
+
+        return { assign: upserted, generatedInvoice: invoice };
       });
 
       return NextResponse.json({ assignment: assign, invoice: generatedInvoice }, { status: 201 });

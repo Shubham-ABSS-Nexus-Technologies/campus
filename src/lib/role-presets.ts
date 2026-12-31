@@ -29,7 +29,8 @@ export const ALL_PERMISSION_KEYS: Array<{ key: string; label: string; group: str
   { key: "gatepass.verify", label: "Verify QR Gate Passes", group: "Operations" },
   { key: "hostel.manage", label: "Manage Hostel & Rooms", group: "Facility" },
   { key: "lab.manage", label: "Manage Lab Assets & Bookings", group: "Facility" },
-  { key: "infirmary.view", label: "Infirmary & Medical Records", group: "Facility" },
+  { key: "infirmary.view", label: "View Infirmary & Medical Records", group: "Facility" },
+  { key: "infirmary.manage", label: "Manage Infirmary & Medical Records", group: "Facility" },
   { key: "roles.configure", label: "Configure Roles & Permissions", group: "Governance" },
   { key: "audit.view", label: "View Audit Logs", group: "Governance" },
 ];
@@ -49,7 +50,7 @@ export const ROLE_PRESETS_25: RolePreset[] = [
     tier: RoleTier.GROUP_LEADERSHIP,
     scope: RoleScope.ORG,
     defaultEnabled: true,
-    permissions: ["org.overview", "audit.view", "payroll.approve", "expenses.manage"],
+    permissions: ["org.overview", "audit.view", "payroll.approve", "expenses.manage", "roles.configure"],
   },
   {
     code: "CEO_DIRECTOR",
@@ -65,7 +66,7 @@ export const ROLE_PRESETS_25: RolePreset[] = [
     tier: RoleTier.GROUP_LEADERSHIP,
     scope: RoleScope.ORG,
     defaultEnabled: false,
-    permissions: ["org.overview", "roles.configure", "admissions.manage", "audit.view"],
+    permissions: ["org.overview", "admissions.manage", "audit.view"],
   },
   {
     code: "BRANCH_ADMIN",
@@ -238,7 +239,7 @@ export const ROLE_PRESETS_25: RolePreset[] = [
     tier: RoleTier.FACILITY_OPS,
     scope: RoleScope.BRANCH,
     defaultEnabled: true,
-    permissions: ["infirmary.view"],
+    permissions: ["infirmary.view", "infirmary.manage"],
   },
   {
     code: "SECURITY_SUPPORT",

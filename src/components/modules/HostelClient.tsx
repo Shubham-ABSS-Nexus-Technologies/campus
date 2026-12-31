@@ -19,6 +19,8 @@ export function HostelClient({
   const [passes, setPasses] = useState(gatePasses);
   const [roomForm, setRoomForm] = useState({ blockName: "Tagore Bhawan", roomNumber: "", capacity: "4" });
   const [allocForm, setAllocForm] = useState({ roomId: rooms[0]?.id ?? "", studentId: students[0]?.id ?? "", bedNumber: "B1" });
+  const [allocError, setAllocError] = useState("");
+  const [transportConflict, setTransportConflict] = useState(false);
 
   async function createRoom(e: React.FormEvent) {
     e.preventDefault();
@@ -30,14 +32,25 @@ export function HostelClient({
     if (res.ok) window.location.reload();
   }
 
-  async function allocate(e: React.FormEvent) {
+  async function allocate(e: React.FormEvent, confirmRemoveTransport = false) {
     e.preventDefault();
+    setAllocError("");
     const res = await fetch("/api/ops/hostel", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "ALLOCATE", ...allocForm }),
+      body: JSON.stringify({
+        action: "ALLOCATE",
+        ...allocForm,
+        ...(confirmRemoveTransport ? { removeTransport: true } : {}),
+      }),
     });
-    if (res.ok) window.location.reload();
+    if (res.ok) {
+      window.location.reload();
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
+    setAllocError(data.error ?? "Failed to allocate room.");
+    setTransportConflict(res.status === 409);
   }
 
   async function toggleOutpass(id: string, current: string) {
@@ -81,16 +94,38 @@ export function HostelClient({
         <Card>
           <CardHeader><CardTitle>Allocate Student Bed</CardTitle></CardHeader>
           <CardContent>
-            <form onSubmit={allocate} className="grid gap-2.5 sm:grid-cols-3">
+            <form onSubmit={(e) => allocate(e, false)} className="grid gap-2.5 sm:grid-cols-3">
               <Select value={allocForm.roomId} onChange={(e) => setAllocForm({ ...allocForm, roomId: e.target.value })}>
                 {rooms.map((r) => <option key={r.id} value={r.id}>{r.blockName} #{r.roomNumber} ({r.occupiedBeds}/{r.capacity})</option>)}
               </Select>
-              <Select value={allocForm.studentId} onChange={(e) => setAllocForm({ ...allocForm, studentId: e.target.value })}>
+              <Select
+                value={allocForm.studentId}
+                onChange={(e) => {
+                  setAllocForm({ ...allocForm, studentId: e.target.value });
+                  setTransportConflict(false);
+                  setAllocError("");
+                }}
+              >
                 {students.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </Select>
               <Input placeholder="Bed #" value={allocForm.bedNumber} onChange={(e) => setAllocForm({ ...allocForm, bedNumber: e.target.value })} />
               <Button type="submit" className="sm:col-span-3">Assign Bed</Button>
             </form>
+            {allocError && (
+              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-2">
+                <p className="font-medium text-red-700">{allocError}</p>
+                {transportConflict && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={(e) => allocate(e, true)}
+                    className="bg-amber-700 hover:bg-amber-800 text-white"
+                  >
+                    Remove Bus Transport &amp; Assign Bed
+                  </Button>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

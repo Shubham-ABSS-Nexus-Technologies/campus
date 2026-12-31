@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { InvoiceStatus, PaymentMethod, PaymentStatus, Role } from "@prisma/client";
-import { getSession, hasActivePermission } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
+import { assertBranchPermission } from "@/lib/branch-access";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { sendFeeReceiptEmail } from "@/lib/email";
 import { logAudit } from "@/lib/audit";
@@ -8,13 +9,14 @@ import { logAudit } from "@/lib/audit";
 export async function POST(req: NextRequest) {
   try {
     const session = await getSession();
-    if (
-      !session ||
-      (session.role !== Role.ACCOUNTANT &&
-        session.role !== Role.SCHOOL_ADMIN &&
-        !hasActivePermission(session, "fees.collect"))
-    ) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const branchCheck = assertBranchPermission(session, session.schoolId, "fees.collect", {
+      allowHomeRoles: [Role.ACCOUNTANT, Role.SCHOOL_ADMIN],
+    });
+    if (!branchCheck.ok) {
+      return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
     }
     const schoolId = assertTenantId(session.schoolId);
     const { invoiceId, amount, paymentMode, referenceNumber, chequeBank } = await req.json();

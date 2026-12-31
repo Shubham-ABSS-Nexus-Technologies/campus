@@ -1,11 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, verifyPassword } from "@/lib/password";
+import { hashPassword, validateNewPassword } from "@/lib/password";
+import {
+  OTP_MAX_ATTEMPTS,
+  OTP_TTL_MS,
+  generateOtp,
+  generateResetNonce,
+  hashOtp,
+  verifyPurposeScopedOtp,
+} from "@/lib/otp";
 import { signShortLivedToken } from "@/lib/auth";
 import { classifyHost, getRequestHost, getRequestOrigin } from "@/lib/host";
 import { sendEmail, sendPasswordResetLinkEmail } from "@/lib/email";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { buildAuthUserWhere } from "@/lib/user-uniqueness";
+import { escapeHtml } from "@/lib/security";
+import { logError } from "@/lib/logger";
+
+const forgotBodySchema = z.object({
+  step: z.enum(["request", "reset", "link"]).default("link"),
+  email: z.string().trim().email("Valid email is required."),
+  otp: z.string().optional(),
+  newPassword: z.string().optional(),
+});
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,12 +33,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Too many requests. Wait a minute." }, { status: 429 });
     }
 
-    const body = await req.json();
-    const step = (body.step as "request" | "reset" | "link" | undefined) ?? "link";
-    const email = String(body.email ?? "").toLowerCase().trim();
+    const rawBody = await req.json().catch(() => null);
+    const parsed = forgotBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Valid email is required." },
+        { status: 400 }
+      );
+    }
 
-    if (!email) {
-      return NextResponse.json({ error: "Email is required." }, { status: 400 });
+    const step = parsed.data.step;
+    const email = parsed.data.email.toLowerCase();
+
+    const acctBucket = step === "reset" ? `forgot:reset:${email}` : `forgot:req:${email}`;
+    const acctRl = await checkDistributedRateLimit(acctBucket, 5, 300_000);
+    if (!acctRl.allowed) {
+      return NextResponse.json(
+        { error: "Too many requests. Please wait a few minutes before trying again." },
+        { status: 429 }
+      );
     }
 
     const classified = classifyHost(getRequestHost(req.headers));
@@ -34,6 +65,7 @@ export async function POST(req: NextRequest) {
       isActive: true,
       resetOtpHash: true,
       resetOtpExpiresAt: true,
+      resetOtpAttempts: true,
     } as const;
 
     let user = null;
@@ -54,18 +86,34 @@ export async function POST(req: NextRequest) {
     }
 
     if (step === "link") {
+      const nonce = generateResetNonce();
       if (user && user.isActive) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { passwordResetNonce: nonce },
+        });
         const token = await signShortLivedToken(
-          { userId: user.id, purpose: "password_reset" },
+          { userId: user.id, purpose: "password_reset", nonce },
           "1h"
         );
         const origin = getRequestOrigin(req.headers);
         const resetUrl = `${origin}/reset-password?token=${encodeURIComponent(token)}`;
-        await sendPasswordResetLinkEmail({
+        void sendPasswordResetLinkEmail({
           to: user.email,
           name: user.name,
           resetUrl,
+        }).catch((err) => {
+          logError({
+            event: "forgot_link_mail_error",
+            error: err instanceof Error ? err.message : String(err),
+          });
         });
+      } else {
+        // Balance CPU time across existing and non-existing accounts
+        await signShortLivedToken(
+          { userId: "dummy", purpose: "password_reset", nonce },
+          "1h"
+        );
       }
       return NextResponse.json({
         ok: true,
@@ -74,23 +122,29 @@ export async function POST(req: NextRequest) {
     }
 
     if (step === "request") {
+      const otp = generateOtp();
+      // Always hash an OTP with Argon2id so non-existent emails perform the same work
+      const otpHash = await hashOtp(otp);
+
       if (user && user.isActive) {
-        const otp = String(Math.floor(100000 + Math.random() * 900000));
-        const otpHash = await hashPassword(otp);
-        await Promise.all([
-          prisma.user.update({
-            where: { id: user.id },
-            data: {
-              resetOtpHash: otpHash,
-              resetOtpExpiresAt: new Date(Date.now() + 15 * 60_000),
-            },
-          }),
-          sendEmail({
-            to: user.email,
-            subject: "CampusCore Password Reset OTP",
-            html: `<p>Hello <strong>${user.name}</strong>,</p><p>Your one-time password (OTP) to reset your CampusCore password is:</p><h2 style="letter-spacing:4px;color:#dc2626;">${otp}</h2><p>This OTP is valid for 15 minutes.</p>`,
-          }),
-        ]);
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            resetOtpHash: otpHash,
+            resetOtpExpiresAt: new Date(Date.now() + OTP_TTL_MS),
+            resetOtpAttempts: 0,
+          },
+        });
+        void sendEmail({
+          to: user.email,
+          subject: "CampusCore Password Reset OTP",
+          html: `<p>Hello <strong>${escapeHtml(user.name)}</strong>,</p><p>Your one-time password (OTP) to reset your CampusCore password is:</p><h2 style="letter-spacing:4px;color:#dc2626;">${otp}</h2><p>This OTP is valid for 15 minutes.</p>`,
+        }).catch((err) => {
+          logError({
+            event: "forgot_otp_mail_error",
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
       }
 
       // Always return generic success to prevent email enumeration
@@ -101,29 +155,51 @@ export async function POST(req: NextRequest) {
     }
 
     if (step === "reset") {
-      const otp = String(body.otp ?? "").trim();
-      const newPassword = String(body.newPassword ?? "");
+      const otp = String(parsed.data.otp ?? "").trim();
+      const newPassword = String(parsed.data.newPassword ?? "");
 
-      if (!otp || newPassword.length < 6) {
-        return NextResponse.json(
-          { error: "Valid 6-digit OTP and password (min 6 chars) are required." },
-          { status: 400 }
-        );
-      }
-
-      if (
-        !user ||
-        !user.isActive ||
-        !user.resetOtpHash ||
-        !user.resetOtpExpiresAt ||
-        user.resetOtpExpiresAt < new Date()
-      ) {
+      if (!/^\d{6}$/.test(otp)) {
         return NextResponse.json({ error: "Invalid or expired OTP." }, { status: 400 });
       }
 
-      const validOtp = await verifyPassword(otp, user.resetOtpHash);
-      if (!validOtp) {
-        return NextResponse.json({ error: "Invalid OTP." }, { status: 400 });
+      const pwCheck = validateNewPassword(newPassword, email);
+      if (!pwCheck.ok) {
+        return NextResponse.json({ error: pwCheck.error }, { status: 400 });
+      }
+
+      if (!user || !user.isActive) {
+        return NextResponse.json({ error: "Invalid or expired OTP." }, { status: 400 });
+      }
+
+      const otpCheck = await verifyPurposeScopedOtp({
+        candidateOtp: otp,
+        record: {
+          otpHash: user.resetOtpHash,
+          expiresAt: user.resetOtpExpiresAt,
+          attempts: user.resetOtpAttempts,
+        },
+      });
+
+      if (!otpCheck.ok) {
+        if (otpCheck.shouldIncrement) {
+          const updated = await prisma.user.update({
+            where: { id: user.id },
+            data: { resetOtpAttempts: { increment: 1 } },
+            select: { resetOtpAttempts: true },
+          });
+          if (updated.resetOtpAttempts >= OTP_MAX_ATTEMPTS) {
+            await prisma.user.update({
+              where: { id: user.id },
+              data: { resetOtpHash: null, resetOtpExpiresAt: null },
+            });
+          }
+        } else if (otpCheck.shouldInvalidate) {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: { resetOtpHash: null, resetOtpExpiresAt: null },
+          });
+        }
+        return NextResponse.json({ error: otpCheck.error }, { status: 400 });
       }
 
       const nextHash = await hashPassword(newPassword);
@@ -131,10 +207,14 @@ export async function POST(req: NextRequest) {
         where: { id: user.id },
         data: {
           passwordHash: nextHash,
+          mustChangePassword: false,
           resetOtpHash: null,
           resetOtpExpiresAt: null,
+          resetOtpAttempts: 0,
+          passwordResetNonce: null,
           failedLoginAttempts: 0,
           lockedUntil: null,
+          tokenVersion: { increment: 1 },
         },
       });
 

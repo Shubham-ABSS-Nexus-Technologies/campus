@@ -69,9 +69,12 @@ export async function GET(req: NextRequest) {
       roleCode: a.roleDef.code,
       displayName: a.roleDef.displayName,
       scope: a.roleDef.scope,
+      schoolId: a.schoolId,
       branchId: a.branchId ?? user.schoolId,
       branchName: user.school?.name ?? null,
-      permissions: a.roleDef.permissions,
+      permissions: a.roleDef.permissions.filter(
+        (p) => !(a.roleDef.code === "CENTRAL_ADMIN" && p === "roles.configure")
+      ),
     }));
 
   const primary = assignments[0];
@@ -83,6 +86,7 @@ export async function GET(req: NextRequest) {
     email: user.email,
     name: user.name,
     role: user.role,
+    homeSchoolId: user.schoolId,
     schoolId: user.schoolId,
     schoolSlug: user.school?.slug ?? null,
     schoolName: user.school?.name ?? "CampusCore Platform",

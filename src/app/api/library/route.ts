@@ -1,8 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { LibraryIssueStatus } from "@prisma/client";
+import { z } from "zod";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { recordAuditLog } from "@/lib/audit";
+
+const returnBookSchema = z
+  .object({
+    action: z.literal("RETURN_BOOK"),
+    issueId: z.string().trim().min(1),
+    waiveFine: z.boolean().optional().default(false),
+    reason: z.string().trim().max(300).optional(),
+  })
+  .refine(
+    (d) => !d.waiveFine || (typeof d.reason === "string" && d.reason.length >= 5),
+    {
+      message: "Reason (5-300 characters) is required when waiving a library fine.",
+      path: ["reason"],
+    }
+  );
 
 export async function POST(req: NextRequest) {
   try {
@@ -94,8 +111,16 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "RETURN_BOOK") {
+      const parsed = returnBookSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "Invalid return request." },
+          { status: 400 }
+        );
+      }
+
       const issue = await prisma.libraryIssue.findFirst({
-        where: { id: String(body.issueId ?? ""), schoolId, status: LibraryIssueStatus.ISSUED },
+        where: { id: parsed.data.issueId, schoolId, status: LibraryIssueStatus.ISSUED },
       });
       if (!issue) return NextResponse.json({ error: "Active issue record not found" }, { status: 404 });
 
@@ -104,18 +129,36 @@ export async function POST(req: NextRequest) {
         0,
         Math.floor((now.getTime() - new Date(issue.dueDate).getTime()) / 86400000)
       );
-      const fineAmount = body.waiveFine ? 0 : overdueDays * 10;
+      const originalFineAmount = overdueDays * 10;
+      const fineAmount = parsed.data.waiveFine ? 0 : originalFineAmount;
 
-      await prisma.$transaction([
-        prisma.libraryIssue.update({
+      await prisma.$transaction(async (tx) => {
+        await tx.libraryIssue.update({
           where: { id: issue.id },
           data: { status: LibraryIssueStatus.RETURNED, returnedAt: now, fineAmount },
-        }),
-        prisma.libraryBook.update({
+        });
+        await tx.libraryBook.update({
           where: { id: issue.bookId },
           data: { availableCopies: { increment: 1 } },
-        }),
-      ]);
+        });
+        if (parsed.data.waiveFine) {
+          await recordAuditLog({
+            tx,
+            schoolId,
+            userId: session.userId,
+            action: "UPDATE",
+            entityType: "FINE_WAIVED",
+            entityId: issue.id,
+            previousData: { computedFineAmount: originalFineAmount },
+            newData: {
+              waived: true,
+              finalFineAmount: 0,
+              actorUserId: session.userId,
+            },
+            reason: parsed.data.reason,
+          });
+        }
+      });
 
       return NextResponse.json({ ok: true, fineAmount, returnedAt: now.toISOString() });
     }

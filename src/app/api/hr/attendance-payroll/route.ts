@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AttendanceStatus, PayrollStatus, Role } from "@prisma/client";
 import { z } from "zod";
-import { hasActivePermission, requireAuth } from "@/lib/auth";
+import { requireAuth } from "@/lib/auth";
+import { assertBranchPermission } from "@/lib/branch-access";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { decryptField } from "@/lib/crypto";
@@ -26,8 +27,11 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     if (body?.type === "STAFF_ATTENDANCE") {
-      if (!hasActivePermission(session, "hr.manage")) {
-        return NextResponse.json({ error: "Forbidden: HR permission required." }, { status: 403 });
+      const branchCheck = assertBranchPermission(session, schoolId, "hr.manage", {
+        allowHomeRoles: [Role.SCHOOL_ADMIN],
+      });
+      if (!branchCheck.ok) {
+        return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
       }
       const parsed = attendanceBodySchema.safeParse(body);
       if (!parsed.success) {
@@ -69,15 +73,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (body?.type === "RUN_PAYROLL") {
-      const canRunPayroll =
-        session.role === Role.SCHOOL_ADMIN ||
-        session.role === Role.ACCOUNTANT ||
-        hasActivePermission(session, "payroll.approve");
-      if (!canRunPayroll) {
-        return NextResponse.json(
-          { error: "Forbidden: Only School Admin or Accountant can execute payroll." },
-          { status: 403 }
-        );
+      const branchCheck = assertBranchPermission(session, schoolId, "payroll.approve", {
+        allowHomeRoles: [Role.SCHOOL_ADMIN, Role.ACCOUNTANT],
+      });
+      if (!branchCheck.ok) {
+        return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
       }
       const modCheck = await assertSchoolModuleEnabled(schoolId, "PAYROLL");
       if (!modCheck.ok) {

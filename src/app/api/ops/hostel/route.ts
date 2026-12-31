@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
-import { logAudit } from "@/lib/audit";
+import { logAudit, recordAuditLog } from "@/lib/audit";
+
+const allocateHostelSchema = z.object({
+  action: z.literal("ALLOCATE"),
+  roomId: z.string().trim().min(1, "roomId and studentId are required."),
+  studentId: z.string().trim().min(1, "roomId and studentId are required."),
+  bedNumber: z.string().trim().max(20).optional(),
+  removeTransport: z.boolean().optional().default(false),
+});
 
 export async function POST(req: NextRequest) {
   try {
@@ -31,15 +40,23 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "ALLOCATE") {
-      const roomId = String(body.roomId ?? "").trim();
-      const studentId = String(body.studentId ?? "").trim();
-      if (!roomId || !studentId) {
-        return NextResponse.json({ error: "roomId and studentId are required." }, { status: 400 });
+      const parsed = allocateHostelSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message ?? "roomId and studentId are required." },
+          { status: 400 }
+        );
       }
 
-      const [room, student] = await Promise.all([
+      const { roomId, studentId, bedNumber, removeTransport } = parsed.data;
+
+      const [room, student, activeTransports] = await Promise.all([
         prisma.hostelRoom.findFirst({ where: { id: roomId, schoolId }, select: { id: true } }),
         prisma.studentProfile.findFirst({ where: { id: studentId, schoolId }, select: { id: true } }),
+        prisma.studentTransport.findMany({
+          where: { schoolId, studentId },
+          select: { id: true, routeId: true },
+        }),
       ]);
       if (!room || !student) {
         return NextResponse.json(
@@ -48,17 +65,42 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (activeTransports.length > 0 && !removeTransport) {
+        return NextResponse.json(
+          {
+            error:
+              "Student currently has an active bus transport assignment. Remove the transport assignment first or explicitly confirm removal.",
+          },
+          { status: 409 }
+        );
+      }
+
       const alloc = await prisma.$transaction(async (tx) => {
-        // Hostel residents cannot hold a Bus Transport pass simultaneously
-        await tx.studentTransport.deleteMany({
-          where: { schoolId, studentId: student.id },
-        });
+        if (activeTransports.length > 0 && removeTransport) {
+          await tx.studentTransport.deleteMany({
+            where: { schoolId, studentId: student.id },
+          });
+          await recordAuditLog({
+            tx,
+            schoolId,
+            userId: session.userId,
+            action: "UPDATE",
+            entityType: "STUDENT_TRANSPORT_REMOVED",
+            entityId: student.id,
+            newData: {
+              removedCount: activeTransports.length,
+              roomId: room.id,
+              actorUserId: session.userId,
+            },
+          });
+        }
+
         const created = await tx.hostelAllocation.create({
           data: {
             schoolId,
             roomId: room.id,
             studentId: student.id,
-            bedNumber: body.bedNumber ?? "B1",
+            bedNumber: bedNumber ?? "B1",
           },
         });
         await tx.hostelRoom.updateMany({

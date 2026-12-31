@@ -3,9 +3,9 @@ import { Gender, InvoiceStatus, Role } from "@prisma/client";
 import { z } from "zod";
 import { hasActivePermission, requireAuth, type SessionPayload } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
-import { hashPassword } from "@/lib/password";
+import { generateTempPassword, hashPassword } from "@/lib/password";
 import { encryptField } from "@/lib/crypto";
-import { logAudit } from "@/lib/audit";
+import { recordAuditLog } from "@/lib/audit";
 import { checkStudentSeatLimit } from "@/lib/plan-limits";
 import { loadSchoolContactSets, normalizeEmail, normalizePhone } from "@/lib/user-uniqueness";
 import {
@@ -30,7 +30,6 @@ interface ImportResultRow {
   fullName: string;
   email: string;
   role: string;
-  temporaryPassword: string;
   status: "CREATED" | "SKIPPED" | "ERROR";
   reason?: string;
 }
@@ -39,10 +38,6 @@ export interface ImportFailureItem {
   rowNumber: number;
   reason: string;
   rowData: Record<string, string>;
-}
-
-function generateTempPassword(): string {
-  return `Campus@${Math.random().toString(36).slice(2, 6).toUpperCase()}26`;
 }
 
 function canImportType(session: SessionPayload, type: BulkImportType): boolean {
@@ -283,6 +278,7 @@ async function handleExcelMultipartImport(
               passwordHash,
               role: Role.STUDENT,
               isActive: true,
+              mustChangePassword: true,
             },
           });
           await tx.studentProfile.create({
@@ -371,6 +367,7 @@ async function handleExcelMultipartImport(
               passwordHash,
               role: rawRole as Role,
               isActive: true,
+              mustChangePassword: true,
             },
           });
           await tx.staffProfile.create({
@@ -610,7 +607,28 @@ async function handleExcelMultipartImport(
     }
   }
 
-  void logAudit({
+  let importId: string | null = null;
+  if (credentials.length > 0) {
+    const encryptedPayload = encryptField(JSON.stringify(credentials));
+    if (encryptedPayload) {
+      await prisma.importCredentialBatch.deleteMany({
+        where: { schoolId, expiresAt: { lt: new Date() } },
+      });
+      const batch = await prisma.importCredentialBatch.create({
+        data: {
+          schoolId,
+          createdByUserId: session.userId,
+          importType: typeRaw,
+          encryptedPayload,
+          expiresAt: new Date(Date.now() + 15 * 60_000),
+        },
+        select: { id: true },
+      });
+      importId = batch.id;
+    }
+  }
+
+  await recordAuditLog({
     schoolId,
     userId: session.userId,
     action: "CREATE",
@@ -621,15 +639,19 @@ async function handleExcelMultipartImport(
       total: rows.length,
       inserted,
       failed: failures.length,
+      actorUserId: session.userId,
+      importId,
     },
   });
 
+  const credentialCount = credentials.length;
   return NextResponse.json({
     total: rows.length,
     inserted,
     failed: failures.length,
     failures,
-    credentials,
+    importId,
+    credentialCount,
   });
 }
 
@@ -687,6 +709,13 @@ export async function POST(req: NextRequest) {
     let skippedCount = 0;
     let errorCount = 0;
     const results: ImportResultRow[] = [];
+    const createdCredentials: Array<{
+      fullName: string;
+      email: string;
+      role: string;
+      identifier: string;
+      temporaryPassword: string;
+    }> = [];
     const seenEmailsInBatch = new Set<string>();
     const seenPhonesInBatch = new Set<string>();
 
@@ -705,7 +734,6 @@ export async function POST(req: NextRequest) {
           fullName: fullName || "(Missing)",
           email: email || "(Missing)",
           role: type === "students" ? "STUDENT" : String(row.role ?? "TEACHER"),
-          temporaryPassword: "",
           status: "ERROR",
           reason: "Invalid name or email format",
         });
@@ -718,7 +746,6 @@ export async function POST(req: NextRequest) {
           fullName,
           email,
           role: type === "students" ? "STUDENT" : String(row.role ?? "TEACHER"),
-          temporaryPassword: "",
           status: "SKIPPED",
           reason: "Duplicate email already exists in this school",
         });
@@ -730,7 +757,6 @@ export async function POST(req: NextRequest) {
           fullName,
           email,
           role: type === "students" ? "STUDENT" : String(row.role ?? "TEACHER"),
-          temporaryPassword: "",
           status: "SKIPPED",
           reason: "Duplicate phone number already exists in this school",
         });
@@ -764,6 +790,7 @@ export async function POST(req: NextRequest) {
                 passwordHash,
                 role: Role.STUDENT,
                 isActive: true,
+                mustChangePassword: true,
               },
             });
 
@@ -786,11 +813,17 @@ export async function POST(req: NextRequest) {
           });
 
           createdCount++;
+          createdCredentials.push({
+            fullName,
+            email,
+            role: "STUDENT",
+            identifier: admNo,
+            temporaryPassword: tempPassword,
+          });
           results.push({
             fullName,
             email,
             role: "STUDENT",
-            temporaryPassword: tempPassword,
             status: "CREATED",
           });
         } else {
@@ -801,7 +834,6 @@ export async function POST(req: NextRequest) {
               fullName,
               email,
               role: rawRole,
-              temporaryPassword: "",
               status: "ERROR",
               reason: "Role must be TEACHER, ACCOUNTANT, or GATEKEEPER",
             });
@@ -821,6 +853,7 @@ export async function POST(req: NextRequest) {
                 passwordHash,
                 role: rawRole as Role,
                 isActive: true,
+                mustChangePassword: true,
               },
             });
 
@@ -838,11 +871,17 @@ export async function POST(req: NextRequest) {
           });
 
           createdCount++;
+          createdCredentials.push({
+            fullName,
+            email,
+            role: rawRole,
+            identifier: empCode,
+            temporaryPassword: tempPassword,
+          });
           results.push({
             fullName,
             email,
             role: rawRole,
-            temporaryPassword: tempPassword,
             status: "CREATED",
           });
         }
@@ -852,20 +891,47 @@ export async function POST(req: NextRequest) {
           fullName,
           email,
           role: type === "students" ? "STUDENT" : String(row.role ?? "TEACHER"),
-          temporaryPassword: "",
           status: "ERROR",
           reason: err instanceof Error ? err.message.slice(0, 80) : "Insert failed",
         });
       }
     }
 
-    void logAudit({
+    let importId: string | null = null;
+    if (createdCredentials.length > 0) {
+      const encryptedPayload = encryptField(JSON.stringify(createdCredentials));
+      if (encryptedPayload) {
+        await prisma.importCredentialBatch.deleteMany({
+          where: { schoolId, expiresAt: { lt: new Date() } },
+        });
+        const batch = await prisma.importCredentialBatch.create({
+          data: {
+            schoolId,
+            createdByUserId: session.userId,
+            importType: type,
+            encryptedPayload,
+            expiresAt: new Date(Date.now() + 15 * 60_000),
+          },
+          select: { id: true },
+        });
+        importId = batch.id;
+      }
+    }
+
+    await recordAuditLog({
       schoolId,
       userId: session.userId,
       action: "CREATE",
       entityType: "BULK_USERS_IMPORTED",
       entityId: schoolId,
-      newData: { type, createdCount, skippedCount, errorCount },
+      newData: {
+        type,
+        createdCount,
+        skippedCount,
+        errorCount,
+        actorUserId: session.userId,
+        importId,
+      },
     });
 
     return NextResponse.json({
@@ -873,6 +939,8 @@ export async function POST(req: NextRequest) {
       skippedCount,
       errorCount,
       results,
+      importId,
+      credentialCount: createdCredentials.length,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Import failed";

@@ -6,6 +6,7 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
 import { logAudit } from "@/lib/audit";
 import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
+import { getTeacherAccessScope } from "@/lib/security";
 
 const leaveSchema = z.object({
   studentId: z.string().optional(),
@@ -23,11 +24,22 @@ export async function GET(req: NextRequest) {
       maxLimit: 300,
     });
 
-    const isStaff = session.role === Role.TEACHER || session.role === Role.SCHOOL_ADMIN;
-    const where = {
-      schoolId,
-      ...(isStaff ? {} : { applicantUserId: session.userId }),
-    };
+    let where: Record<string, unknown> = { schoolId, applicantUserId: session.userId };
+    if (session.role === Role.SCHOOL_ADMIN || hasActivePermission(session, "hr.manage")) {
+      where = { schoolId };
+    } else if (session.role === Role.TEACHER) {
+      const scope = await getTeacherAccessScope(schoolId, session.userId);
+      const assignedSectionIds = Array.from(scope.assignedSectionIds);
+      where = {
+        schoolId,
+        OR: [
+          { applicantUserId: session.userId },
+          ...(assignedSectionIds.length > 0
+            ? [{ student: { is: { sectionId: { in: assignedSectionIds } } } }]
+            : []),
+        ],
+      };
+    }
 
     const [total, leaves] = await Promise.all([
       prisma.leaveApplication.count({ where }),

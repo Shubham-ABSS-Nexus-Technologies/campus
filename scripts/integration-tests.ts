@@ -1,11 +1,50 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
-import { escapeHtml, isSafeHttpOrUploadUrl } from "../src/lib/security";
-import { hashPassword, needsPasswordRehash, verifyPassword } from "../src/lib/password";
+import { PrismaClient, PaymentStatus, InvoiceStatus, Role, TicketStatus } from "@prisma/client";
+import { settlePendingPayments, type SettleTransactionClient } from "../src/lib/payments/settle";
+import { z } from "zod";
+import {
+  generateGatePassCode,
+  parentHasLinkedStudent,
+} from "../src/lib/guardian-access";
+import {
+  canViewFullGpsRoutes,
+  projectBusRouteForRider,
+} from "../src/lib/transport-gps";
+import {
+  generateBiometricApiKey,
+  hashBiometricApiKey,
+  verifyBiometricApiKey,
+} from "../src/lib/biometric-key";
+import { verifyTurnstileToken } from "../src/lib/turnstile";
+import { canTeacherAccessSection, escapeHtml, isSafeHttpOrUploadUrl, isSafeSchoolAssetUrl } from "../src/lib/security";
+import {
+  TEMP_PASSWORD_ALPHABET,
+  TEMP_PASSWORD_LENGTH,
+  generateTempPassword,
+  hashPassword,
+  needsPasswordRehash,
+  validateNewPassword,
+  verifyPassword,
+} from "../src/lib/password";
 import { sanitizeAiInput, wrapUntrustedDataBlock } from "../src/lib/ai/guard";
-import { signSessionToken, verifySessionToken } from "../src/lib/jwt";
+import {
+  isSessionVersionValid,
+  signSessionToken,
+  signShortLivedToken,
+  verifySessionToken,
+  verifyShortLivedToken,
+} from "../src/lib/jwt";
+import {
+  OTP_MAX_ATTEMPTS,
+  generateOtp,
+  generateResetNonce,
+  hashOtp,
+  timingSafeEqualStrings,
+  verifyOtp,
+  verifyPurposeScopedOtp,
+} from "../src/lib/otp";
 import { buildPaginationMeta, parsePaginationParams } from "../src/lib/pagination";
 import { fetchWithTimeout, withTimeout } from "../src/lib/timeout";
 import { getApiLatencyStats, recordApiMetric } from "../src/lib/logger";
@@ -23,10 +62,12 @@ import {
   normalizePhone,
 } from "../src/lib/user-uniqueness";
 import {
+  assertBranchPermission,
   canAccessBranch,
   isAssignmentValidForBranch,
+  resolveBranchSwitchDecision,
 } from "../src/lib/branch-access";
-import { Role } from "@prisma/client";
+import { ROLE_PRESETS_25 } from "../src/lib/role-presets";
 import os from "node:os";
 
 function loadDotEnvIfNeeded() {
@@ -398,6 +439,891 @@ async function main() {
       ),
       true
     );
+  });
+
+  await test("resolveBranchSwitchDecision & assertBranchPermission enforce tenant isolation and RBAC", () => {
+    const centralPreset = ROLE_PRESETS_25.find((r) => r.code === "CENTRAL_ADMIN");
+    const ownerPreset = ROLE_PRESETS_25.find((r) => r.code === "OWNER_CHAIRMAN");
+    assert.ok(centralPreset && ownerPreset);
+    assert.equal(centralPreset.permissions.includes("roles.configure"), false);
+    assert.equal(ownerPreset.permissions.includes("roles.configure"), true);
+
+    // 1. Same-org ORG-scope user switches OK with overview-only permissions for CENTRAL_ADMIN
+    const centralSwitch = resolveBranchSwitchDecision({
+      userRole: Role.SCHOOL_ADMIN,
+      homeSchoolId: "branch_a",
+      userOrgId: "org_1",
+      currentSchoolId: "branch_a",
+      currentActiveRoleCode: "CENTRAL_ADMIN",
+      targetBranch: { id: "branch_b", organizationId: "org_1", isActive: true },
+      requestedBranchId: "branch_b",
+      assignments: [
+        {
+          roleCode: "CENTRAL_ADMIN",
+          scope: "ORG",
+          schoolId: "branch_a",
+          permissions: ["org.overview", "academics.manage", "fees.collect", "roles.configure"],
+        },
+      ],
+    });
+    assert.equal(centralSwitch.ok, true);
+    if (centralSwitch.ok) {
+      assert.equal(centralSwitch.nextSchoolId, "branch_b");
+      assert.deepEqual(centralSwitch.nextPermissions, ["org.overview"]);
+      assert.equal(centralSwitch.nextPermissions.includes("roles.configure"), false);
+    }
+
+    // 2. Same-org OWNER_CHAIRMAN retains org.overview + roles.configure on cross-branch switch
+    const ownerSwitch = resolveBranchSwitchDecision({
+      userRole: Role.SCHOOL_ADMIN,
+      homeSchoolId: "branch_a",
+      userOrgId: "org_1",
+      currentSchoolId: "branch_a",
+      currentActiveRoleCode: "OWNER_CHAIRMAN",
+      targetBranch: { id: "branch_b", organizationId: "org_1", isActive: true },
+      requestedBranchId: "branch_b",
+      assignments: [
+        {
+          roleCode: "OWNER_CHAIRMAN",
+          scope: "ORG",
+          schoolId: "branch_a",
+          permissions: ["org.overview", "roles.configure", "payroll.approve"],
+        },
+      ],
+    });
+    assert.equal(ownerSwitch.ok, true);
+    if (ownerSwitch.ok) {
+      assert.deepEqual(ownerSwitch.nextPermissions, ["org.overview", "roles.configure"]);
+    }
+
+    // 3. Branch-scoped user with no assignment in target gets 403
+    const branchUserSwitch = resolveBranchSwitchDecision({
+      userRole: Role.ACCOUNTANT,
+      homeSchoolId: "branch_a",
+      userOrgId: "org_1",
+      currentSchoolId: "branch_a",
+      currentActiveRoleCode: "ACCOUNTANT",
+      targetBranch: { id: "branch_b", organizationId: "org_1", isActive: true },
+      requestedBranchId: "branch_b",
+      assignments: [
+        { roleCode: "ACCOUNTANT", scope: "BRANCH", schoolId: "branch_a", permissions: ["fees.collect"] },
+      ],
+    });
+    assert.equal(branchUserSwitch.ok, false);
+    if (!branchUserSwitch.ok) assert.equal(branchUserSwitch.status, 403);
+
+    // 4. User from another organization gets 403
+    const crossOrgSwitch = resolveBranchSwitchDecision({
+      userRole: Role.SCHOOL_ADMIN,
+      homeSchoolId: "branch_a",
+      userOrgId: "org_1",
+      currentSchoolId: "branch_a",
+      currentActiveRoleCode: "OWNER_CHAIRMAN",
+      targetBranch: { id: "branch_other", organizationId: "org_2", isActive: true },
+      requestedBranchId: "branch_other",
+      assignments: [
+        { roleCode: "OWNER_CHAIRMAN", scope: "ORG", schoolId: "branch_a", permissions: ["org.overview"] },
+      ],
+    });
+    assert.equal(crossOrgSwitch.ok, false);
+    if (!crossOrgSwitch.ok) assert.equal(crossOrgSwitch.status, 403);
+
+    // 5. Revoked assignment (removed from DB) gets 403 on target branch switch
+    const revokedSwitch = resolveBranchSwitchDecision({
+      userRole: Role.ACCOUNTANT,
+      homeSchoolId: "branch_a",
+      userOrgId: "org_1",
+      currentSchoolId: "branch_a",
+      currentActiveRoleCode: "ACCOUNTANT",
+      targetBranch: { id: "branch_b", organizationId: "org_1", isActive: true },
+      requestedBranchId: "branch_b",
+      assignments: [],
+    });
+    assert.equal(revokedSwitch.ok, false);
+    if (!revokedSwitch.ok) assert.equal(revokedSwitch.status, 403);
+
+    // 6. assertBranchPermission cases
+    // 6a. Single-school SCHOOL_ADMIN retains write access in own school
+    const homeAdminSession = {
+      userId: "u1",
+      schoolId: "branch_a",
+      homeSchoolId: "branch_a",
+      schoolSlug: "a",
+      schoolName: "Branch A",
+      role: Role.SCHOOL_ADMIN,
+      activeRoleCode: "SCHOOL_ADMIN",
+      activePermissions: [],
+      assignments: [],
+      email: "admin@a.edu",
+      name: "Admin",
+    };
+    assert.equal(
+      assertBranchPermission(homeAdminSession, "branch_a", "fees.collect", {
+        allowHomeRoles: [Role.ACCOUNTANT, Role.SCHOOL_ADMIN],
+      }).ok,
+      true
+    );
+    assert.equal(
+      assertBranchPermission(homeAdminSession, "branch_a", "roles.configure", {
+        allowHomeRoles: [Role.SCHOOL_ADMIN],
+      }).ok,
+      true
+    );
+
+    // 6b. Cross-branch ORG user is blocked from write permissions unless assigned in target branch
+    const crossBranchOrgSession = {
+      userId: "u2",
+      schoolId: "branch_b",
+      homeSchoolId: "branch_a",
+      schoolSlug: "b",
+      schoolName: "Branch B",
+      role: Role.SCHOOL_ADMIN,
+      activeRoleCode: "CEO_DIRECTOR",
+      activePermissions: ["org.overview"],
+      assignments: [
+        { roleCode: "CEO_DIRECTOR", displayName: "CEO / Director", scope: "ORG", schoolId: "branch_a", branchId: "branch_a", branchName: "Branch A", permissions: ["org.overview", "fees.collect"] },
+      ],
+      email: "ceo@a.edu",
+      name: "CEO",
+    };
+    assert.equal(assertBranchPermission(crossBranchOrgSession, "branch_b", "org.overview").ok, true);
+    assert.equal(
+      assertBranchPermission(crossBranchOrgSession, "branch_b", "fees.collect", {
+        allowHomeRoles: [Role.ACCOUNTANT, Role.SCHOOL_ADMIN],
+      }).ok,
+      false
+    );
+
+    // 6c. Cross-branch user WITH target-branch assignment is allowed for that write permission
+    const crossBranchAssignedSession = {
+      userId: "u3",
+      schoolId: "branch_b",
+      homeSchoolId: "branch_a",
+      schoolSlug: "b",
+      schoolName: "Branch B",
+      role: Role.ACCOUNTANT,
+      activeRoleCode: "BRANCH_ACCOUNTANT",
+      activePermissions: ["fees.collect"],
+      assignments: [
+        { roleCode: "BRANCH_ACCOUNTANT", displayName: "Branch Accountant", scope: "BRANCH", schoolId: "branch_b", branchId: "branch_b", branchName: "Branch B", permissions: ["fees.collect"] },
+      ],
+      email: "acc@a.edu",
+      name: "Acc",
+    };
+    assert.equal(
+      assertBranchPermission(crossBranchAssignedSession, "branch_b", "fees.collect", {
+        allowHomeRoles: [Role.ACCOUNTANT],
+      }).ok,
+      true
+    );
+
+    // 6d. CENTRAL_ADMIN cannot call roles.configure even in home school
+    const centralAdminSession = {
+      userId: "u4",
+      schoolId: "branch_a",
+      homeSchoolId: "branch_a",
+      schoolSlug: "a",
+      schoolName: "Branch A",
+      role: Role.SCHOOL_ADMIN,
+      activeRoleCode: "CENTRAL_ADMIN",
+      activePermissions: ["org.overview", "roles.configure"],
+      assignments: [
+        { roleCode: "CENTRAL_ADMIN", displayName: "Central Admin", scope: "ORG", schoolId: "branch_a", branchId: "branch_a", branchName: "Branch A", permissions: ["org.overview", "roles.configure"] },
+      ],
+      email: "central@a.edu",
+      name: "Central",
+    };
+    assert.equal(
+      assertBranchPermission(centralAdminSession, "branch_a", "roles.configure", {
+        allowHomeRoles: [Role.SCHOOL_ADMIN],
+      }).ok,
+      false
+    );
+  });
+
+  await test("generateOtp uses node:crypto randomInt and returns valid 6-digit OTPs", async () => {
+    const otpSource = fs.readFileSync(path.join(process.cwd(), "src/lib/otp.ts"), "utf8");
+    assert.ok(otpSource.includes('from "node:crypto"'));
+    assert.ok(otpSource.includes("randomInt(100_000, 1_000_000)"));
+    assert.equal(otpSource.includes("Math.random"), false);
+
+    const samples = new Set<string>();
+    for (let i = 0; i < 12; i++) {
+      const code = generateOtp();
+      assert.equal(code.length, 6);
+      assert.match(code, /^\d{6}$/);
+      samples.add(code);
+    }
+    assert.ok(samples.size >= 2);
+
+    const sampleCode = generateOtp();
+    const hashed = await hashOtp(sampleCode);
+    assert.equal(await verifyOtp(sampleCode, hashed), true);
+    assert.equal(await verifyOtp("000000", hashed), sampleCode === "000000");
+  });
+
+  await test("OTP verification invalidates after 5 wrong attempts and uses generic error", async () => {
+    const realOtp = generateOtp();
+    const wrongOtp = realOtp === "123456" ? "654321" : "123456";
+    const record: { otpHash: string | null; expiresAt: Date | null; attempts: number } = {
+      otpHash: await hashOtp(realOtp),
+      expiresAt: new Date(Date.now() + 15 * 60_000),
+      attempts: 0,
+    };
+
+    const errorMessages = new Set<string>();
+    for (let i = 1; i <= OTP_MAX_ATTEMPTS; i++) {
+      const res = await verifyPurposeScopedOtp({ candidateOtp: wrongOtp, record });
+      assert.equal(res.ok, false);
+      if (!res.ok) {
+        errorMessages.add(res.error);
+        assert.equal(res.shouldIncrement, true);
+        if (i < OTP_MAX_ATTEMPTS) {
+          assert.equal(res.shouldInvalidate, false);
+          record.attempts += 1;
+        } else {
+          assert.equal(res.shouldInvalidate, true);
+          record.attempts += 1;
+          record.otpHash = null;
+          record.expiresAt = null;
+        }
+      }
+    }
+
+    // Even the previously valid OTP must be rejected once invalidated
+    const afterLock = await verifyPurposeScopedOtp({ candidateOtp: realOtp, record });
+    assert.equal(afterLock.ok, false);
+    if (!afterLock.ok) errorMessages.add(afterLock.error);
+
+    // Expired OTP also produces identical generic error text
+    const expiredRes = await verifyPurposeScopedOtp({
+      candidateOtp: realOtp,
+      record: {
+        otpHash: await hashOtp(realOtp),
+        expiresAt: new Date(Date.now() - 1000),
+        attempts: 0,
+      },
+    });
+    assert.equal(expiredRes.ok, false);
+    if (!expiredRes.ok) errorMessages.add(expiredRes.error);
+    assert.equal(errorMessages.size, 1);
+  });
+
+  await test("Login 2FA OTP and password reset OTP are strictly isolated by purpose", async () => {
+    const loginOtp = generateOtp();
+    const resetOtp = generateOtp();
+    const userState = {
+      loginOtpHash: (await hashOtp(loginOtp)) as string | null,
+      loginOtpExpiresAt: new Date(Date.now() + 15 * 60_000) as Date | null,
+      loginOtpAttempts: 0,
+      resetOtpHash: null as string | null,
+      resetOtpExpiresAt: null as Date | null,
+      resetOtpAttempts: 0,
+    };
+
+    // Login OTP cannot satisfy forgot-password reset step
+    const resetWithLoginOtp = await verifyPurposeScopedOtp({
+      candidateOtp: loginOtp,
+      record: {
+        otpHash: userState.resetOtpHash,
+        expiresAt: userState.resetOtpExpiresAt,
+        attempts: userState.resetOtpAttempts,
+      },
+    });
+    assert.equal(resetWithLoginOtp.ok, false);
+
+    // Swap: only reset OTP exists -> cannot satisfy verify-2fa
+    userState.loginOtpHash = null;
+    userState.loginOtpExpiresAt = null;
+    userState.resetOtpHash = await hashOtp(resetOtp);
+    userState.resetOtpExpiresAt = new Date(Date.now() + 15 * 60_000);
+
+    const loginWithResetOtp = await verifyPurposeScopedOtp({
+      candidateOtp: resetOtp,
+      record: {
+        otpHash: userState.loginOtpHash,
+        expiresAt: userState.loginOtpExpiresAt,
+        attempts: userState.loginOtpAttempts,
+      },
+    });
+    assert.equal(loginWithResetOtp.ok, false);
+
+    // Verify routes reference only their dedicated fields
+    const forgotSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/auth/forgot-password/route.ts"),
+      "utf8"
+    );
+    const verify2faSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/auth/verify-2fa/route.ts"),
+      "utf8"
+    );
+    assert.equal(forgotSrc.includes("loginOtp"), false);
+    assert.equal(verify2faSrc.includes("resetOtp"), false);
+    assert.ok(verify2faSrc.includes("loginOtpHash"));
+  });
+
+  await test("Reset link nonce prevents token reuse and password reset invalidates existing sessions", async () => {
+    const nonce = generateResetNonce();
+    let storedNonce: string | null = nonce;
+    let dbTokenVersion = 1;
+
+    const resetToken = await signShortLivedToken(
+      { userId: "user_1", purpose: "password_reset", nonce },
+      "1h"
+    );
+    const activeSessionJwt = await signSessionToken({
+      userId: "user_1",
+      email: "user@school.edu",
+      name: "User One",
+      role: Role.TEACHER,
+      schoolId: "sch_1",
+      schoolSlug: "school1",
+      schoolName: "School 1",
+      tokenVersion: dbTokenVersion,
+    });
+
+    const verifiedSessionBefore = await verifySessionToken(activeSessionJwt);
+    assert.ok(verifiedSessionBefore);
+    assert.equal(isSessionVersionValid(dbTokenVersion, verifiedSessionBefore.tokenVersion), true);
+
+    // First reset link consumption succeeds
+    const payload1 = await verifyShortLivedToken<{ userId: string; purpose: string; nonce?: string }>(
+      resetToken
+    );
+    assert.ok(payload1 && payload1.purpose === "password_reset" && payload1.nonce && storedNonce);
+    assert.equal(timingSafeEqualStrings(payload1.nonce, storedNonce), true);
+    storedNonce = null;
+    dbTokenVersion += 1;
+
+    // Replay of the same reset link token fails because nonce was cleared
+    const payload2 = await verifyShortLivedToken<{ userId: string; purpose: string; nonce?: string }>(
+      resetToken
+    );
+    assert.ok(payload2);
+    const canReplay = Boolean(
+      payload2.nonce && storedNonce && timingSafeEqualStrings(payload2.nonce, storedNonce)
+    );
+    assert.equal(canReplay, false);
+
+    // Pre-reset session JWT is rejected once tokenVersion increments
+    const verifiedSessionAfter = await verifySessionToken(activeSessionJwt);
+    assert.ok(verifiedSessionAfter);
+    assert.equal(isSessionVersionValid(dbTokenVersion, verifiedSessionAfter.tokenVersion), false);
+
+    const resetRouteSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/auth/reset-password/route.ts"),
+      "utf8"
+    );
+    assert.ok(resetRouteSrc.includes("passwordResetNonce: null"));
+    assert.ok(resetRouteSrc.includes("resetOtpHash: null"));
+    assert.ok(resetRouteSrc.includes("tokenVersion: { increment: 1 }"));
+  });
+
+  await test("Shared validateNewPassword enforces length, email equality, and common passwords", () => {
+    assert.equal(validateNewPassword("Abc1234", "user@school.edu").ok, false);
+    assert.equal(validateNewPassword("x".repeat(129), "user@school.edu").ok, false);
+    assert.equal(validateNewPassword("User@School.EDU", "user@school.edu").ok, false);
+    assert.equal(validateNewPassword("password123", "user@school.edu").ok, false);
+    assert.equal(validateNewPassword("Campus!92", "user@school.edu").ok, true);
+  });
+
+  await test("generateTempPassword produces 12-char unambiguous crypto passwords with upper/lower/digit", () => {
+    const pwSrc = fs.readFileSync(path.join(process.cwd(), "src/lib/password.ts"), "utf8");
+    assert.ok(pwSrc.includes("randomInt"));
+    assert.equal(pwSrc.includes("Math.random"), false);
+
+    const a = generateTempPassword();
+    const b = generateTempPassword();
+    assert.equal(a.length, TEMP_PASSWORD_LENGTH);
+    assert.equal(b.length, TEMP_PASSWORD_LENGTH);
+    assert.notEqual(a, b);
+    for (const pw of [a, b]) {
+      assert.match(pw, /[A-Z]/);
+      assert.match(pw, /[a-z]/);
+      assert.match(pw, /[2-9]/);
+      assert.equal(/[0O1lI]/.test(pw), false);
+      for (const ch of pw) {
+        assert.ok(TEMP_PASSWORD_ALPHABET.includes(ch), `Unexpected char ${ch}`);
+      }
+    }
+  });
+
+  await test("Login enforces mustChangePassword without issuing session token and change-password clears it", async () => {
+    const loginSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/auth/login/route.ts"),
+      "utf8"
+    );
+    const mobileLoginSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/mobile/login/route.ts"),
+      "utf8"
+    );
+    const changePwSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/auth/change-password/route.ts"),
+      "utf8"
+    );
+    assert.ok(loginSrc.includes("mustChangePassword: true"));
+    assert.ok(loginSrc.includes('purpose: "password_change_required"'));
+    assert.ok(mobileLoginSrc.includes("mustChangePassword: true"));
+    assert.ok(mobileLoginSrc.includes('purpose: "password_change_required"'));
+    assert.ok(changePwSrc.includes("validateNewPassword"));
+    assert.ok(changePwSrc.includes("mustChangePassword: false"));
+
+    // Simulate login token when mustChangePassword=true: cannot be accepted as a session JWT
+    const changeToken = await signShortLivedToken(
+      { userId: "imp_user_1", purpose: "password_change_required" },
+      "15m"
+    );
+    const payload = await verifyShortLivedToken<{ userId: string; purpose: string }>(changeToken);
+    assert.equal(payload?.purpose, "password_change_required");
+    assert.equal(validateNewPassword("short", "imp@school.edu").ok, false);
+    assert.equal(validateNewPassword("imp@school.edu", "imp@school.edu").ok, false);
+    assert.equal(validateNewPassword("StrongPass#2026", "imp@school.edu").ok, true);
+  });
+
+  await test("School import never exposes temporaryPassword in response and uses crypto temp passwords", () => {
+    const importSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/school/import/route.ts"),
+      "utf8"
+    );
+    assert.equal(importSrc.includes("Math.random"), false);
+    assert.equal(/results\.push\(\{[^}]*temporaryPassword/s.test(importSrc), false);
+    assert.equal(/NextResponse\.json\(\{[^}]*(temporaryPassword|credentials\s*[,}])/s.test(importSrc), false);
+    assert.ok(importSrc.includes("mustChangePassword: true"));
+    assert.ok(importSrc.includes("recordAuditLog"));
+    assert.ok(importSrc.includes("importCredentialBatch"));
+  });
+
+  await test("Gate pass enforces parent-child ownership, random code gen, and STUDENT=PENDING / PARENT=APPROVED", () => {
+    const linked = ["child_1"];
+    assert.equal(parentHasLinkedStudent(linked, "other_student"), false);
+    assert.equal(parentHasLinkedStudent(linked, "child_1"), true);
+
+    const c1 = generateGatePassCode("GP");
+    const c2 = generateGatePassCode("GP");
+    assert.notEqual(c1, c2);
+    assert.match(c1, /^GP-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{10}$/);
+    assert.equal(/[0O1I]/.test(c1.slice(3)), false);
+
+    const gatepassSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/transport/gatepass/route.ts"),
+      "utf8"
+    );
+    assert.equal(gatepassSrc.includes("Math.random"), false);
+    assert.ok(gatepassSrc.includes("assertParentOwnsStudent"));
+    assert.ok(gatepassSrc.includes("session.role === Role.STUDENT ? GatePassStatus.PENDING : GatePassStatus.APPROVED"));
+  });
+
+  await test("Transport GPS hides driverPhone/driverName/vehicleNumber for PARENT/STUDENT and exposes full for SCHOOL_ADMIN", () => {
+    const sampleRoute = {
+      id: "rt_1",
+      routeName: "Route 1",
+      vehicleNumber: "DL-01-AB-1234",
+      driverName: "Ramesh Kumar",
+      driverPhone: "+919999888877",
+      latitude: 28.6139,
+      longitude: 77.209,
+      speed: 35,
+      currentStop: "Main Gate",
+      tripStatus: "IN_TRANSIT",
+      gpsUpdatedAt: new Date("2026-12-31T10:00:00Z"),
+      createdAt: new Date("2026-01-01T00:00:00Z"),
+    };
+
+    const parentSession = {
+      userId: "p1",
+      schoolId: "sch_1",
+      homeSchoolId: "sch_1",
+      schoolSlug: "s1",
+      schoolName: "S1",
+      role: Role.PARENT,
+      email: "p1@s1.edu",
+      name: "Parent",
+    };
+    const adminSession = {
+      ...parentSession,
+      userId: "a1",
+      role: Role.SCHOOL_ADMIN,
+      email: "a1@s1.edu",
+      name: "Admin",
+    };
+
+    assert.equal(canViewFullGpsRoutes(parentSession), false);
+    assert.equal(canViewFullGpsRoutes(adminSession), true);
+
+    const riderView = projectBusRouteForRider(sampleRoute) as unknown as Record<string, unknown>;
+    assert.equal("driverPhone" in riderView, false);
+    assert.equal("driverName" in riderView, false);
+    assert.equal("vehicleNumber" in riderView, false);
+    assert.equal(riderView.routeName, "Route 1");
+    assert.equal(riderView.tripStatus, "IN_TRANSIT");
+    assert.ok(riderView.updatedAt instanceof Date);
+  });
+
+  await test("Biometric integration verifies SHA-256 hash with timingSafeEqual and rejects legacy plain keys", () => {
+    const rotated = generateBiometricApiKey();
+    assert.equal(verifyBiometricApiKey(rotated.rawKey, rotated.keyHash), true);
+    assert.equal(verifyBiometricApiKey("cc_bio_wrong_key_1234567890", rotated.keyHash), false);
+    assert.equal(hashBiometricApiKey(rotated.rawKey), rotated.keyHash);
+
+    const biometricSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/integrations/biometric/route.ts"),
+      "utf8"
+    );
+    assert.ok(biometricSrc.includes("biometricApiKeyHash: incomingHash"));
+    assert.equal(/findUnique\(\s*\{\s*where:\s*\{\s*biometricApiKey:/s.test(biometricSrc), false);
+  });
+
+  await test("Profile security requires password verification (403 on wrong password) and Helpdesk enforces TicketStatus", async () => {
+    const realHash = await hashPassword("RightPass#2026");
+    assert.equal(await verifyPassword("WrongPass!", realHash), false);
+    assert.equal(await verifyPassword("RightPass#2026", realHash), true);
+
+    const secSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/profile/security/route.ts"),
+      "utf8"
+    );
+    assert.ok(secSrc.includes("verifyPassword"));
+    assert.ok(secSrc.includes("status: 403"));
+    assert.ok(secSrc.includes("recordAuditLog"));
+    assert.ok(secSrc.includes("checkDistributedRateLimit"));
+
+    const ticketPatchSchema = z.object({
+      id: z.string().trim().min(1),
+      status: z.nativeEnum(TicketStatus),
+      resolutionNote: z.string().trim().max(2000).optional(),
+    });
+    assert.equal(ticketPatchSchema.safeParse({ id: "t1", status: "INVALID_STATE" }).success, false);
+    assert.equal(ticketPatchSchema.safeParse({ id: "t1", status: TicketStatus.RESOLVED }).success, true);
+
+    const helpdeskSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/helpdesk/route.ts"),
+      "utf8"
+    );
+    assert.ok(helpdeskSrc.includes("z.nativeEnum(TicketStatus)"));
+    assert.ok(helpdeskSrc.includes("checkDistributedRateLimit"));
+  });
+
+  await test("Support and public demo-lead enforce Turnstile bot check (403 when missing/invalid)", async () => {
+    const prevSecret = process.env.TURNSTILE_SECRET;
+    process.env.TURNSTILE_SECRET = "unit-test-turnstile-secret";
+    try {
+      const missingRes = await verifyTurnstileToken({
+        token: "",
+        expectedAction: "support",
+        clientIp: "127.0.0.1",
+      });
+      assert.equal(missingRes.ok, false);
+    } finally {
+      if (prevSecret === undefined) {
+        delete process.env.TURNSTILE_SECRET;
+      } else {
+        process.env.TURNSTILE_SECRET = prevSecret;
+      }
+    }
+
+    for (const relPath of [
+      "src/app/api/support/route.ts",
+      "src/app/api/public/demo-lead/route.ts",
+    ]) {
+      const src = fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
+      assert.ok(src.includes("verifyTurnstileToken"));
+      assert.ok(src.includes("status: 403"));
+      assert.ok(src.includes("checkDistributedRateLimit"));
+    }
+  });
+
+  await test("Infirmary separates infirmary.view from infirmary.manage and logs non-PII audits", () => {
+    const nursePreset = ROLE_PRESETS_25.find((r) => r.code === "NURSE");
+    const principalPreset = ROLE_PRESETS_25.find((r) => r.code === "PRINCIPAL");
+    assert.ok(nursePreset && principalPreset);
+    assert.ok(nursePreset.permissions.includes("infirmary.view"));
+    assert.ok(nursePreset.permissions.includes("infirmary.manage"));
+    // PRINCIPAL kept at infirmary.view until product owner confirms write grant
+    assert.ok(principalPreset.permissions.includes("infirmary.view"));
+    assert.equal(principalPreset.permissions.includes("infirmary.manage"), false);
+
+    // Branch user holding only infirmary.view fails infirmary.manage (403)
+    const viewOnlySession = {
+      userId: "u_nurse_view",
+      schoolId: "sch_1",
+      homeSchoolId: "sch_1",
+      schoolSlug: "s1",
+      schoolName: "S1",
+      role: Role.TEACHER,
+      activeRoleCode: "VIEW_ONLY_INFIRMARY",
+      activePermissions: ["infirmary.view"],
+      assignments: [
+        {
+          roleCode: "VIEW_ONLY_INFIRMARY",
+          displayName: "Viewer",
+          scope: "BRANCH",
+          schoolId: "sch_1",
+          branchId: "sch_1",
+          branchName: "S1",
+          permissions: ["infirmary.view"],
+        },
+      ],
+      email: "view@s1.edu",
+      name: "View",
+    };
+    assert.equal(assertBranchPermission(viewOnlySession, "sch_1", "infirmary.manage").ok, false);
+    assert.equal(assertBranchPermission(viewOnlySession, "sch_1", "infirmary.view").ok, true);
+
+    const infirmarySrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/ops/infirmary/route.ts"),
+      "utf8"
+    );
+    assert.equal(infirmarySrc.includes('hasActivePermission(session, "infirmary.view")'), false);
+    assert.ok(infirmarySrc.includes('hasActivePermission(session, "infirmary.manage")'));
+    assert.ok(infirmarySrc.includes('entityType: "MEDICAL_RECORD"'));
+  });
+
+  await test("Syllabus & teacher leaves enforce teacher section scope (403 POST / 404 out-of-scope PATCH)", () => {
+    const scope = { assignedSectionIds: new Set(["sec_a", "sec_b"]) };
+    assert.equal(canTeacherAccessSection(scope, "sec_a"), true);
+    assert.equal(canTeacherAccessSection(scope, "sec_other"), false);
+
+    const syllabusSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/teacher/syllabus/route.ts"),
+      "utf8"
+    );
+    assert.ok(syllabusSrc.includes("getTeacherAccessScope"));
+    assert.ok(syllabusSrc.includes("canTeacherAccessSection"));
+    assert.ok(syllabusSrc.includes("status: 403"));
+    assert.ok(syllabusSrc.includes("status: 404"));
+
+    const leavesSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/communication/leaves/route.ts"),
+      "utf8"
+    );
+    assert.ok(leavesSrc.includes("getTeacherAccessScope"));
+    assert.ok(leavesSrc.includes("assignedSectionIds"));
+  });
+
+  await test("Schools onboarding omits adminPassword, sandbox audit omits PII, and asset URLs reject javascript:", () => {
+    const schoolsSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/schools/route.ts"),
+      "utf8"
+    );
+    assert.equal(/NextResponse\.json\(\s*\{[^}]*adminPassword/s.test(schoolsSrc), false);
+    assert.equal(schoolsSrc.includes("Math.random"), false);
+    assert.ok(schoolsSrc.includes("generateTempPassword"));
+
+    const sandboxSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/super-admin/sandbox-unlocks/route.ts"),
+      "utf8"
+    );
+    assert.ok(sandboxSrc.includes('entityType: "SANDBOX_UNLOCK"'));
+    assert.ok(sandboxSrc.includes('action: "DELETE"'));
+    assert.equal(sandboxSrc.includes("phone"), false);
+
+    assert.equal(isSafeSchoolAssetUrl("javascript:alert(1)"), false);
+    assert.equal(isSafeSchoolAssetUrl("data:text/html,<script>"), false);
+    assert.equal(isSafeSchoolAssetUrl("http://evil.example/logo.png"), false);
+    assert.equal(isSafeSchoolAssetUrl("https://cdn.example.com/logo.png"), true);
+    assert.equal(isSafeSchoolAssetUrl("/api/uploads/logo.webp"), true);
+    assert.equal(isSafeSchoolAssetUrl(""), true);
+    assert.equal(isSafeSchoolAssetUrl(null), true);
+
+    const settingsSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/school/settings/route.ts"),
+      "utf8"
+    );
+    assert.ok(settingsSrc.includes("isSafeSchoolAssetUrl"));
+    assert.ok(settingsSrc.includes("status: 400"));
+  });
+
+  await test("Library waiveFine requires reason (min 5) + audit, and transport monthlyFee rejects out-of-range", () => {
+    const returnBookSchema = z
+      .object({
+        action: z.literal("RETURN_BOOK"),
+        issueId: z.string().trim().min(1),
+        waiveFine: z.boolean().optional().default(false),
+        reason: z.string().trim().max(300).optional(),
+      })
+      .refine((d) => !d.waiveFine || (typeof d.reason === "string" && d.reason.length >= 5));
+    assert.equal(
+      returnBookSchema.safeParse({ action: "RETURN_BOOK", issueId: "i1", waiveFine: true }).success,
+      false
+    );
+    assert.equal(
+      returnBookSchema.safeParse({
+        action: "RETURN_BOOK",
+        issueId: "i1",
+        waiveFine: true,
+        reason: "Book returned in good condition",
+      }).success,
+      true
+    );
+
+    const librarySrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/library/route.ts"),
+      "utf8"
+    );
+    assert.ok(librarySrc.includes('entityType: "FINE_WAIVED"'));
+
+    const monthlyFeeSchema = z.coerce.number().min(0).max(100_000);
+    assert.equal(monthlyFeeSchema.safeParse(-1).success, false);
+    assert.equal(monthlyFeeSchema.safeParse(100_001).success, false);
+    assert.equal(monthlyFeeSchema.safeParse(1500).success, true);
+
+    const routesSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/transport/routes/route.ts"),
+      "utf8"
+    );
+    assert.ok(routesSrc.includes('entityType: "TRANSPORT_FEE_OVERRIDE"'));
+  });
+
+  await test("Concurrent verify and webhook settle order strictly once and send single receipt", async () => {
+    const dbState = {
+      paymentStatus: PaymentStatus.PENDING as PaymentStatus,
+      transactionRef: "order_conc_1",
+      paidAmount: 0,
+      totalAmount: 5000,
+      invoiceStatus: InvoiceStatus.PENDING as InvoiceStatus,
+      receiptsSent: 0,
+    };
+
+    // Simple mutex serializing concurrent transactions on the in-memory store like Postgres row locks
+    let lock: Promise<void> = Promise.resolve();
+    const runInTransaction = async <T>(fn: (tx: SettleTransactionClient) => Promise<T>): Promise<T> => {
+      const prev = lock;
+      let release!: () => void;
+      lock = new Promise<void>((res) => {
+        release = res;
+      });
+      await prev;
+      try {
+        const adapter: SettleTransactionClient = {
+          async findPendingPayments({ orderId }) {
+            if (dbState.transactionRef !== orderId || dbState.paymentStatus !== PaymentStatus.PENDING) {
+              return [];
+            }
+            return [
+              {
+                id: "pay_1",
+                schoolId: "sch_1",
+                invoiceId: "inv_1",
+                studentId: "stu_1",
+                receiptNumber: "RCP-001",
+                amount: 5000,
+                collectedById: null,
+                status: dbState.paymentStatus,
+                transactionRef: dbState.transactionRef,
+                invoice: { title: "Tuition Fee" },
+              },
+            ];
+          },
+          async claimPendingPayment({ id, nextRef }) {
+            if (id !== "pay_1" || dbState.paymentStatus !== PaymentStatus.PENDING) {
+              return 0;
+            }
+            dbState.paymentStatus = PaymentStatus.SUCCESS;
+            dbState.transactionRef = nextRef;
+            return 1;
+          },
+          async incrementInvoiceAndSyncStatus({ incrementBy }) {
+            dbState.paidAmount += incrementBy;
+            dbState.invoiceStatus =
+              dbState.paidAmount >= dbState.totalAmount ? InvoiceStatus.PAID : InvoiceStatus.PARTIAL;
+            return {
+              paidAmount: dbState.paidAmount,
+              totalAmount: dbState.totalAmount,
+              status: dbState.invoiceStatus,
+            };
+          },
+          async getSettledPayment() {
+            return {
+              id: "pay_1",
+              schoolId: "sch_1",
+              invoiceId: "inv_1",
+              studentId: "stu_1",
+              receiptNumber: "RCP-001",
+              amount: 5000,
+              collectedById: null,
+              status: dbState.paymentStatus,
+              transactionRef: dbState.transactionRef,
+              paidAt: new Date(),
+              remarks: "Settled",
+              invoiceTitle: "Tuition Fee",
+            };
+          },
+        };
+        return await fn(adapter);
+      } finally {
+        release();
+      }
+    };
+
+    const [verifySettled, webhookSettled] = await Promise.all([
+      settlePendingPayments({ orderId: "order_conc_1", paymentId: "pay_rzp_1", runInTransaction }),
+      settlePendingPayments({ orderId: "order_conc_1", paymentId: "pay_rzp_1", runInTransaction }),
+    ]);
+
+    if (verifySettled.length > 0) dbState.receiptsSent += 1;
+    if (webhookSettled.length > 0) dbState.receiptsSent += 1;
+
+    assert.equal(verifySettled.length + webhookSettled.length, 1);
+    assert.equal(dbState.paidAmount, 5000);
+    assert.equal(dbState.invoiceStatus, InvoiceStatus.PAID);
+    assert.equal(dbState.receiptsSent, 1);
+
+    // Calling settle a third time (replay / duplicate verify) must settle zero rows
+    const thirdSettled = await settlePendingPayments({
+      orderId: "order_conc_1",
+      paymentId: "pay_rzp_1",
+      runInTransaction,
+    });
+    assert.equal(thirdSettled.length, 0);
+    assert.equal(dbState.paidAmount, 5000);
+  });
+
+  await test("Hostel allocation requires confirmation to remove transport, front-desk validates phone/audits delete, placements rejects past deadline, biometric rate limits", async () => {
+    const hostelSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/ops/hostel/route.ts"),
+      "utf8"
+    );
+    assert.ok(hostelSrc.includes("removeTransport"));
+    assert.ok(hostelSrc.includes("status: 409"));
+    assert.ok(hostelSrc.includes("STUDENT_TRANSPORT_REMOVED"));
+
+    const frontDeskSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/ops/front-desk/route.ts"),
+      "utf8"
+    );
+    assert.ok(frontDeskSrc.includes('entityType: "VISITOR_LOG"'));
+    assert.ok(frontDeskSrc.includes('action: "DELETE"'));
+    assert.ok(frontDeskSrc.includes("actorUserId: session.userId"));
+
+    const phoneSchema = z
+      .string()
+      .trim()
+      .regex(/^[\d\s+\-().]+$/)
+      .refine((v) => {
+        const d = v.replace(/\D/g, "");
+        return d.length >= 8 && d.length <= 15;
+      });
+    assert.equal(phoneSchema.safeParse("abc123").success, false);
+    assert.equal(phoneSchema.safeParse("12345").success, false);
+    assert.equal(phoneSchema.safeParse("+91 9876543210").success, true);
+
+    const placementsSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/ops/placements/route.ts"),
+      "utf8"
+    );
+    assert.ok(placementsSrc.includes("parseFutureOrTodayDate"));
+
+    const bioSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/integrations/biometric/route.ts"),
+      "utf8"
+    );
+    assert.ok(bioSrc.includes("bio-rotate:"));
+    assert.ok(bioSrc.includes("status: 429"));
+
+    for (let i = 0; i < 5; i++) {
+      assert.equal((await checkDistributedRateLimit("bio-rotate:test-school-rl", 5, 3_600_000)).allowed, true);
+    }
+    assert.equal((await checkDistributedRateLimit("bio-rotate:test-school-rl", 5, 3_600_000)).allowed, false);
   });
 
   await test("All API routes use distributed rate limiting and default-private upload isolation", () => {

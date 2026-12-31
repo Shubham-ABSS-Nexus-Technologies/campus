@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma, Role } from "@prisma/client";
 import { z } from "zod";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
+import { assertBranchPermission } from "@/lib/branch-access";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { decryptField, encryptField } from "@/lib/crypto";
@@ -41,8 +42,11 @@ function inferBaseRole(roleCode?: string, fallback: Role = Role.TEACHER): Role {
 export async function GET(req: NextRequest) {
   try {
     const session = await requireAuth();
-    if (!hasActivePermission(session, "hr.manage")) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const branchCheck = assertBranchPermission(session, session.schoolId, "hr.manage", {
+      allowHomeRoles: [Role.SCHOOL_ADMIN],
+    });
+    if (!branchCheck.ok) {
+      return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
     }
     const schoolId = assertTenantId(session.schoolId);
     const { page, limit, skip } = parsePaginationParams(req.nextUrl.searchParams, {
@@ -84,8 +88,11 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth();
-    if (!hasActivePermission(session, "hr.manage")) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const branchCheck = assertBranchPermission(session, session.schoolId, "hr.manage", {
+      allowHomeRoles: [Role.SCHOOL_ADMIN],
+    });
+    if (!branchCheck.ok) {
+      return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
     }
     const schoolId = assertTenantId(session.schoolId);
     const parsed = createStaffSchema.safeParse(await req.json());
@@ -250,7 +257,13 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await requireAuth([Role.SCHOOL_ADMIN]);
+    const session = await requireAuth();
+    const branchCheck = assertBranchPermission(session, session.schoolId, "hr.manage", {
+      allowHomeRoles: [Role.SCHOOL_ADMIN],
+    });
+    if (!branchCheck.ok) {
+      return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
+    }
     const schoolId = assertTenantId(session.schoolId);
     const body = await req.json();
 

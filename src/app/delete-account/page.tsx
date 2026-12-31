@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, ShieldAlert, Trash2, Loader2, ArrowRight, FileCheck } from "lucide-react";
 import { LegalDocumentLayout, LegalTocItem } from "@/components/marketing/LegalDocumentLayout";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 
 const TOC: LegalTocItem[] = [
   { id: "how-it-works", label: "1. Verification & Erasure Process" },
@@ -39,6 +40,9 @@ export default function DeleteAccountPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [ticketRef, setTicketRef] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const handleTurnstileToken = useCallback((t: string) => setTurnstileToken(t), []);
   const [form, setForm] = useState({
     schoolName: "",
     fullName: "",
@@ -66,14 +70,17 @@ export default function DeleteAccountPage() {
           city: "India",
           subject: `[ACCOUNT DELETION] ${form.schoolName}`,
           message: `Account & Data Deletion Request | Role: ${form.role} | School: ${form.schoolName} | Reason: ${form.reason || "User requested account deletion"}`,
+          turnstileToken,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) {
         setError(data?.error || "Could not submit deletion request. Please check your details.");
+        setTurnstileReset((n) => n + 1);
       } else {
         setTicketRef(data.ticketRef || "DEL-RECORDED");
+        setTurnstileToken("");
       }
     } catch {
       setError("Network error while submitting request. Please email support@campuscore.website.");
@@ -268,6 +275,12 @@ export default function DeleteAccountPage() {
                 />
               </div>
             </div>
+
+            <TurnstileWidget
+              action="support"
+              onToken={handleTurnstileToken}
+              resetCounter={turnstileReset}
+            />
 
             <button
               type="submit"

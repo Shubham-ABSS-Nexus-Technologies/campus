@@ -49,16 +49,17 @@ interface ProvisionedCredentials {
   schoolName: string;
   portalUrl: string;
   adminEmail: string;
-  adminPassword: string;
+  revealId?: string;
+  adminPassword?: string;
 }
 
 function generateStrongPassword() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#";
-  let out = "Campus@";
-  for (let i = 0; i < 5; i++) {
-    out += chars[Math.floor(Math.random() * chars.length)];
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  const bytes = new Uint8Array(12);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
   }
-  return out;
+  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
 }
 
 export function SchoolOnboardingClient({ initialSchools }: { initialSchools: SchoolRow[] }) {
@@ -68,6 +69,9 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
   const [error, setError] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [credentials, setCredentials] = useState<ProvisionedCredentials | null>(null);
+  const [revealPassword, setRevealPassword] = useState("");
+  const [revealing, setRevealing] = useState(false);
+  const [revealError, setRevealError] = useState("");
   const [copied, setCopied] = useState(false);
 
   const [form, setForm] = useState({
@@ -111,7 +115,12 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
       }
 
       if (data.credentials) {
-        setCredentials(data.credentials);
+        setCredentials({
+          ...data.credentials,
+          ...(form.adminPassword.trim() ? { adminPassword: form.adminPassword.trim() } : {}),
+        });
+        setRevealPassword("");
+        setRevealError("");
         setCopied(false);
       }
 
@@ -166,12 +175,49 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
       `Welcome to CampusCore — ${credentials.schoolName}`,
       `Portal URL: ${credentials.portalUrl}`,
       `Principal Login Email: ${credentials.adminEmail}`,
-      `Temporary Password: ${credentials.adminPassword}`,
+      ...(credentials.adminPassword
+        ? [`Temporary Password: ${credentials.adminPassword}`]
+        : [`(Use the temporary password sent via email or set during onboarding.)`]),
       `(Please sign in and change your password after first login.)`,
     ].join("\n");
     await navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 3000);
+  }
+
+  async function handleRevealSchoolCredentials(e: React.FormEvent) {
+    e.preventDefault();
+    if (!credentials?.revealId || !revealPassword) return;
+    setRevealError("");
+    setRevealing(true);
+    try {
+      const res = await fetch("/api/schools/credentials", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          revealId: credentials.revealId,
+          password: revealPassword,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setRevealPassword("");
+      if (!res.ok) {
+        setRevealError(data.error ?? "Failed to reveal password.");
+        return;
+      }
+      if (data.credentials?.adminPassword) {
+        setCredentials((prev) =>
+          prev
+            ? { ...prev, revealId: undefined, adminPassword: data.credentials.adminPassword }
+            : prev
+        );
+      }
+    } catch {
+      setRevealPassword("");
+      setRevealError("Network error while loading credentials.");
+    } finally {
+      setRevealing(false);
+    }
   }
 
   return (
@@ -215,11 +261,39 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
               </div>
               <div>
                 <p className="text-slate-400 font-medium">Initial Password</p>
-                <p className="font-mono font-semibold text-slate-900">
-                  {credentials.adminPassword}
-                </p>
+                {credentials.adminPassword ? (
+                  <p className="font-mono font-semibold text-slate-900">
+                    {credentials.adminPassword}
+                  </p>
+                ) : credentials.revealId ? (
+                  <p className="text-amber-700 font-medium">
+                    Hidden — reveal once below
+                  </p>
+                ) : (
+                  <p className="text-slate-600">Sent via email / custom password set</p>
+                )}
               </div>
             </div>
+
+            {credentials.revealId && !credentials.adminPassword && (
+              <form
+                onSubmit={handleRevealSchoolCredentials}
+                className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs"
+              >
+                <input
+                  type="password"
+                  required
+                  placeholder="Enter your Super Admin password to reveal once"
+                  value={revealPassword}
+                  onChange={(e) => setRevealPassword(e.target.value)}
+                  className="h-9 flex-1 min-w-[220px] rounded-md border border-amber-300 bg-white px-3 text-slate-900"
+                />
+                <Button type="submit" size="sm" disabled={revealing || !revealPassword}>
+                  {revealing ? "Revealing..." : "Reveal Password Once"}
+                </Button>
+                {revealError && <p className="w-full text-red-700 font-medium">{revealError}</p>}
+              </form>
+            )}
 
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={handleCopyCredentials}>

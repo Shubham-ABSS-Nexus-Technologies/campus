@@ -5,11 +5,14 @@ import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   FileSpreadsheet,
   KeyRound,
   Loader2,
+  Lock,
   Upload,
   X,
 } from "lucide-react";
@@ -36,7 +39,8 @@ interface ImportReport {
   inserted: number;
   failed: number;
   failures: FailureRow[];
-  credentials?: CredentialRow[];
+  importId?: string | null;
+  credentialCount?: number;
 }
 
 const LABELS: Record<BulkImportType, string> = {
@@ -57,12 +61,21 @@ export function BulkExcelImport({ type }: { type: BulkImportType }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [report, setReport] = useState<ImportReport | null>(null);
+  const [revealedCredentials, setRevealedCredentials] = useState<CredentialRow[] | null>(null);
+  const [adminPassword, setAdminPassword] = useState("");
+  const [revealing, setRevealing] = useState(false);
+  const [revealError, setRevealError] = useState("");
+  const [copied, setCopied] = useState(false);
 
   const label = LABELS[type];
 
   async function processFile(file: File) {
     setError("");
     setReport(null);
+    setRevealedCredentials(null);
+    setAdminPassword("");
+    setRevealError("");
+    setCopied(false);
     setUploading(true);
     try {
       const fd = new FormData();
@@ -117,8 +130,8 @@ export function BulkExcelImport({ type }: { type: BulkImportType }) {
   }
 
   function downloadCredentialsReport() {
-    if (!report?.credentials || report.credentials.length === 0) return;
-    const rows = report.credentials.map((c) => ({
+    if (!revealedCredentials || revealedCredentials.length === 0) return;
+    const rows = revealedCredentials.map((c) => ({
       "Full Name": c.fullName,
       Role: c.role,
       "Admission / Emp Code": c.identifier,
@@ -129,6 +142,42 @@ export function BulkExcelImport({ type }: { type: BulkImportType }) {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Login Credentials");
     XLSX.writeFile(wb, `${type}_login_credentials.xlsx`);
+  }
+
+  async function handleRevealCredentials(e: React.FormEvent) {
+    e.preventDefault();
+    if (!report?.importId || !adminPassword) return;
+    setRevealError("");
+    setRevealing(true);
+    try {
+      const res = await fetch("/api/school/import/credentials", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ importId: report.importId, password: adminPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setAdminPassword("");
+      if (!res.ok) {
+        setRevealError(data.error ?? "Failed to reveal credentials.");
+        return;
+      }
+      setRevealedCredentials((data.credentials ?? []) as CredentialRow[]);
+    } catch {
+      setAdminPassword("");
+      setRevealError("Network error while loading credentials.");
+    } finally {
+      setRevealing(false);
+    }
+  }
+
+  async function handleCopyCredentials() {
+    if (!revealedCredentials || revealedCredentials.length === 0) return;
+    const text = revealedCredentials
+      .map((c) => `${c.fullName} (${c.identifier}) | ${c.email} | ${c.temporaryPassword}`)
+      .join("\n");
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   }
 
   function getRowIdentifier(rowData: Record<string, string>): string {
@@ -262,29 +311,81 @@ export function BulkExcelImport({ type }: { type: BulkImportType }) {
                     </div>
                   </div>
 
-                  {report.credentials && report.credentials.length > 0 && (
+                  {report.importId && (report.credentialCount ?? 0) > 0 && !revealedCredentials && (
+                    <form
+                      onSubmit={handleRevealCredentials}
+                      className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4"
+                    >
+                      <div className="flex items-start gap-2">
+                        <Lock className="mt-0.5 h-4 w-4 text-amber-700" />
+                        <div>
+                          <p className="text-xs font-bold text-amber-950">
+                            Confirm Administrator Password to View Temporary Passwords ({report.credentialCount})
+                          </p>
+                          <p className="text-[11px] text-amber-800">
+                            For security, generated passwords can be retrieved only once and are permanently deleted after viewing.
+                          </p>
+                        </div>
+                      </div>
+                      {revealError && (
+                        <p className="text-xs font-medium text-red-700">{revealError}</p>
+                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="password"
+                          required
+                          value={adminPassword}
+                          onChange={(e) => setAdminPassword(e.target.value)}
+                          placeholder="Enter your password"
+                          className="h-9 flex-1 min-w-[200px] rounded-lg border border-amber-300 bg-white px-3 text-xs text-slate-900"
+                        />
+                        <Button
+                          type="submit"
+                          size="sm"
+                          disabled={revealing || !adminPassword}
+                          className="bg-amber-700 hover:bg-amber-800 text-white"
+                        >
+                          {revealing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+                          Reveal Credentials Once
+                        </Button>
+                      </div>
+                    </form>
+                  )}
+
+                  {revealedCredentials && revealedCredentials.length > 0 && (
                     <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <KeyRound className="h-4 w-4 text-emerald-700" />
                           <div>
                             <p className="text-xs font-bold text-emerald-950">
-                              Generated Login Credentials ({report.credentials.length})
+                              Generated Login Credentials ({revealedCredentials.length})
                             </p>
-                            <p className="text-[11px] text-emerald-800">
-                              Download this Excel sheet now to share login IDs &amp; temporary passwords.
+                            <p className="text-[11px] text-amber-800 font-medium">
+                              Shown once only — these temporary passwords have been deleted from the server and will not be displayed again.
                             </p>
                           </div>
                         </div>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={downloadCredentialsReport}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          Download Credentials (.xlsx)
-                        </Button>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={handleCopyCredentials}
+                          >
+                            {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                            {copied ? "Copied" : "Copy"}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={downloadCredentialsReport}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            Download Credentials (.xlsx)
+                          </Button>
+                        </div>
                       </div>
 
                       <div className="max-h-52 overflow-y-auto rounded-lg border border-emerald-200 bg-white">
@@ -298,7 +399,7 @@ export function BulkExcelImport({ type }: { type: BulkImportType }) {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
-                            {report.credentials.map((c, idx) => (
+                            {revealedCredentials.map((c, idx) => (
                               <tr key={`${c.email}-${idx}`}>
                                 <td className="px-3 py-2 font-medium text-slate-900">{c.fullName}</td>
                                 <td className="px-3 py-2 font-mono text-slate-600">{c.identifier}</td>

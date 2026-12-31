@@ -1,13 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { verifyShortLivedToken } from "@/lib/auth";
-import { hashPassword } from "@/lib/password";
+import { timingSafeEqualStrings } from "@/lib/otp";
+import { hashPassword, validateNewPassword } from "@/lib/password";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 
 interface ResetPayload {
   userId: string;
   purpose: string;
+  nonce?: string;
 }
+
+const resetPasswordSchema = z.object({
+  token: z.string().min(1, "Reset link is invalid or has expired."),
+  newPassword: z.string(),
+});
 
 export async function POST(req: NextRequest) {
   try {
@@ -20,16 +28,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { token, newPassword } = await req.json();
-    if (!token || typeof newPassword !== "string" || newPassword.length < 6) {
+    const rawBody = await req.json().catch(() => null);
+    const parsed = resetPasswordSchema.safeParse(rawBody);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Valid reset token and password (min 6 characters) are required." },
+        { error: "Reset link is invalid or has expired." },
         { status: 400 }
       );
     }
 
-    const payload = await verifyShortLivedToken<ResetPayload>(String(token));
-    if (!payload?.userId || payload.purpose !== "password_reset") {
+    const { token, newPassword } = parsed.data;
+    const payload = await verifyShortLivedToken<ResetPayload>(token);
+    if (
+      !payload?.userId ||
+      payload.purpose !== "password_reset" ||
+      typeof payload.nonce !== "string" ||
+      !payload.nonce
+    ) {
       return NextResponse.json(
         { error: "Reset link is invalid or has expired." },
         { status: 400 }
@@ -38,25 +53,58 @@ export async function POST(req: NextRequest) {
 
     const targetUser = await prisma.user.findUnique({
       where: { id: payload.userId },
-      select: { id: true, isActive: true },
+      select: {
+        id: true,
+        email: true,
+        isActive: true,
+        passwordResetNonce: true,
+      },
     });
-    if (!targetUser || !targetUser.isActive) {
+
+    if (
+      !targetUser ||
+      !targetUser.isActive ||
+      !targetUser.passwordResetNonce ||
+      !timingSafeEqualStrings(payload.nonce, targetUser.passwordResetNonce)
+    ) {
       return NextResponse.json(
-        { error: "Account is inactive or not found." },
+        { error: "Reset link is invalid or has expired." },
         { status: 400 }
       );
     }
 
+    const pwCheck = validateNewPassword(newPassword, targetUser.email);
+    if (!pwCheck.ok) {
+      return NextResponse.json({ error: pwCheck.error }, { status: 400 });
+    }
+
     const passwordHash = await hashPassword(newPassword);
-    await prisma.user.update({
-      where: { id: targetUser.id },
+    // Atomically consume the single-use nonce so concurrent replays fail cleanly.
+    const consumed = await prisma.user.updateMany({
+      where: {
+        id: targetUser.id,
+        isActive: true,
+        passwordResetNonce: payload.nonce,
+      },
       data: {
         passwordHash,
+        mustChangePassword: false,
+        passwordResetNonce: null,
+        resetOtpHash: null,
+        resetOtpExpiresAt: null,
+        resetOtpAttempts: 0,
         failedLoginAttempts: 0,
         lockedUntil: null,
         tokenVersion: { increment: 1 },
       },
     });
+
+    if (consumed.count === 0) {
+      return NextResponse.json(
+        { error: "Reset link is invalid or has expired." },
+        { status: 400 }
+      );
+    }
 
     return NextResponse.json({ ok: true, message: "Password updated successfully." });
   } catch {

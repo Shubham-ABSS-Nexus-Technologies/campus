@@ -4,20 +4,23 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendDemoLeadEmails } from "@/lib/mail";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 
 const demoLeadSchema = z.object({
-  schoolName: z.string().trim().min(2, "Please enter your school name."),
-  contactName: z.string().trim().min(2, "Please enter your full name."),
-  designation: z.string().optional().default("Principal / Director"),
+  schoolName: z.string().trim().min(2, "Please enter your school name.").max(150),
+  contactName: z.string().trim().min(2, "Please enter your full name.").max(100),
+  designation: z.string().trim().max(100).optional().default("Principal / Director"),
   phone: z
     .string()
     .trim()
+    .max(20, "Please enter a valid mobile number.")
     .transform((v) => v.replace(/[\s\-+]/g, "").replace(/^91(?=\d{10}$)/, ""))
     .refine((v) => /^\d{6,15}$/.test(v), "Please enter a valid mobile number."),
-  email: z.string().email("Please enter a valid official email.").optional().or(z.literal("")),
-  city: z.string().trim().optional().default("India"),
+  email: z.string().trim().max(254).email("Please enter a valid official email.").optional().or(z.literal("")),
+  city: z.string().trim().max(100).optional().default("India"),
   board: z.nativeEnum(BoardType).optional().default(BoardType.CBSE),
-  studentCount: z.coerce.number().int().min(1).default(500),
+  studentCount: z.coerce.number().int().min(1).max(100_000).default(500),
+  turnstileToken: z.string().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -27,7 +30,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Too many requests. Please wait a minute." }, { status: 429 });
     }
 
-    const parsed = demoLeadSchema.safeParse(await req.json());
+    const rawBody = await req.json().catch(() => null);
+    const turnstile = await verifyTurnstileToken({
+      token: rawBody?.turnstileToken,
+      expectedAction: "demo-lead",
+      clientIp: ip,
+    });
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { error: turnstile.error ?? "Human verification failed." },
+        { status: 403 }
+      );
+    }
+
+    const parsed = demoLeadSchema.safeParse(rawBody);
     if (!parsed.success) {
       const firstIssue = parsed.error.issues[0]?.message ?? "Please complete all required fields.";
       return NextResponse.json({ error: firstIssue }, { status: 400 });
@@ -43,7 +59,7 @@ export async function POST(req: NextRequest) {
       data: {
         schoolName: d.schoolName,
         contactName: d.contactName,
-        designation: d.designation.trim() || "Principal / Director",
+        designation: d.designation || "Principal / Director",
         phone: d.phone,
         email: resolvedEmail,
         city: d.city || "India",

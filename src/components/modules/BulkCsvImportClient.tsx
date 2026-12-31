@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertTriangle } from "lucide-react";
+import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertTriangle, Copy, Check, KeyRound } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 
 interface ParsedRow {
@@ -20,9 +20,16 @@ interface ImportResult {
   fullName: string;
   email: string;
   role: string;
-  temporaryPassword: string;
   status: "CREATED" | "SKIPPED" | "ERROR";
   reason?: string;
+}
+
+interface RevealedCredential {
+  fullName: string;
+  email: string;
+  role: string;
+  identifier: string;
+  temporaryPassword: string;
 }
 
 function downloadCsv(filename: string, content: string) {
@@ -44,7 +51,14 @@ export function BulkCsvImportClient() {
     skippedCount: number;
     errorCount: number;
     results: ImportResult[];
+    importId?: string | null;
+    credentialCount?: number;
   } | null>(null);
+  const [revealedCredentials, setRevealedCredentials] = useState<RevealedCredential[] | null>(null);
+  const [adminPassword, setAdminPassword] = useState("");
+  const [revealError, setRevealError] = useState("");
+  const [revealing, setRevealing] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
 
   const validRows = parsedRows.filter((r) => !r.error);
@@ -118,6 +132,9 @@ export function BulkCsvImportClient() {
     if (validRows.length === 0) return;
     setImporting(true);
     setError("");
+    setRevealedCredentials(null);
+    setAdminPassword("");
+    setRevealError("");
     try {
       const res = await fetch("/api/school/import", {
         method: "POST",
@@ -137,12 +154,48 @@ export function BulkCsvImportClient() {
     }
   }
 
+  async function handleRevealCredentials(e: React.FormEvent) {
+    e.preventDefault();
+    if (!summary?.importId || !adminPassword) return;
+    setRevealError("");
+    setRevealing(true);
+    try {
+      const res = await fetch("/api/school/import/credentials", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ importId: summary.importId, password: adminPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setAdminPassword("");
+      if (!res.ok) {
+        setRevealError(data.error ?? "Failed to reveal credentials.");
+        return;
+      }
+      setRevealedCredentials((data.credentials ?? []) as RevealedCredential[]);
+    } catch {
+      setAdminPassword("");
+      setRevealError("Network error while loading credentials.");
+    } finally {
+      setRevealing(false);
+    }
+  }
+
+  async function handleCopyCredentials() {
+    if (!revealedCredentials || revealedCredentials.length === 0) return;
+    const text = revealedCredentials
+      .map((c) => `${c.fullName} | ${c.email} | ${c.temporaryPassword}`)
+      .join("\n");
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
   function downloadCredentialsReport() {
-    if (!summary) return;
-    const header = "fullName,email,role,temporaryPassword,status";
-    const lines = summary.results.map(
+    if (!revealedCredentials || revealedCredentials.length === 0) return;
+    const header = "fullName,email,role,temporaryPassword";
+    const lines = revealedCredentials.map(
       (r) =>
-        `"${r.fullName.replace(/"/g, '""')}","${r.email}","${r.role}","${r.temporaryPassword}","${r.status}"`
+        `"${r.fullName.replace(/"/g, '""')}","${r.email}","${r.role}","${r.temporaryPassword}"`
     );
     downloadCsv("credentials-report.csv", [header, ...lines].join("\n"));
   }
@@ -285,9 +338,17 @@ export function BulkCsvImportClient() {
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>Import Summary</CardTitle>
-              <Button size="sm" variant="outline" onClick={downloadCredentialsReport}>
-                <Download className="h-3.5 w-3.5" /> Download credentials-report.csv
-              </Button>
+              {revealedCredentials && revealedCredentials.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="outline" onClick={handleCopyCredentials}>
+                    {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copied ? "Copied" : "Copy"}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={downloadCredentialsReport}>
+                    <Download className="h-3.5 w-3.5" /> Download credentials-report.csv
+                  </Button>
+                </div>
+              )}
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -298,6 +359,60 @@ export function BulkCsvImportClient() {
                 Errors: {summary.errorCount}
               </Badge>
             </div>
+
+            {summary.importId && (summary.credentialCount ?? 0) > 0 && !revealedCredentials && (
+              <form
+                onSubmit={handleRevealCredentials}
+                className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs"
+              >
+                <p className="font-semibold text-amber-950">
+                  Enter your administrator password to view temporary passwords once ({summary.credentialCount}). They will not be shown again.
+                </p>
+                {revealError && <p className="text-red-700 font-medium">{revealError}</p>}
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="password"
+                    required
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    placeholder="Administrator password"
+                    className="h-9 flex-1 min-w-[200px] rounded-md border border-amber-300 bg-white px-3 text-slate-900"
+                  />
+                  <Button type="submit" size="sm" disabled={revealing || !adminPassword}>
+                    <KeyRound className="h-3.5 w-3.5" />
+                    {revealing ? "Revealing..." : "Reveal Credentials Once"}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {revealedCredentials && revealedCredentials.length > 0 && (
+              <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs">
+                <p className="font-semibold text-amber-800">
+                  Shown once only — these temporary passwords have been deleted from the server and will not be displayed again.
+                </p>
+                <div className="max-h-56 overflow-auto rounded border border-emerald-200 bg-white">
+                  <table className="w-full text-left">
+                    <thead className="bg-emerald-100/70 text-emerald-950">
+                      <tr>
+                        <th className="p-2">Name</th>
+                        <th className="p-2">Email</th>
+                        <th className="p-2">Temp Password</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {revealedCredentials.map((c, idx) => (
+                        <tr key={`${c.email}-${idx}`}>
+                          <td className="p-2 font-medium">{c.fullName}</td>
+                          <td className="p-2 font-mono">{c.email}</td>
+                          <td className="p-2 font-mono font-bold text-emerald-700">{c.temporaryPassword}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

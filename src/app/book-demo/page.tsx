@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import { ArrowRight, CheckCircle2, ExternalLink, Sparkles } from "lucide-react";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 
 export default function BookDemoPage() {
   const [demoForm, setDemoForm] = useState({
@@ -19,6 +20,9 @@ export default function BookDemoPage() {
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const handleTurnstileToken = useCallback((t: string) => setTurnstileToken(t), []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -47,13 +51,17 @@ export default function BookDemoPage() {
           board: demoForm.board,
           studentCount: Number(demoForm.studentCount) || 500,
           phone: normalizedPhone,
+          turnstileToken,
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(json.error || "Unable to submit request. Please try again.");
+        setTurnstileReset((n) => n + 1);
       } else {
         setSubmittedEmail(demoForm.email.trim());
+        setTurnstileToken("");
+        setTurnstileReset((n) => n + 1);
         setSuccess(
           "Thank you! Your demo & trial portal request is confirmed. When our team provisions your school portal, your login link and temporary password will be sent to your email and WhatsApp."
         );
@@ -227,6 +235,14 @@ export default function BookDemoPage() {
                       className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
                     />
                   </div>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <TurnstileWidget
+                    action="demo-lead"
+                    onToken={handleTurnstileToken}
+                    resetCounter={turnstileReset}
+                  />
                 </div>
 
                 {error && (

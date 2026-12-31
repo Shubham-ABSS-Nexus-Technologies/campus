@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hasActivePermission, requireAuth } from "@/lib/auth";
+import { Role } from "@prisma/client";
+import { requireAuth } from "@/lib/auth";
+import { assertBranchPermission } from "@/lib/branch-access";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { SMALL_SCHOOL_CODES, STANDARD_CBSE_CODES } from "@/lib/role-presets";
 import { recordAuditLog } from "@/lib/audit";
@@ -7,10 +9,13 @@ import { recordAuditLog } from "@/lib/audit";
 export async function PATCH(req: NextRequest) {
   try {
     const session = await requireAuth();
-    if (!hasActivePermission(session, "roles.configure")) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
     const schoolId = assertTenantId(session.schoolId);
+    const perm = assertBranchPermission(session, schoolId, "roles.configure", {
+      allowHomeRoles: [Role.SCHOOL_ADMIN],
+    });
+    if (!perm.ok) {
+      return NextResponse.json({ error: perm.error }, { status: perm.status });
+    }
     const body = await req.json();
 
     if (body.action === "APPLY_PRESET") {

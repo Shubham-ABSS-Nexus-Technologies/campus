@@ -277,6 +277,8 @@ model School {
   attendanceMode         String   @default("DAILY") @map("attendance_mode") // DAILY | SUBJECT_WISE
   whatsappEnabled       Boolean   @default(false) @map("whatsapp_enabled")
   biometricApiKey       String?   @unique @map("biometric_api_key")
+  biometricApiKeyHash   String?   @unique @map("biometric_api_key_hash")
+  biometricApiKeyPrefix String?   @map("biometric_api_key_prefix")
   isActive              Boolean   @default(true) @map("is_active")
   subscriptionPlan      String    @default("GROWTH") @map("subscription_plan")
   studentCap            Int       @default(500) @map("student_cap")
@@ -370,6 +372,7 @@ model School {
   schoolApiKeys       SchoolApiKey[]
   alumniProfiles      AlumniProfile[]
   feeConcessions      FeeConcession[]
+  importCredentialBatches ImportCredentialBatch[]
 
   @@map("schools")
 }
@@ -389,6 +392,7 @@ model User {
   role         Role
   isActive     Boolean   @default(true) @map("is_active")
   tokenVersion Int       @default(1) @map("token_version")
+  mustChangePassword Boolean @default(false) @map("must_change_password")
   isAlumni     Boolean   @default(false) @map("is_alumni")
   twoFactorEnabled Boolean @default(false) @map("two_factor_enabled")
   notificationPrefs Json? @map("notification_prefs")
@@ -396,6 +400,11 @@ model User {
   lockedUntil  DateTime? @map("locked_until")
   resetOtpHash String?   @map("reset_otp_hash")
   resetOtpExpiresAt DateTime? @map("reset_otp_expires_at")
+  resetOtpAttempts Int @default(0) @map("reset_otp_attempts")
+  loginOtpHash String?   @map("login_otp_hash")
+  loginOtpExpiresAt DateTime? @map("login_otp_expires_at")
+  loginOtpAttempts Int @default(0) @map("login_otp_attempts")
+  passwordResetNonce String? @map("password_reset_nonce")
   lastLoginAt  DateTime? @map("last_login_at")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
@@ -454,7 +463,7 @@ model LoginActivity {
 
 model AuditLog {
   id           String      @id @default(cuid())
-  schoolId     String      @map("school_id")
+  schoolId     String?     @map("school_id")
   userId       String      @map("user_id")
   action       AuditAction
   entityType   String      @map("entity_type") // e.g., "FEE_PAYMENT", "FEE_INVOICE", "EXAM_MARK"
@@ -466,7 +475,7 @@ model AuditLog {
   userAgent    String?     @map("user_agent")
   createdAt    DateTime    @default(now()) @map("created_at")
 
-  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  school School? @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([schoolId, entityType, entityId])
@@ -2045,4 +2054,20 @@ model BackgroundJob {
   @@index([status, runAfter])
   @@index([schoolId, createdAt])
   @@map("background_jobs")
+}
+
+model ImportCredentialBatch {
+  id               String   @id @default(cuid())
+  schoolId         String   @map("school_id")
+  createdByUserId  String   @map("created_by_user_id")
+  importType       String   @map("import_type")
+  encryptedPayload String   @map("encrypted_payload")
+  expiresAt        DateTime @map("expires_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, createdAt])
+  @@index([expiresAt])
+  @@map("import_credential_batches")
 }

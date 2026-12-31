@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { verifyPassword } from "@/lib/password";
-import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import { OTP_MAX_ATTEMPTS, verifyPurposeScopedOtp } from "@/lib/otp";
+import { SESSION_COOKIE_NAME, signSessionToken, type RoleAssignmentClaim } from "@/lib/auth";
 import { getHomeRouteForSession } from "@/lib/rbac";
 import { classifyHost, getRequestHost, getRequestProto } from "@/lib/host";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { buildAuthUserWhere } from "@/lib/user-uniqueness";
+
+const verify2faSchema = z.object({
+  email: z.string().trim().email("Valid email is required."),
+  otp: z.string().trim().min(1, "OTP is required."),
+});
 
 export async function POST(req: NextRequest) {
   try {
@@ -18,13 +24,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { email, otp } = await req.json();
-    const normalizedEmail = String(email ?? "").toLowerCase().trim();
-    const cleanOtp = String(otp ?? "").trim();
-
-    if (!normalizedEmail || !cleanOtp) {
+    const rawBody = await req.json().catch(() => null);
+    const parsed = verify2faSchema.safeParse(rawBody);
+    if (!parsed.success) {
       return NextResponse.json({ error: "Email and OTP are required." }, { status: 400 });
     }
+
+    const normalizedEmail = parsed.data.email.toLowerCase();
+    const cleanOtp = parsed.data.otp;
 
     const acctRl = await checkDistributedRateLimit(`verify-2fa:acct:${normalizedEmail}`, 5, 300_000);
     if (!acctRl.allowed) {
@@ -40,11 +47,18 @@ export async function POST(req: NextRequest) {
 
     const user = await prisma.user.findFirst({
       where: buildAuthUserWhere(normalizedEmail, { zone: hostZone, tenantSlug }),
-      include: { school: true },
+      include: {
+        school: true,
+        roleAssignments: {
+          where: { roleDef: { isEnabled: true } },
+          include: { roleDef: true },
+          orderBy: { isPrimary: "desc" },
+        },
+      },
     });
 
     if (!user || !user.isActive) {
-      return NextResponse.json({ error: "OTP invalid or expired." }, { status: 400 });
+      return NextResponse.json({ error: "Invalid or expired OTP." }, { status: 400 });
     }
 
     if (user.school && !user.school.isActive) {
@@ -61,44 +75,86 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!user.resetOtpHash || !user.resetOtpExpiresAt || user.resetOtpExpiresAt < new Date()) {
-      return NextResponse.json({ error: "OTP invalid or expired." }, { status: 400 });
-    }
+    const otpCheck = await verifyPurposeScopedOtp({
+      candidateOtp: cleanOtp,
+      record: {
+        otpHash: user.loginOtpHash,
+        expiresAt: user.loginOtpExpiresAt,
+        attempts: user.loginOtpAttempts,
+      },
+    });
 
-    const ok = await verifyPassword(cleanOtp, user.resetOtpHash);
-    if (!ok) {
-      const nextAttempts = user.failedLoginAttempts + 1;
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          failedLoginAttempts: nextAttempts,
-          ...(nextAttempts >= 5 ? { lockedUntil: new Date(Date.now() + 15 * 60_000) } : {}),
-        },
-      });
-      return NextResponse.json({ error: "Incorrect OTP." }, { status: 401 });
+    if (!otpCheck.ok) {
+      if (otpCheck.shouldIncrement) {
+        const updated = await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            loginOtpAttempts: { increment: 1 },
+            failedLoginAttempts: { increment: 1 },
+          },
+          select: { loginOtpAttempts: true },
+        });
+        if (updated.loginOtpAttempts >= OTP_MAX_ATTEMPTS) {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              loginOtpHash: null,
+              loginOtpExpiresAt: null,
+            },
+          });
+        }
+      } else if (otpCheck.shouldInvalidate) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            loginOtpHash: null,
+            loginOtpExpiresAt: null,
+          },
+        });
+      }
+      return NextResponse.json({ error: otpCheck.error }, { status: 400 });
     }
 
     await prisma.user.update({
       where: { id: user.id },
       data: {
-        resetOtpHash: null,
-        resetOtpExpiresAt: null,
+        loginOtpHash: null,
+        loginOtpExpiresAt: null,
+        loginOtpAttempts: 0,
         failedLoginAttempts: 0,
         lockedUntil: null,
         lastLoginAt: new Date(),
       },
     });
 
+    const assignments: RoleAssignmentClaim[] = user.roleAssignments.map((a) => ({
+      roleCode: a.roleDef.code,
+      displayName: a.roleDef.displayName,
+      scope: a.roleDef.scope,
+      schoolId: a.schoolId,
+      branchId: a.branchId ?? user.schoolId,
+      branchName: user.school?.name ?? null,
+      permissions: a.roleDef.permissions.filter(
+        (p) => !(a.roleDef.code === "CENTRAL_ADMIN" && p === "roles.configure")
+      ),
+    }));
+    const primary = assignments[0];
+
     const token = await signSessionToken({
       userId: user.id,
       email: user.email,
       name: user.name,
       role: user.role,
+      homeSchoolId: user.schoolId,
       schoolId: user.schoolId,
       schoolSlug: user.school?.slug ?? null,
       schoolName: user.school?.name ?? "CampusCore",
       organizationId: user.school?.organizationId ?? null,
       tokenVersion: user.tokenVersion,
+      activeRoleCode: primary?.roleCode ?? user.role,
+      activeRoleLabel: primary?.displayName,
+      activePermissions: primary?.permissions ?? [],
+      assignments,
     });
 
     const host = getRequestHost(req.headers);

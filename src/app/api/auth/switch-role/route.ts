@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { getSession, signSessionToken, SESSION_COOKIE_NAME, type RoleAssignmentClaim } from "@/lib/auth";
-import { canAccessBranch, isAssignmentValidForBranch } from "@/lib/branch-access";
+import { resolveBranchSwitchDecision } from "@/lib/branch-access";
+import { recordAuditLog } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
 import { getRequestHost, getRequestProto } from "@/lib/host";
+
+const switchRoleSchema = z.object({
+  roleCode: z.string().trim().min(1).max(64).optional(),
+  branchId: z.string().trim().min(1).max(64).optional(),
+});
 
 const ROLE_CODE_HOME: Record<string, string> = {
   OWNER_CHAIRMAN: "/ops/group-overview",
@@ -27,11 +34,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await req.json().catch(() => ({}));
-  const requestedRoleCode =
-    typeof body?.roleCode === "string" && body.roleCode.trim() ? body.roleCode.trim() : undefined;
-  const requestedBranchId =
-    typeof body?.branchId === "string" && body.branchId.trim() ? body.branchId.trim() : undefined;
+  const rawBody = await req.json().catch(() => null);
+  const parsed = switchRoleSchema.safeParse(rawBody ?? {});
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  }
+
+  const { roleCode: requestedRoleCode, branchId: requestedBranchId } = parsed.data;
 
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
@@ -46,106 +55,99 @@ export async function POST(req: NextRequest) {
   });
 
   if (!user || !user.isActive || (user.school && !user.school.isActive)) {
-    return NextResponse.json({ error: "Account inactive or not found." }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const liveAssignments: RoleAssignmentClaim[] = user.roleAssignments.map((a) => ({
     roleCode: a.roleDef.code,
     displayName: a.roleDef.displayName,
     scope: a.roleDef.scope,
+    schoolId: a.schoolId,
     branchId: a.branchId ?? a.schoolId ?? user.schoolId,
     branchName: user.school?.name ?? null,
-    permissions: a.roleDef.permissions,
+    permissions: a.roleDef.permissions.filter(
+      (p) => !(a.roleDef.code === "CENTRAL_ADMIN" && p === "roles.configure")
+    ),
   }));
 
-  let nextSchoolId = session.schoolId ?? user.schoolId;
-  let nextSchoolName = session.schoolName ?? user.school?.name ?? "CampusCore Platform";
-  let nextSchoolSlug = session.schoolSlug ?? user.school?.slug ?? null;
+  const currentSchoolId = session.schoolId ?? user.schoolId;
+  const targetBranch =
+    requestedBranchId && requestedBranchId !== currentSchoolId
+      ? await prisma.school.findUnique({
+          where: { id: requestedBranchId },
+          select: { id: true, name: true, slug: true, organizationId: true, isActive: true },
+        })
+      : null;
 
-  if (requestedBranchId && requestedBranchId !== nextSchoolId) {
-    const orgId = user.school?.organizationId;
-    if (!orgId) {
-      return NextResponse.json({ error: "Forbidden: Organization scope unavailable." }, { status: 403 });
-    }
-    const branch = await prisma.school.findFirst({
-      where: { id: requestedBranchId, organizationId: orgId, isActive: true },
-      select: { id: true, name: true, slug: true },
-    });
-    if (!branch) {
-      return NextResponse.json({ error: "Branch not found in your organization." }, { status: 404 });
-    }
-    if (
-      user.role !== "SUPER_ADMIN" &&
-      !canAccessBranch({
-        homeSchoolId: user.schoolId,
-        targetBranchId: branch.id,
-        assignments: liveAssignments,
-      })
-    ) {
-      return NextResponse.json(
-        { error: "Forbidden: You do not have membership or org-leadership access to this branch." },
-        { status: 403 }
-      );
-    }
-    nextSchoolId = branch.id;
-    nextSchoolName = branch.name;
-    nextSchoolSlug = branch.slug;
+  const decision = resolveBranchSwitchDecision({
+    userRole: user.role,
+    homeSchoolId: user.schoolId,
+    userOrgId: user.school?.organizationId ?? null,
+    currentSchoolId,
+    currentActiveRoleCode: session.activeRoleCode,
+    targetBranch,
+    requestedBranchId,
+    requestedRoleCode,
+    assignments: liveAssignments,
+  });
+
+  if (!decision.ok) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  let matched: RoleAssignmentClaim | undefined;
-  if (requestedRoleCode) {
-    matched = liveAssignments.find((a) => a.roleCode === requestedRoleCode);
-    if (!matched) {
-      return NextResponse.json(
-        { error: "Forbidden: Requested role is not assigned or enabled for your account." },
-        { status: 403 }
-      );
-    }
-    if (!isAssignmentValidForBranch(matched, user.schoolId, nextSchoolId)) {
-      return NextResponse.json(
-        { error: "Forbidden: Requested role is not valid for the selected branch." },
-        { status: 403 }
-      );
-    }
-  } else {
-    const currentMatched = liveAssignments.find(
-      (a) =>
-        a.roleCode === session.activeRoleCode &&
-        isAssignmentValidForBranch(a, user.schoolId, nextSchoolId)
-    );
-    matched =
-      currentMatched ??
-      liveAssignments.find((a) => isAssignmentValidForBranch(a, user.schoolId, nextSchoolId));
-  }
+  const nextSchoolId = decision.nextSchoolId;
+  const resolvedSchool =
+    nextSchoolId && targetBranch && targetBranch.id === nextSchoolId
+      ? targetBranch
+      : nextSchoolId && nextSchoolId === user.school?.id
+      ? user.school
+      : nextSchoolId
+      ? await prisma.school.findUnique({
+          where: { id: nextSchoolId },
+          select: { id: true, name: true, slug: true },
+        })
+      : null;
 
-  if (user.role !== "SUPER_ADMIN" && nextSchoolId !== user.schoolId && !matched) {
-    return NextResponse.json(
-      { error: "Forbidden: You do not have an active role assignment for this branch." },
-      { status: 403 }
-    );
-  }
-
-  const nextRoleCode = matched?.roleCode ?? user.role;
-  const nextRoleLabel = matched?.displayName;
-  const nextPermissions = matched?.permissions ?? [];
+  const nextSchoolName = resolvedSchool?.name ?? "CampusCore Platform";
+  const nextSchoolSlug = resolvedSchool?.slug ?? null;
 
   const token = await signSessionToken({
     userId: user.id,
     email: user.email,
     name: user.name,
     role: user.role,
+    homeSchoolId: user.schoolId,
     schoolId: nextSchoolId,
     schoolName: nextSchoolName,
     schoolSlug: nextSchoolSlug,
-    organizationId: user.school?.organizationId ?? session.organizationId ?? null,
+    organizationId: user.school?.organizationId ?? null,
     tokenVersion: user.tokenVersion,
-    activeRoleCode: nextRoleCode,
-    activeRoleLabel: nextRoleLabel,
-    activePermissions: nextPermissions,
+    activeRoleCode: decision.nextRoleCode,
+    activeRoleLabel: decision.nextRoleLabel,
+    activePermissions: decision.nextPermissions,
     assignments: liveAssignments,
   });
 
-  const redirectTo = ROLE_CODE_HOME[nextRoleCode] ?? ROLE_HOME_ROUTE[user.role];
+  if (nextSchoolId) {
+    await recordAuditLog({
+      schoolId: nextSchoolId,
+      userId: user.id,
+      action: "UPDATE",
+      entityType: "BRANCH_ROLE_SWITCH",
+      entityId: user.id,
+      previousData: {
+        schoolId: currentSchoolId,
+        activeRoleCode: session.activeRoleCode ?? user.role,
+      },
+      newData: {
+        schoolId: nextSchoolId,
+        activeRoleCode: decision.nextRoleCode,
+        permissions: decision.nextPermissions,
+      },
+    });
+  }
+
+  const redirectTo = ROLE_CODE_HOME[decision.nextRoleCode] ?? ROLE_HOME_ROUTE[user.role];
   const host = getRequestHost(req.headers);
   const response = NextResponse.json({ redirectTo });
   response.cookies.set(SESSION_COOKIE_NAME, token, {

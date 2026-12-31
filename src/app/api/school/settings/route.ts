@@ -1,10 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
+import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import { invalidateTenantCache } from "@/lib/tenant-cache";
 import { isModuleEnabledForTenant, type SaasModuleKey } from "@/lib/plan-config";
+import { isSafeSchoolAssetUrl } from "@/lib/security";
+
+const safeAssetUrlField = z
+  .union([z.string().max(1000), z.null()])
+  .optional()
+  .refine((v) => v === undefined || v === null || isSafeSchoolAssetUrl(v), {
+    message: "Invalid image URL.",
+  });
+
+const brandingUrlsSchema = z.object({
+  logoUrl: safeAssetUrlField,
+  loginBgUrl: safeAssetUrlField,
+  principalSignature: safeAssetUrlField,
+});
 
 const RESERVED_DOMAINS = new Set([
   "campuscore.website",
@@ -33,6 +48,18 @@ export async function PATCH(req: NextRequest) {
     const session = await requireAuth([Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
     const body = await req.json();
+
+    const urlValidation = brandingUrlsSchema.safeParse({
+      logoUrl: body?.logoUrl,
+      loginBgUrl: body?.loginBgUrl,
+      principalSignature: body?.principalSignature,
+    });
+    if (!urlValidation.success) {
+      return NextResponse.json(
+        { error: "Invalid image URL provided." },
+        { status: 400 }
+      );
+    }
 
     const prev = await prisma.school.findUnique({ where: { id: schoolId } });
     if (!prev) {
@@ -75,10 +102,10 @@ export async function PATCH(req: NextRequest) {
         ...(typeof body.name === "string" && body.name.trim() ? { name: body.name.trim() } : {}),
         ...(typeof body.address === "string" ? { address: body.address } : {}),
         ...(typeof body.affiliationNo === "string" ? { affiliationNo: body.affiliationNo } : {}),
-        ...(body.logoUrl !== undefined ? { logoUrl: body.logoUrl || null } : {}),
-        ...(body.loginBgUrl !== undefined ? { loginBgUrl: body.loginBgUrl || null } : {}),
+        ...(body.logoUrl !== undefined ? { logoUrl: body.logoUrl?.trim() || null } : {}),
+        ...(body.loginBgUrl !== undefined ? { loginBgUrl: body.loginBgUrl?.trim() || null } : {}),
         ...(body.principalSignature !== undefined
-          ? { principalSignature: body.principalSignature || null }
+          ? { principalSignature: body.principalSignature?.trim() || null }
           : {}),
         ...(typeof body.whatsappEnabled === "boolean"
           ? { whatsappEnabled: body.whatsappEnabled }

@@ -3,19 +3,19 @@ import { Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, verifyPassword } from "@/lib/password";
+import { hashPassword, validateNewPassword, verifyPassword } from "@/lib/password";
 
 const updateSelfSchema = z.object({
   name: z.string().min(2).optional(),
   email: z.string().email().optional(),
   currentPassword: z.string().min(6),
-  newPassword: z.string().min(8).optional().or(z.literal("")),
+  newPassword: z.string().optional().or(z.literal("")),
 });
 
 const createAdminSchema = z.object({
   name: z.string().min(2),
   email: z.string().email(),
-  password: z.string().min(8),
+  password: z.string(),
 });
 
 export async function GET() {
@@ -109,10 +109,14 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
-    const passwordHash =
-      d.newPassword && d.newPassword.length >= 8
-        ? await hashPassword(d.newPassword)
-        : undefined;
+    let passwordHash: string | undefined;
+    if (d.newPassword && d.newPassword.length > 0) {
+      const pwCheck = validateNewPassword(d.newPassword, normalizedEmail ?? currentUser.email);
+      if (!pwCheck.ok) {
+        return NextResponse.json({ error: pwCheck.error }, { status: 400 });
+      }
+      passwordHash = await hashPassword(d.newPassword);
+    }
 
     const updated = await prisma.user.update({
       where: { id: currentUser.id },
@@ -144,6 +148,10 @@ export async function POST(req: NextRequest) {
     }
 
     const email = parsed.data.email.toLowerCase().trim();
+    const pwCheck = validateNewPassword(parsed.data.password, email);
+    if (!pwCheck.ok) {
+      return NextResponse.json({ error: pwCheck.error }, { status: 400 });
+    }
     const existing = await prisma.user.findFirst({
       where: { email, schoolId: null },
     });

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GatePassStatus, GatePassType, Role } from "@prisma/client";
+import { GatePassStatus, GatePassType, Prisma, Role } from "@prisma/client";
 import { z } from "zod";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
+import { assertParentOwnsStudent, generateGatePassCode } from "@/lib/guardian-access";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
@@ -93,6 +94,19 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Student profile not found" }, { status: 404 });
       }
       resolvedStudentId = stu.id;
+    } else if (session.role === Role.PARENT) {
+      if (passType !== GatePassType.VISITOR && !resolvedStudentId) {
+        return NextResponse.json({ error: "studentId is required for student passes" }, { status: 400 });
+      }
+      const ownership = await assertParentOwnsStudent(
+        schoolId,
+        session.userId,
+        resolvedStudentId ?? ""
+      );
+      if (!ownership.ok) {
+        return NextResponse.json({ error: ownership.error }, { status: ownership.status });
+      }
+      resolvedStudentId = ownership.studentId;
     }
 
     if (passType !== GatePassType.VISITOR && !resolvedStudentId) {
@@ -102,27 +116,42 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Visitor name is required" }, { status: 400 });
     }
 
-    const passCode = `${passType === GatePassType.VISITOR ? "VP" : "GP"}-${Math.random()
-      .toString(36)
-      .substring(2, 8)
-      .toUpperCase()}`;
+    const codePrefix = passType === GatePassType.VISITOR ? "VP" : "GP";
     const validUntil = new Date(Date.now() + parsed.data.validHours * 3600 * 1000);
+    let passCode = generateGatePassCode(codePrefix);
+    let gatePass = null;
 
-    const gatePass = await prisma.gatePass.create({
-      data: {
-        schoolId,
-        passCode,
-        type: passType,
-        studentId: passType === GatePassType.VISITOR ? null : resolvedStudentId,
-        visitorName: parsed.data.visitorName?.trim() || null,
-        visitorPhone: parsed.data.visitorPhone?.trim() || null,
-        purpose: parsed.data.purpose,
-        requestedById: session.userId,
-        validUntil,
-        status: session.role === Role.STUDENT ? GatePassStatus.PENDING : GatePassStatus.APPROVED,
-      },
-      include: { student: { include: { section: { include: { classLevel: true } } } } },
-    });
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        gatePass = await prisma.gatePass.create({
+          data: {
+            schoolId,
+            passCode,
+            type: passType,
+            studentId: passType === GatePassType.VISITOR ? null : resolvedStudentId,
+            visitorName: parsed.data.visitorName?.trim() || null,
+            visitorPhone: parsed.data.visitorPhone?.trim() || null,
+            purpose: parsed.data.purpose,
+            requestedById: session.userId,
+            validUntil,
+            status: session.role === Role.STUDENT ? GatePassStatus.PENDING : GatePassStatus.APPROVED,
+          },
+          include: { student: { include: { section: { include: { classLevel: true } } } } },
+        });
+        break;
+      } catch (err) {
+        const isUniqueViolation =
+          err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
+        if (!isUniqueViolation || attempt === 4) {
+          throw err;
+        }
+        passCode = generateGatePassCode(codePrefix);
+      }
+    }
+
+    if (!gatePass) {
+      return NextResponse.json({ error: "Failed to create gate pass" }, { status: 500 });
+    }
 
     try {
       const [reqUser, school] = await Promise.all([

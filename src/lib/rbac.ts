@@ -24,6 +24,8 @@ export type Permission =
   | "communication:manage"
   | "gatepass:verify"
   | "gatepass:request"
+  | "infirmary:view"
+  | "infirmary:manage"
   | "ai:use";
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
@@ -39,6 +41,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "exams:manage",
     "exams:view",
     "communication:manage",
+    "infirmary:view",
+    "infirmary:manage",
     "ai:use",
   ],
   TEACHER: [
@@ -49,6 +53,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "exams:manage",
     "exams:view",
     "communication:manage",
+    "infirmary:view",
+    "infirmary:manage",
     "ai:use",
   ],
   STUDENT: ["academics:view", "attendance:view", "exams:view"],

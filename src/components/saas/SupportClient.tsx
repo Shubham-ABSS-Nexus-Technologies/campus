@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import { CheckCircle2, LifeBuoy, Search, Send } from "lucide-react";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 
 const FAQS = [
   {
@@ -35,6 +36,9 @@ export function SupportClient() {
   const [submitting, setSubmitting] = useState(false);
   const [ticketRef, setTicketRef] = useState("");
   const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const handleTurnstileToken = useCallback((t: string) => setTurnstileToken(t), []);
 
   const filteredFaqs = FAQS.filter(
     (f) =>
@@ -50,14 +54,17 @@ export function SupportClient() {
       const res = await fetch("/api/support", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "SUPPORT_TICKET", ...form }),
+        body: JSON.stringify({ type: "SUPPORT_TICKET", ...form, turnstileToken }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error ?? "Failed to submit ticket.");
+        setTurnstileReset((n) => n + 1);
       } else {
         setTicketRef(data.ticketRef);
         setForm({ name: "", email: "", phone: "", schoolOrRole: "", subject: "", message: "" });
+        setTurnstileToken("");
+        setTurnstileReset((n) => n + 1);
       }
     } catch {
       setError("Network error. Please try again.");
@@ -128,6 +135,11 @@ export function SupportClient() {
             </div>
             <input required placeholder="Subject (e.g. Subdomain DNS or Fee Setup)" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
             <textarea required rows={4} placeholder="Describe your issue or onboarding question..." value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="w-full rounded-lg border border-slate-200 p-3 text-sm" />
+            <TurnstileWidget
+              action="support"
+              onToken={handleTurnstileToken}
+              resetCounter={turnstileReset}
+            />
             <button
               type="submit"
               disabled={submitting}

@@ -1,17 +1,80 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
+import { verifyPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
+import { recordAuditLog } from "@/lib/audit";
+import { checkDistributedRateLimit } from "@/lib/rate-limit";
+
+const securityToggleSchema = z.object({
+  twoFactorEnabled: z.boolean(),
+  password: z.string().min(1, "Password is required"),
+});
 
 export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth();
-    const { twoFactorEnabled } = await req.json();
-    await prisma.user.update({
+
+    const rl = await checkDistributedRateLimit(`profile-sec:${session.userId}`, 10, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many security update attempts. Please wait a minute." },
+        { status: 429 }
+      );
+    }
+
+    const rawBody = await req.json().catch(() => null);
+    const parsed = securityToggleSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Valid twoFactorEnabled flag and current password are required." },
+        { status: 400 }
+      );
+    }
+
+    const user = await prisma.user.findUnique({
       where: { id: session.userId },
-      data: { twoFactorEnabled: Boolean(twoFactorEnabled) },
+      select: {
+        id: true,
+        schoolId: true,
+        isActive: true,
+        passwordHash: true,
+        twoFactorEnabled: true,
+      },
     });
-    return NextResponse.json({ ok: true, twoFactorEnabled: Boolean(twoFactorEnabled) });
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!user || !user.isActive) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const validPassword = await verifyPassword(parsed.data.password, user.passwordHash);
+    if (!validPassword) {
+      return NextResponse.json({ error: "Invalid credentials." }, { status: 403 });
+    }
+
+    const nextEnabled = Boolean(parsed.data.twoFactorEnabled);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { twoFactorEnabled: nextEnabled },
+    });
+
+    if (user.schoolId) {
+      await recordAuditLog({
+        schoolId: user.schoolId,
+        userId: user.id,
+        action: "UPDATE",
+        entityType: "USER_TWO_FACTOR_TOGGLED",
+        entityId: user.id,
+        previousData: { twoFactorEnabled: user.twoFactorEnabled },
+        newData: { twoFactorEnabled: nextEnabled },
+      });
+    }
+
+    return NextResponse.json({ ok: true, twoFactorEnabled: nextEnabled });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (msg === "UNAUTHORIZED") {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    return NextResponse.json({ error: "Failed to update security settings." }, { status: 400 });
   }
 }

@@ -15,6 +15,7 @@ export interface RoleAssignmentClaim {
   roleCode: string;
   displayName: string;
   scope?: string;
+  schoolId?: string | null;
   branchId: string | null;
   branchName: string | null;
   permissions: string[];
@@ -25,6 +26,7 @@ export interface SessionPayload {
   email: string;
   name: string;
   role: AppRole;
+  homeSchoolId?: string | null;
   schoolId: string | null;
   schoolSlug: string | null;
   schoolName: string | null;
@@ -79,4 +81,11 @@ export async function verifyShortLivedToken<T>(token: string): Promise<T | null>
   } catch {
     return null;
   }
+}
+
+export function isSessionVersionValid(
+  dbTokenVersion: number,
+  claimTokenVersion?: number | null
+): boolean {
+  return dbTokenVersion === (claimTokenVersion ?? 1);
 }

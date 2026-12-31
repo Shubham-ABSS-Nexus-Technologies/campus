@@ -1,10 +1,22 @@
-import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { AttendanceStatus, Role } from "@prisma/client";
+import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
+import {
+  generateBiometricApiKey,
+  hashBiometricApiKey,
+  verifyBiometricApiKey,
+} from "@/lib/biometric-key";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
+import { checkDistributedRateLimit } from "@/lib/rate-limit";
+
+const punchSchema = z.object({
+  deviceId: z.string().trim().max(64).optional(),
+  cardOrEmpCode: z.string().trim().min(1, "cardOrEmpCode is required").max(64),
+  punchTime: z.string().optional(),
+});
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,17 +25,28 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid or missing x-school-api-key header" }, { status: 401 });
     }
 
+    const incomingHash = hashBiometricApiKey(apiKey);
     const school = await prisma.school.findUnique({
-      where: { biometricApiKey: apiKey },
+      where: { biometricApiKeyHash: incomingHash },
     });
-    if (!school || !school.isActive) {
+    if (
+      !school ||
+      !school.isActive ||
+      !verifyBiometricApiKey(apiKey, school.biometricApiKeyHash)
+    ) {
       return NextResponse.json({ error: "Invalid school biometric API key" }, { status: 403 });
     }
 
-    const { deviceId, cardOrEmpCode, punchTime } = await req.json();
-    if (!cardOrEmpCode) {
-      return NextResponse.json({ error: "cardOrEmpCode is required" }, { status: 400 });
+    const rawBody = await req.json().catch(() => null);
+    const parsed = punchSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "cardOrEmpCode is required" },
+        { status: 400 }
+      );
     }
+
+    const { deviceId, cardOrEmpCode, punchTime } = parsed.data;
 
     const punch = punchTime ? new Date(punchTime) : new Date();
     const targetDate = new Date(punch);
@@ -127,10 +150,21 @@ export async function PATCH() {
     if (!modCheck.ok) {
       return NextResponse.json({ error: modCheck.error }, { status: 403 });
     }
-    const newKey = `cc_bio_${crypto.randomBytes(24).toString("hex")}`;
+    const rl = await checkDistributedRateLimit(`bio-rotate:${schoolId}`, 5, 3_600_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many key rotation requests. Please try again later." },
+        { status: 429 }
+      );
+    }
+    const { rawKey, keyHash, keyPrefix } = generateBiometricApiKey();
     await prisma.school.update({
       where: { id: schoolId },
-      data: { biometricApiKey: newKey },
+      data: {
+        biometricApiKey: null,
+        biometricApiKeyHash: keyHash,
+        biometricApiKeyPrefix: keyPrefix,
+      },
     });
     await recordAuditLog({
       schoolId,
@@ -138,9 +172,9 @@ export async function PATCH() {
       action: "UPDATE",
       entityType: "BIOMETRIC_API_KEY_ROTATED",
       entityId: schoolId,
-      newData: { keyPrefix: newKey.slice(0, 14) },
+      newData: { keyPrefix },
     });
-    return NextResponse.json({ biometricApiKey: newKey });
+    return NextResponse.json({ biometricApiKey: rawKey, keyPrefix });
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

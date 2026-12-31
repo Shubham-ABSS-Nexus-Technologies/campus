@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import { Briefcase, CheckCircle2, MapPin, Send, X } from "lucide-react";
 import { ModalPortal } from "@/components/ui/ScreenModal";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 
 export interface PublicJobItem {
   id: string;
@@ -19,6 +20,9 @@ export function JobsClient({ jobs }: { jobs: PublicJobItem[] }) {
   const [submitting, setSubmitting] = useState(false);
   const [refCode, setRefCode] = useState("");
   const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const handleTurnstileToken = useCallback((t: string) => setTurnstileToken(t), []);
 
   async function submitApplication(e: React.FormEvent) {
     e.preventDefault();
@@ -38,14 +42,18 @@ export function JobsClient({ jobs }: { jobs: PublicJobItem[] }) {
           schoolOrRole: selectedRole,
           subject: `Application for ${selectedRole}`,
           message: form.message,
+          turnstileToken,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error ?? "Application failed.");
+        setTurnstileReset((n) => n + 1);
       } else {
         setRefCode(data.ticketRef);
         setForm({ name: "", email: "", phone: "", city: "", message: "" });
+        setTurnstileToken("");
+        setTurnstileReset((n) => n + 1);
       }
     } catch {
       setError("Network error. Please try again.");
@@ -115,6 +123,11 @@ export function JobsClient({ jobs }: { jobs: PublicJobItem[] }) {
                 <input required placeholder="Phone Number" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
                 <input placeholder="Current City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" />
                 <textarea required rows={3} placeholder="Experience, LinkedIn/Portfolio URL, or short note..." value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="w-full rounded-lg border border-slate-200 p-3 text-sm" />
+                <TurnstileWidget
+                  action="support"
+                  onToken={handleTurnstileToken}
+                  resetCounter={turnstileReset}
+                />
                 <button
                   type="submit"
                   disabled={submitting}

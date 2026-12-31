@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { BoardType, InstitutionType, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, verifyPassword } from "@/lib/password";
+import { generateTempPassword, hashPassword, validateNewPassword, verifyPassword } from "@/lib/password";
+import { encryptField } from "@/lib/crypto";
 import { requireAuth } from "@/lib/auth";
 import { buildSubdomainUrl, isReservedSubdomain } from "@/lib/tenant";
 import { getRequestHost } from "@/lib/host";
@@ -29,7 +30,7 @@ const createSchoolSchema = z.object({
   primaryColor: z.string().optional().or(z.literal("")),
   adminName: z.string().min(2),
   adminEmail: z.string().email(),
-  adminPassword: z.string().min(6).optional().or(z.literal("")),
+  adminPassword: z.string().optional().or(z.literal("")),
 });
 
 export async function GET(req: NextRequest) {
@@ -64,7 +65,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    await requireAuth([Role.SUPER_ADMIN]);
+    const session = await requireAuth([Role.SUPER_ADMIN]);
     const body = await req.json();
     const parsed = createSchoolSchema.safeParse(body);
     if (!parsed.success) {
@@ -93,10 +94,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const plainPassword =
-      d.adminPassword && d.adminPassword.trim().length >= 6
-        ? d.adminPassword.trim()
-        : `Campus@${Math.random().toString(36).slice(2, 6).toUpperCase()}26`;
+    const suppliedPassword = d.adminPassword?.trim() || "";
+    const passwordSupplied = suppliedPassword.length > 0;
+    if (passwordSupplied) {
+      const pwCheck = validateNewPassword(suppliedPassword, normalizedAdminEmail);
+      if (!pwCheck.ok) {
+        return NextResponse.json({ error: pwCheck.error }, { status: 400 });
+      }
+    }
+    const plainPassword = passwordSupplied ? suppliedPassword : generateTempPassword();
     const passwordHash = await hashPassword(plainPassword);
     const preset = getPlanPreset(
       d.subscriptionPlan,
@@ -136,6 +142,7 @@ export async function POST(req: NextRequest) {
           email: normalizedAdminEmail,
           passwordHash,
           role: Role.SCHOOL_ADMIN,
+          mustChangePassword: !passwordSupplied,
         },
       });
 
@@ -145,6 +152,31 @@ export async function POST(req: NextRequest) {
     });
 
     const portalUrl = buildSubdomainUrl(school.slug, "/login", getRequestHost(req.headers));
+
+    let revealId: string | null = null;
+    if (!passwordSupplied) {
+      const encryptedPayload = encryptField(
+        JSON.stringify({
+          schoolName: school.name,
+          portalUrl,
+          adminEmail: normalizedAdminEmail,
+          adminPassword: plainPassword,
+        })
+      );
+      if (encryptedPayload) {
+        const batch = await prisma.importCredentialBatch.create({
+          data: {
+            schoolId: school.id,
+            createdByUserId: session.userId,
+            importType: "SCHOOL_ONBOARDING",
+            encryptedPayload,
+            expiresAt: new Date(Date.now() + 15 * 60_000),
+          },
+          select: { id: true },
+        });
+        revealId = batch.id;
+      }
+    }
 
     let emailSent = false;
     try {
@@ -168,7 +200,7 @@ export async function POST(req: NextRequest) {
           schoolName: school.name,
           portalUrl,
           adminEmail: normalizedAdminEmail,
-          adminPassword: plainPassword,
+          ...(revealId ? { revealId } : {}),
         },
       },
       { status: 201 }

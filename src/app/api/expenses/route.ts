@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ExpenseCategory, Role } from "@prisma/client";
 import { z } from "zod";
-import { getSession, hasActivePermission } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
+import { assertBranchPermission } from "@/lib/branch-access";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
@@ -18,13 +19,14 @@ const expenseSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const session = await getSession();
-    if (
-      !session ||
-      (session.role !== Role.SCHOOL_ADMIN &&
-        session.role !== Role.ACCOUNTANT &&
-        !hasActivePermission(session, "expenses.manage"))
-    ) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const branchCheck = assertBranchPermission(session, session.schoolId, "expenses.manage", {
+      allowHomeRoles: [Role.SCHOOL_ADMIN, Role.ACCOUNTANT],
+    });
+    if (!branchCheck.ok) {
+      return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
     }
     const schoolId = assertTenantId(session.schoolId);
     const modCheck = await assertSchoolModuleEnabled(schoolId, "PAYROLL");
@@ -80,13 +82,14 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const session = await getSession();
-    if (
-      !session ||
-      (session.role !== Role.SCHOOL_ADMIN &&
-        session.role !== Role.ACCOUNTANT &&
-        !hasActivePermission(session, "expenses.manage"))
-    ) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const branchCheck = assertBranchPermission(session, session.schoolId, "expenses.manage", {
+      allowHomeRoles: [Role.SCHOOL_ADMIN, Role.ACCOUNTANT],
+    });
+    if (!branchCheck.ok) {
+      return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
     }
     const schoolId = assertTenantId(session.schoolId);
     const modCheck = await assertSchoolModuleEnabled(schoolId, "PAYROLL");

@@ -2,7 +2,7 @@ import { AuditAction, Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 
 interface AuditParams {
-  schoolId: string;
+  schoolId?: string | null;
   userId: string;
   action: AuditAction;
   entityType: string;
@@ -12,6 +12,7 @@ interface AuditParams {
   reason?: string;
   ipAddress?: string;
   userAgent?: string;
+  tx?: Prisma.TransactionClient;
 }
 
 /**
@@ -19,9 +20,10 @@ interface AuditParams {
  * (fee overrides, marks edits, admission approvals, etc.).
  */
 export async function recordAuditLog(params: AuditParams) {
-  return prisma.auditLog.create({
+  const client = params.tx ?? prisma;
+  return client.auditLog.create({
     data: {
-      schoolId: params.schoolId,
+      schoolId: params.schoolId ?? null,
       userId: params.userId,
       action: params.action,
       entityType: params.entityType,
