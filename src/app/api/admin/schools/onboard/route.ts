@@ -46,15 +46,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const [existingSlug, existingEmail] = await Promise.all([
-      prisma.school.findUnique({ where: { slug }, select: { id: true } }),
-      prisma.user.findUnique({ where: { email: adminEmail }, select: { id: true } }),
-    ]);
+    const existingSlug = await prisma.school.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
     if (existingSlug) {
       return NextResponse.json({ error: `Subdomain "${slug}" is already taken.` }, { status: 409 });
-    }
-    if (existingEmail) {
-      return NextResponse.json({ error: `Email "${adminEmail}" is already registered.` }, { status: 409 });
     }
 
     const tempPassword = `Campus@${Math.random().toString(36).slice(2, 6).toUpperCase()}26`;

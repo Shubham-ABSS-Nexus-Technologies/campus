@@ -5,6 +5,7 @@ import { verifyPassword } from "@/lib/password";
 import { signSessionToken, type RoleAssignmentClaim } from "@/lib/auth";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { buildAuthUserWhere } from "@/lib/user-uniqueness";
 
 const mobileLoginSchema = z.object({
   email: z.string().email(),
@@ -54,8 +55,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email: parsed.data.email.toLowerCase().trim() },
+    const user = await prisma.user.findFirst({
+      where: buildAuthUserWhere(parsed.data.email, { zone: hostZone, tenantSlug }),
       include: {
         school: true,
         roleAssignments: {

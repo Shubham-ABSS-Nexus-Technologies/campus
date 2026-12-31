@@ -56,8 +56,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email },
+    const user = await prisma.user.findFirst({
+      where: { email, school: { slug: "sunrise" } },
       include: { school: { select: { slug: true, isActive: true } } },
     });
 

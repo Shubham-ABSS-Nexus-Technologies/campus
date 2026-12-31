@@ -191,7 +191,7 @@ async function main() {
 
   // 5. Core Admin Account + 10 Teachers + 8 Operations Staff (Total 18 Staff with StaffProfile)
   const adminUser = await prisma.user.upsert({
-    where: { email: "admin@sunrise.com" },
+    where: { schoolId_email: { schoolId: school.id, email: "admin@sunrise.com" } },
     update: {},
     create: {
       schoolId: school.id,
@@ -320,7 +320,7 @@ async function main() {
 
   for (const t of teacherSeeds) {
     const user = await prisma.user.upsert({
-      where: { email: t.email },
+      where: { schoolId_email: { schoolId: school.id, email: t.email } },
       update: {},
       create: {
         schoolId: school.id,
@@ -389,7 +389,7 @@ async function main() {
 
   for (const os of opsStaffSeeds) {
     const user = await prisma.user.upsert({
-      where: { email: os.email },
+      where: { schoolId_email: { schoolId: school.id, email: os.email } },
       update: {},
       create: {
         schoolId: school.id,
@@ -590,7 +590,7 @@ async function main() {
 
   // 9. Parents + 30 Realistic Students across Classes 8, 9, 10-A, 10-B, 11, 12
   const primaryParentUser = await prisma.user.upsert({
-    where: { email: "parent@sunrise.com" },
+    where: { schoolId_email: { schoolId: school.id, email: "parent@sunrise.com" } },
     update: {},
     create: {
       schoolId: school.id,
@@ -623,7 +623,7 @@ async function main() {
   ];
   for (const ep of extraParentSeeds) {
     const pu = await prisma.user.upsert({
-      where: { email: ep.email },
+      where: { schoolId_email: { schoolId: school.id, email: ep.email } },
       update: {},
       create: {
         schoolId: school.id,
@@ -710,7 +710,7 @@ async function main() {
 
   for (const s of studentSeeds) {
     const stuUser = await prisma.user.upsert({
-      where: { email: s.email },
+      where: { schoolId_email: { schoolId: school.id, email: s.email } },
       update: {},
       create: {
         schoolId: school.id,

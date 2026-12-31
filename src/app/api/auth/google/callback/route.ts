@@ -7,6 +7,7 @@ import {
   getRequestOrigin,
   type HostZone,
 } from "@/lib/host";
+import { buildAuthUserWhere } from "@/lib/user-uniqueness";
 
 interface OAuthStatePayload {
   origin: string;
@@ -73,8 +74,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(`${targetOrigin}/login?error=google_auth_failed`);
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email: profile.email.toLowerCase().trim() },
+    const user = await prisma.user.findFirst({
+      where: buildAuthUserWhere(profile.email, {
+        zone: state.zone,
+        tenantSlug: state.tenantSlug,
+      }),
       include: { school: true },
     });
 

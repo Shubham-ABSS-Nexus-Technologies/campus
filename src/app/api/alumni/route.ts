@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { hashPassword } from "@/lib/password";
+import { findSchoolContactConflict, normalizeEmail } from "@/lib/user-uniqueness";
 
 export async function POST(req: NextRequest) {
   try {
@@ -20,7 +21,8 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
       const name = String(body.name ?? "").trim();
-      const email = String(body.email ?? "").trim().toLowerCase();
+      const email = normalizeEmail(body.email);
+      const phone = body.phone ? String(body.phone).trim() : null;
       const graduationYear = Number(body.graduationYear) || new Date().getFullYear() - 1;
       const lastClassOrProgram = String(body.lastClassOrProgram ?? "Class 12").trim();
 
@@ -28,9 +30,17 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Name and email are required." }, { status: 400 });
       }
 
-      const existing = await prisma.user.findUnique({ where: { email } });
-      if (existing) {
-        return NextResponse.json({ error: "A user with this email already exists." }, { status: 409 });
+      const conflict = await findSchoolContactConflict(prisma, { schoolId, email, phone });
+      if (conflict) {
+        return NextResponse.json(
+          {
+            error:
+              conflict.field === "EMAIL"
+                ? `A user with email "${email}" already exists in this school.`
+                : `Phone number "${phone}" is already registered in this school.`,
+          },
+          { status: 409 }
+        );
       }
 
       const passwordHash = await hashPassword("Campus@123");
@@ -40,6 +50,7 @@ export async function POST(req: NextRequest) {
             schoolId,
             name,
             email,
+            phone,
             passwordHash,
             role: Role.STUDENT,
             isAlumni: true,

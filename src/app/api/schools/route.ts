@@ -82,19 +82,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const [existingSlug, existingEmail] = await Promise.all([
-      prisma.school.findUnique({ where: { slug: normalizedSlug }, select: { id: true } }),
-      prisma.user.findUnique({ where: { email: normalizedAdminEmail }, select: { id: true } }),
-    ]);
+    const existingSlug = await prisma.school.findUnique({
+      where: { slug: normalizedSlug },
+      select: { id: true },
+    });
     if (existingSlug) {
       return NextResponse.json(
         { error: `Subdomain "${normalizedSlug}" is already taken.` },
-        { status: 409 }
-      );
-    }
-    if (existingEmail) {
-      return NextResponse.json(
-        { error: `Admin email "${normalizedAdminEmail}" is already registered.` },
         { status: 409 }
       );
     }

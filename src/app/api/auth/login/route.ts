@@ -5,6 +5,7 @@ import { hashPassword, needsPasswordRehash, verifyPassword } from "@/lib/passwor
 import { signSessionToken, SESSION_COOKIE_NAME, type RoleAssignmentClaim } from "@/lib/auth";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
 import { classifyHost, getRequestHost, getRequestProto } from "@/lib/host";
+import { buildAuthUserWhere } from "@/lib/user-uniqueness";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 import { logError, observeApi } from "@/lib/logger";
@@ -63,9 +64,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const classified = classifyHost(getRequestHost(req.headers));
+    const hostZone = req.headers.get("x-host-zone") ?? classified.zone;
+    const tenantSlug = req.headers.get("x-tenant-slug") ?? classified.tenantSlug;
+
+    if (hostZone === "ROOT_MARKETING") {
+      return NextResponse.json(
+        { error: "Please sign in from your dedicated school portal URL." },
+        { status: 403 }
+      );
+    }
+
     const { email, password } = parsed.data;
-    const user = await prisma.user.findUnique({
-      where: { email: email.toLowerCase().trim() },
+    const user = await prisma.user.findFirst({
+      where: buildAuthUserWhere(email, { zone: hostZone, tenantSlug }),
       include: {
         school: true,
         roleAssignments: {
@@ -127,17 +139,6 @@ export async function POST(req: NextRequest) {
             : "Invalid email or password.",
         },
         { status: shouldLock ? 423 : 401 }
-      );
-    }
-
-    const classified = classifyHost(getRequestHost(req.headers));
-    const hostZone = req.headers.get("x-host-zone") ?? classified.zone;
-    const tenantSlug = req.headers.get("x-tenant-slug") ?? classified.tenantSlug;
-
-    if (hostZone === "ROOT_MARKETING") {
-      return NextResponse.json(
-        { error: "Please sign in from your dedicated school portal URL." },
-        { status: 403 }
       );
     }
 

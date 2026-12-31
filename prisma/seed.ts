@@ -12,22 +12,50 @@ import { encryptField } from "../src/lib/crypto";
 
 const prisma = new PrismaClient();
 
+async function upsertSuperAdminUser(data: {
+  email: string;
+  name: string;
+  passwordHash: string;
+  phone?: string;
+}) {
+  const existing = await prisma.user.findFirst({
+    where: { email: data.email, schoolId: null },
+    select: { id: true },
+  });
+  if (existing) {
+    return prisma.user.update({
+      where: { id: existing.id },
+      data: {
+        passwordHash: data.passwordHash,
+        role: Role.SUPER_ADMIN,
+        schoolId: null,
+        isActive: true,
+      },
+    });
+  }
+  return prisma.user.create({
+    data: {
+      email: data.email,
+      name: data.name,
+      passwordHash: data.passwordHash,
+      role: Role.SUPER_ADMIN,
+      schoolId: null,
+      isActive: true,
+      ...(data.phone ? { phone: data.phone } : {}),
+    },
+  });
+}
+
 async function main() {
   console.log("Seeding CampusCore for Sunrise Public School...");
   const passwordHash = await hashPassword("Password@123");
 
   // 1. Platform Super Admin (schoolId = null)
-  await prisma.user.upsert({
-    where: { email: "superadmin@campus.com" },
-    update: { passwordHash },
-    create: {
-      email: "superadmin@campus.com",
-      name: "Aarav Mehta (Super Admin)",
-      passwordHash,
-      role: Role.SUPER_ADMIN,
-      schoolId: null,
-      phone: "+91-9800000001",
-    },
+  await upsertSuperAdminUser({
+    email: "superadmin@campus.com",
+    name: "Aarav Mehta (Super Admin)",
+    passwordHash,
+    phone: "+91-9800000001",
   });
 
   // 2. Demo School: Sunrise Public School (slug: sunrise)
@@ -113,7 +141,7 @@ async function main() {
 
   // 5. Demo Users for Remaining 6 Roles
   await prisma.user.upsert({
-    where: { email: "admin@sunrise.com" },
+    where: { schoolId_email: { schoolId: school.id, email: "admin@sunrise.com" } },
     update: { passwordHash },
     create: {
       schoolId: school.id,
@@ -126,7 +154,7 @@ async function main() {
   });
 
   const teacherUser = await prisma.user.upsert({
-    where: { email: "teacher@sunrise.com" },
+    where: { schoolId_email: { schoolId: school.id, email: "teacher@sunrise.com" } },
     update: { passwordHash },
     create: {
       schoolId: school.id,
@@ -153,7 +181,7 @@ async function main() {
   });
 
   await prisma.user.upsert({
-    where: { email: "accountant@sunrise.com" },
+    where: { schoolId_email: { schoolId: school.id, email: "accountant@sunrise.com" } },
     update: { passwordHash },
     create: {
       schoolId: school.id,
@@ -166,7 +194,7 @@ async function main() {
   });
 
   await prisma.user.upsert({
-    where: { email: "gatekeeper@sunrise.com" },
+    where: { schoolId_email: { schoolId: school.id, email: "gatekeeper@sunrise.com" } },
     update: { passwordHash },
     create: {
       schoolId: school.id,
@@ -291,7 +319,7 @@ async function main() {
 
   // 8. Parent User & 10 Students (5 in Section A, 5 in Section B)
   const parentUser = await prisma.user.upsert({
-    where: { email: "parent@sunrise.com" },
+    where: { schoolId_email: { schoolId: school.id, email: "parent@sunrise.com" } },
     update: { passwordHash },
     create: {
       schoolId: school.id,
@@ -329,7 +357,7 @@ async function main() {
 
   for (const s of demoStudents) {
     const stuUser = await prisma.user.upsert({
-      where: { email: s.email },
+      where: { schoolId_email: { schoolId: school.id, email: s.email } },
       update: { passwordHash },
       create: {
         schoolId: school.id,
@@ -435,7 +463,9 @@ async function main() {
   const tuitionHead = await prisma.feeHead.findFirst({
     where: { schoolId: school.id, name: "Tuition Fee" },
   });
-  const adminUser = await prisma.user.findUnique({ where: { email: "admin@sunrise.com" } });
+  const adminUser = await prisma.user.findUnique({
+    where: { schoolId_email: { schoolId: school.id, email: "admin@sunrise.com" } },
+  });
 
   if (riya && tuitionHead) {
     await prisma.feeInvoice.upsert({
@@ -581,7 +611,7 @@ async function main() {
 
   // 14. Step 5 Seed: Additional Staff, Library Books, Expenses & Helpdesk Tickets
   const secTeacherUser = await prisma.user.upsert({
-    where: { email: "science.teacher@sunrise.com" },
+    where: { schoolId_email: { schoolId: school.id, email: "science.teacher@sunrise.com" } },
     update: { passwordHash },
     create: {
       schoolId: school.id,
@@ -756,7 +786,7 @@ async function main() {
   });
 
   await prisma.user.upsert({
-    where: { email: "admin@sunrise-west.com" },
+    where: { schoolId_email: { schoolId: branchWest.id, email: "admin@sunrise-west.com" } },
     update: { schoolId: branchWest.id, role: Role.SCHOOL_ADMIN, isActive: true },
     create: {
       schoolId: branchWest.id,
@@ -846,7 +876,7 @@ async function main() {
 
   for (const nu of newRoleUsers) {
     const u = await prisma.user.upsert({
-      where: { email: nu.email },
+      where: { schoolId_email: { schoolId: school.id, email: nu.email } },
       update: { passwordHash },
       create: {
         schoolId: school.id,
@@ -1129,7 +1159,7 @@ async function main() {
   });
 
   await prisma.user.upsert({
-    where: { email: "admin@horizon.edu" },
+    where: { schoolId_email: { schoolId: college.id, email: "admin@horizon.edu" } },
     update: { passwordHash },
     create: {
       email: "admin@horizon.edu",
@@ -1142,7 +1172,7 @@ async function main() {
   });
 
   const collegeStudentUser = await prisma.user.upsert({
-    where: { email: "student@horizon.edu" },
+    where: { schoolId_email: { schoolId: college.id, email: "student@horizon.edu" } },
     update: { passwordHash },
     create: {
       email: "student@horizon.edu",
@@ -1298,7 +1328,7 @@ async function main() {
   const apexUserByEmail = new Map<string, string>();
   for (const acc of apexAccounts) {
     const u = await prisma.user.upsert({
-      where: { email: acc.email },
+      where: { schoolId_email: { schoolId: apex.id, email: acc.email } },
       update: { passwordHash: apexPasswordHash, role: acc.role, schoolId: apex.id, isActive: true, name: acc.name },
       create: {
         email: acc.email,
@@ -1408,21 +1438,14 @@ async function main() {
   // 15. Guaranteed Platform Admin & Sunrise Demo Accounts (Password: Admin@1234)
   const adminDemoHash = await hashPassword("Admin@1234");
 
-  await prisma.user.upsert({
-    where: { email: "superadmin@campuscore.website" },
-    update: { passwordHash: adminDemoHash, role: Role.SUPER_ADMIN, schoolId: null, isActive: true },
-    create: {
-      email: "superadmin@campuscore.website",
-      name: "CampusCore Super Admin",
-      passwordHash: adminDemoHash,
-      role: Role.SUPER_ADMIN,
-      schoolId: null,
-      isActive: true,
-    },
+  await upsertSuperAdminUser({
+    email: "superadmin@campuscore.website",
+    name: "CampusCore Super Admin",
+    passwordHash: adminDemoHash,
   });
 
   await prisma.user.upsert({
-    where: { email: "admin@sunrise.edu" },
+    where: { schoolId_email: { schoolId: school.id, email: "admin@sunrise.edu" } },
     update: { passwordHash: adminDemoHash, role: Role.SCHOOL_ADMIN, schoolId: school.id, isActive: true },
     create: {
       email: "admin@sunrise.edu",
@@ -1435,7 +1458,7 @@ async function main() {
   });
 
   const sunriseTeacherEdu = await prisma.user.upsert({
-    where: { email: "teacher@sunrise.edu" },
+    where: { schoolId_email: { schoolId: school.id, email: "teacher@sunrise.edu" } },
     update: { passwordHash: adminDemoHash, role: Role.TEACHER, schoolId: school.id, isActive: true },
     create: {
       email: "teacher@sunrise.edu",
@@ -1462,7 +1485,7 @@ async function main() {
   });
 
   const sunriseStudentEdu = await prisma.user.upsert({
-    where: { email: "student@sunrise.edu" },
+    where: { schoolId_email: { schoolId: school.id, email: "student@sunrise.edu" } },
     update: { passwordHash: adminDemoHash, role: Role.STUDENT, schoolId: school.id, isActive: true },
     create: {
       email: "student@sunrise.edu",

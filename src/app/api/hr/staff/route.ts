@@ -8,6 +8,7 @@ import { decryptField, encryptField } from "@/lib/crypto";
 import { logAudit } from "@/lib/audit";
 import { ROLE_PRESETS_25 } from "@/lib/role-presets";
 import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
+import { findSchoolContactConflict, normalizeEmail } from "@/lib/user-uniqueness";
 
 const createStaffSchema = z.object({
   name: z.string().trim().min(2, "Full Name must be at least 2 characters."),
@@ -94,13 +95,15 @@ export async function POST(req: NextRequest) {
     }
 
     const d = parsed.data;
-    const normalizedEmail = d.email.toLowerCase();
+    const normalizedEmail = normalizeEmail(d.email);
+    const trimmedPhone = d.phone?.trim() || null;
     const normalizedCode = d.employeeCode.toUpperCase();
 
-    const [existingUser, existingCode] = await Promise.all([
-      prisma.user.findUnique({
-        where: { email: normalizedEmail },
-        select: { id: true, schoolId: true, role: true },
+    const [contactConflict, existingCode] = await Promise.all([
+      findSchoolContactConflict(prisma, {
+        schoolId,
+        email: normalizedEmail,
+        phone: trimmedPhone,
       }),
       prisma.staffProfile.findUnique({
         where: { schoolId_employeeCode: { schoolId, employeeCode: normalizedCode } },
@@ -108,13 +111,13 @@ export async function POST(req: NextRequest) {
       }),
     ]);
 
-    if (existingUser) {
+    if (contactConflict) {
       return NextResponse.json(
         {
           error:
-            existingUser.schoolId === schoolId
-              ? `Email "${normalizedEmail}" is already registered in your school (${existingUser.role}). Please use a different email.`
-              : `Email "${normalizedEmail}" is already used by another CampusCore account. Please use a unique email address.`,
+            contactConflict.field === "EMAIL"
+              ? `Email "${normalizedEmail}" is already registered in your school (${contactConflict.user.role}). Please use a different email.`
+              : `Phone number "${trimmedPhone}" is already registered in your school (${contactConflict.user.role}). Please use a different phone number.`,
         },
         { status: 409 }
       );
@@ -229,7 +232,7 @@ export async function POST(req: NextRequest) {
       const target = String(err.meta?.target ?? "");
       if (target.includes("email")) {
         return NextResponse.json(
-          { error: "This email address is already registered. Please use a unique email." },
+          { error: "This email address is already registered in your school. Please use a unique email." },
           { status: 409 }
         );
       }

@@ -94,12 +94,12 @@ export async function PATCH(req: NextRequest) {
 
     const normalizedEmail = d.email?.toLowerCase().trim();
     if (normalizedEmail && normalizedEmail !== currentUser.email) {
-      const existing = await prisma.user.findUnique({
-        where: { email: normalizedEmail },
+      const existing = await prisma.user.findFirst({
+        where: { email: normalizedEmail, schoolId: null, id: { not: currentUser.id } },
       });
       if (existing) {
         return NextResponse.json(
-          { error: "That email is already registered to another user." },
+          { error: "That email is already registered to another Super Admin." },
           { status: 409 }
         );
       }
@@ -140,7 +140,9 @@ export async function POST(req: NextRequest) {
     }
 
     const email = parsed.data.email.toLowerCase().trim();
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await prisma.user.findFirst({
+      where: { email, schoolId: null },
+    });
     if (existing) {
       return NextResponse.json(
         { error: "An account with this email already exists." },

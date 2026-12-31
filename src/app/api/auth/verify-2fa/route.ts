@@ -3,8 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/password";
 import { SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
 import { getHomeRouteForSession } from "@/lib/rbac";
-import { getRequestHost, getRequestProto } from "@/lib/host";
+import { classifyHost, getRequestHost, getRequestProto } from "@/lib/host";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
+import { buildAuthUserWhere } from "@/lib/user-uniqueness";
 
 export async function POST(req: NextRequest) {
   try {
@@ -33,8 +34,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email: normalizedEmail },
+    const classified = classifyHost(getRequestHost(req.headers));
+    const hostZone = req.headers.get("x-host-zone") ?? classified.zone;
+    const tenantSlug = req.headers.get("x-tenant-slug") ?? classified.tenantSlug;
+
+    const user = await prisma.user.findFirst({
+      where: buildAuthUserWhere(normalizedEmail, { zone: hostZone, tenantSlug }),
       include: { school: true },
     });
 

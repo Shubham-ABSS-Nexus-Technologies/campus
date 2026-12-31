@@ -3,6 +3,7 @@ import { ParentRelationship, Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
+import { findSchoolContactConflict, normalizeEmail } from "@/lib/user-uniqueness";
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,7 +12,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     const name = String(body.name ?? "").trim();
-    const email = String(body.email ?? "").toLowerCase().trim();
+    const email = normalizeEmail(body.email);
     const phone = String(body.phone ?? "").trim();
     const occupation = String(body.occupation ?? "").trim() || null;
     const studentId = String(body.studentId ?? "").trim();
@@ -21,9 +22,29 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Name and email are required." }, { status: 400 });
     }
 
-    const existingUser = await prisma.user.findUnique({ where: { email } });
-    if (existingUser && existingUser.schoolId !== schoolId) {
-      return NextResponse.json({ error: "Email already belongs to another account." }, { status: 409 });
+    const existingUser = await prisma.user.findUnique({
+      where: { schoolId_email: { schoolId, email } },
+      select: { id: true, role: true },
+    });
+    if (existingUser && existingUser.role !== Role.PARENT) {
+      return NextResponse.json(
+        { error: `Email "${email}" is already registered to a ${existingUser.role} account in this school.` },
+        { status: 409 }
+      );
+    }
+
+    if (phone) {
+      const phoneConflict = await findSchoolContactConflict(prisma, {
+        schoolId,
+        phone,
+        excludeUserId: existingUser?.id,
+      });
+      if (phoneConflict) {
+        return NextResponse.json(
+          { error: `Phone number "${phone}" is already registered to another user in this school.` },
+          { status: 409 }
+        );
+      }
     }
 
     const passwordHash = await hashPassword("Password@123");

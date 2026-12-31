@@ -7,6 +7,7 @@ import { hashPassword } from "@/lib/password";
 import { encryptField } from "@/lib/crypto";
 import { logAudit } from "@/lib/audit";
 import { checkStudentSeatLimit } from "@/lib/plan-limits";
+import { loadSchoolContactSets, normalizeEmail, normalizePhone } from "@/lib/user-uniqueness";
 import {
   isBulkImportType,
   MAX_EXCEL_BYTES,
@@ -186,6 +187,11 @@ async function handleExcelMultipartImport(
     }
   }
 
+  const { emailSet, phoneSet } =
+    typeRaw === "students" || typeRaw === "staff"
+      ? await loadSchoolContactSets(prisma, schoolId)
+      : { emailSet: new Set<string>(), phoneSet: new Set<string>() };
+
   for (const row of rows) {
     const n = row.normalized;
     try {
@@ -204,13 +210,14 @@ async function handleExcelMultipartImport(
           throw new Error(v.error.issues[0]?.message ?? "Invalid student row");
         }
         const d = v.data;
+        const normalizedStudentEmail = normalizeEmail(d.email);
+        const studentPhoneKey = normalizePhone(d.phone);
 
-        const existingUser = await prisma.user.findUnique({
-          where: { email: d.email },
-          select: { id: true },
-        });
-        if (existingUser) {
-          throw new Error(`Email "${d.email}" already exists`);
+        if (emailSet.has(normalizedStudentEmail)) {
+          throw new Error(`Email "${normalizedStudentEmail}" already exists in this school`);
+        }
+        if (studentPhoneKey && phoneSet.has(studentPhoneKey)) {
+          throw new Error(`Phone number "${d.phone}" already exists in this school`);
         }
 
         const admNo =
@@ -293,9 +300,11 @@ async function handleExcelMultipartImport(
             },
           });
         });
+        emailSet.add(normalizedStudentEmail);
+        if (studentPhoneKey) phoneSet.add(studentPhoneKey);
         credentials.push({
           fullName: d.fullName.trim(),
-          email: d.email,
+          email: normalizedStudentEmail,
           role: "STUDENT",
           identifier: admNo,
           temporaryPassword: tempPassword,
@@ -330,12 +339,13 @@ async function handleExcelMultipartImport(
           throw new Error(`Unsupported staff role "${rawRole}"`);
         }
 
-        const existingUser = await prisma.user.findUnique({
-          where: { email: d.email },
-          select: { id: true },
-        });
-        if (existingUser) {
-          throw new Error(`Email "${d.email}" already exists`);
+        const normalizedStaffEmail = normalizeEmail(d.email);
+        const staffPhoneKey = normalizePhone(d.phone);
+        if (emailSet.has(normalizedStaffEmail)) {
+          throw new Error(`Email "${normalizedStaffEmail}" already exists in this school`);
+        }
+        if (staffPhoneKey && phoneSet.has(staffPhoneKey)) {
+          throw new Error(`Phone number "${d.phone}" already exists in this school`);
         }
 
         const empCode =
@@ -375,9 +385,11 @@ async function handleExcelMultipartImport(
             },
           });
         });
+        emailSet.add(normalizedStaffEmail);
+        if (staffPhoneKey) phoneSet.add(staffPhoneKey);
         credentials.push({
           fullName: d.fullName.trim(),
-          email: d.email,
+          email: normalizedStaffEmail,
           role: rawRole,
           identifier: empCode,
           temporaryPassword: tempPassword,
@@ -651,24 +663,16 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const normalizedEmails = rows
-      .map((r) => String(r.email ?? "").toLowerCase().trim())
-      .filter(Boolean);
-
-    const existingUsers = await prisma.user.findMany({
-      where: { email: { in: normalizedEmails } },
-      select: { email: true },
-    });
-    const existingSet = new Set(existingUsers.map((u) => u.email.toLowerCase()));
-
-    const [currentYear, sections] = await Promise.all([
-      prisma.academicYear.findFirst({ where: { schoolId, isCurrent: true } }),
-      prisma.section.findMany({
-        where: { schoolId },
-        include: { classLevel: { select: { name: true } } },
-        orderBy: { name: "asc" },
-      }),
-    ]);
+    const [{ emailSet: existingEmailSet, phoneSet: existingPhoneSet }, currentYear, sections] =
+      await Promise.all([
+        loadSchoolContactSets(prisma, schoolId),
+        prisma.academicYear.findFirst({ where: { schoolId, isCurrent: true } }),
+        prisma.section.findMany({
+          where: { schoolId },
+          include: { classLevel: { select: { name: true } } },
+          orderBy: { name: "asc" },
+        }),
+      ]);
 
     const sectionByClassName = new Map<string, string>();
     for (const sec of sections) {
@@ -683,15 +687,17 @@ export async function POST(req: NextRequest) {
     let skippedCount = 0;
     let errorCount = 0;
     const results: ImportResultRow[] = [];
-    const seenInBatch = new Set<string>();
+    const seenEmailsInBatch = new Set<string>();
+    const seenPhonesInBatch = new Set<string>();
 
     let studentSeq = (await prisma.studentProfile.count({ where: { schoolId } })) + 1;
     let staffSeq = (await prisma.staffProfile.count({ where: { schoolId } })) + 1;
 
     for (const row of rows) {
       const fullName = String(row.fullName ?? "").trim();
-      const email = String(row.email ?? "").toLowerCase().trim();
+      const email = normalizeEmail(row.email);
       const phone = String(row.phone ?? "").trim() || null;
+      const phoneKey = normalizePhone(phone);
 
       if (!fullName || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         errorCount++;
@@ -706,7 +712,7 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      if (existingSet.has(email) || seenInBatch.has(email)) {
+      if (existingEmailSet.has(email) || seenEmailsInBatch.has(email)) {
         skippedCount++;
         results.push({
           fullName,
@@ -714,11 +720,24 @@ export async function POST(req: NextRequest) {
           role: type === "students" ? "STUDENT" : String(row.role ?? "TEACHER"),
           temporaryPassword: "",
           status: "SKIPPED",
-          reason: "Duplicate email already exists",
+          reason: "Duplicate email already exists in this school",
         });
         continue;
       }
-      seenInBatch.add(email);
+      if (phoneKey && (existingPhoneSet.has(phoneKey) || seenPhonesInBatch.has(phoneKey))) {
+        skippedCount++;
+        results.push({
+          fullName,
+          email,
+          role: type === "students" ? "STUDENT" : String(row.role ?? "TEACHER"),
+          temporaryPassword: "",
+          status: "SKIPPED",
+          reason: "Duplicate phone number already exists in this school",
+        });
+        continue;
+      }
+      seenEmailsInBatch.add(email);
+      if (phoneKey) seenPhonesInBatch.add(phoneKey);
 
       const tempPassword = generateTempPassword();
       const passwordHash = await hashPassword(tempPassword);

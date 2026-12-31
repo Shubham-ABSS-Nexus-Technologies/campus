@@ -16,6 +16,13 @@ import { pruneOldBackups } from "../src/lib/backup-prune";
 import { getSenderAddress } from "../src/lib/mail";
 import { getRequiredModuleForRoute, isModuleEnabledForTenant } from "../src/lib/plan-config";
 import { EDGE_PUBLIC_CACHE_CONTROL, jsonWithEtag } from "../src/lib/http-cache";
+import {
+  buildAuthUserWhere,
+  findSchoolContactConflict,
+  normalizeEmail,
+  normalizePhone,
+} from "../src/lib/user-uniqueness";
+import { Role } from "@prisma/client";
 import os from "node:os";
 
 function loadDotEnvIfNeeded() {
@@ -255,6 +262,80 @@ async function main() {
     const res2 = jsonWithEtag(req2, { ok: true, name: "CampusCore" });
     assert.equal(res2.status, 304);
     assert.equal((await res2.text()).length, 0);
+  });
+
+  await test("Per-subdomain uniqueness helpers: phone normalization, contact conflict & auth scoping", async () => {
+    assert.equal(normalizeEmail("  Admin@Sunrise.COM "), "admin@sunrise.com");
+    assert.equal(normalizePhone("+91 98765-43210"), "9876543210");
+    assert.equal(normalizePhone("09876543210"), "9876543210");
+    assert.equal(normalizePhone("9876543210"), "9876543210");
+    assert.equal(normalizePhone("123"), null);
+
+    assert.deepEqual(buildAuthUserWhere("Admin@CampusCore.com", { zone: "PLATFORM_ADMIN" }), {
+      email: "admin@campuscore.com",
+      schoolId: null,
+      role: Role.SUPER_ADMIN,
+    });
+    assert.deepEqual(
+      buildAuthUserWhere("Teacher@Sunrise.com", { zone: "TENANT_PORTAL", tenantSlug: "sunrise" }),
+      {
+        email: "teacher@sunrise.com",
+        school: { slug: "sunrise" },
+      }
+    );
+
+    const mockUsers = [
+      { id: "u1", schoolId: "school_a", email: "user@example.com", phone: "+91-9876543210", role: Role.TEACHER },
+    ];
+    const mockDb = {
+      user: {
+        findFirst: async ({ where }: { where: Record<string, unknown> }) => {
+          const idObj = where.id as { not?: string } | undefined;
+          return (
+            mockUsers.find(
+              (u) =>
+                u.schoolId === where.schoolId &&
+                u.email === where.email &&
+                (!idObj?.not || u.id !== idObj.not)
+            ) ?? null
+          );
+        },
+        findMany: async ({ where }: { where: Record<string, unknown> }) => {
+          const idObj = where.id as { not?: string } | undefined;
+          return mockUsers.filter(
+            (u) => u.schoolId === where.schoolId && (!idObj?.not || u.id !== idObj.not)
+          );
+        },
+      },
+    } as unknown as Parameters<typeof findSchoolContactConflict>[0];
+
+    const emailHit = await findSchoolContactConflict(mockDb, {
+      schoolId: "school_a",
+      email: "User@Example.com",
+    });
+    assert.equal(emailHit?.field, "EMAIL");
+
+    const phoneHit = await findSchoolContactConflict(mockDb, {
+      schoolId: "school_a",
+      email: "other@example.com",
+      phone: "09876543210",
+    });
+    assert.equal(phoneHit?.field, "PHONE");
+
+    const sameUserUpdate = await findSchoolContactConflict(mockDb, {
+      schoolId: "school_a",
+      email: "user@example.com",
+      phone: "9876543210",
+      excludeUserId: "u1",
+    });
+    assert.equal(sameUserUpdate, null);
+
+    const differentSchoolHit = await findSchoolContactConflict(mockDb, {
+      schoolId: "school_b",
+      email: "user@example.com",
+      phone: "9876543210",
+    });
+    assert.equal(differentSchoolHit, null);
   });
 
   const requireDb = process.env.REQUIRE_DB_TESTS === "1";

@@ -140,19 +140,13 @@ export async function PATCH(req: NextRequest) {
         slug = `school-${slug}`;
       }
 
-      const [existingSlug, existingUser] = await Promise.all([
-        prisma.school.findUnique({ where: { slug }, select: { id: true } }),
-        prisma.user.findUnique({ where: { email: rawEmail }, select: { id: true } }),
-      ]);
+      const existingSlug = await prisma.school.findUnique({
+        where: { slug },
+        select: { id: true },
+      });
       if (existingSlug) {
         return NextResponse.json(
           { error: `Subdomain "${slug}" is already taken. Please pick another slug.` },
-          { status: 409 }
-        );
-      }
-      if (existingUser) {
-        return NextResponse.json(
-          { error: `User email "${rawEmail}" already exists. Provide a unique School Admin email.` },
           { status: 409 }
         );
       }

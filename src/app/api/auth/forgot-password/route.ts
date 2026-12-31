@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { signShortLivedToken } from "@/lib/auth";
-import { getRequestOrigin } from "@/lib/host";
+import { classifyHost, getRequestHost, getRequestOrigin } from "@/lib/host";
 import { sendEmail, sendPasswordResetLinkEmail } from "@/lib/email";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
+import { buildAuthUserWhere } from "@/lib/user-uniqueness";
 
 export async function POST(req: NextRequest) {
   try {
@@ -22,17 +23,35 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Email is required." }, { status: 400 });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        isActive: true,
-        resetOtpHash: true,
-        resetOtpExpiresAt: true,
-      },
-    });
+    const classified = classifyHost(getRequestHost(req.headers));
+    const hostZone = req.headers.get("x-host-zone") ?? classified.zone;
+    const tenantSlug = req.headers.get("x-tenant-slug") ?? classified.tenantSlug;
+
+    const userSelect = {
+      id: true,
+      name: true,
+      email: true,
+      isActive: true,
+      resetOtpHash: true,
+      resetOtpExpiresAt: true,
+    } as const;
+
+    let user = null;
+    if (hostZone === "PLATFORM_ADMIN" || tenantSlug) {
+      user = await prisma.user.findFirst({
+        where: buildAuthUserWhere(email, { zone: hostZone, tenantSlug }),
+        select: userSelect,
+      });
+    } else {
+      const matches = await prisma.user.findMany({
+        where: { email, isActive: true },
+        select: userSelect,
+        take: 2,
+      });
+      if (matches.length === 1) {
+        user = matches[0];
+      }
+    }
 
     if (step === "link") {
       if (user && user.isActive) {

@@ -5,6 +5,7 @@ import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import { isSafeHttpOrUploadUrl } from "@/lib/security";
+import { findSchoolContactConflict } from "@/lib/user-uniqueness";
 
 const updateProfileSchema = z.object({
   phone: z.string().trim().max(20).nullable().optional(),
@@ -29,6 +30,20 @@ export async function PATCH(req: NextRequest) {
     const cleanPhone = d.phone ? d.phone.trim() : null;
     if (cleanPhone && !/^[0-9+\-\s]{8,18}$/.test(cleanPhone)) {
       return NextResponse.json({ error: "Please enter a valid 10-digit phone number." }, { status: 400 });
+    }
+
+    if (cleanPhone) {
+      const phoneConflict = await findSchoolContactConflict(prisma, {
+        schoolId,
+        phone: cleanPhone,
+        excludeUserId: session.userId,
+      });
+      if (phoneConflict) {
+        return NextResponse.json(
+          { error: `Phone number "${cleanPhone}" is already registered to another user in this school.` },
+          { status: 409 }
+        );
+      }
     }
 
     const student = await prisma.studentProfile.findFirst({

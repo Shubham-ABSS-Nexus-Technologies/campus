@@ -8,6 +8,7 @@ import { encryptField } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
 import { checkStudentSeatLimit } from "@/lib/plan-limits";
 import { generateScheduleInvoices } from "@/lib/fee-billing";
+import { findSchoolContactConflict, normalizeEmail } from "@/lib/user-uniqueness";
 
 const enrollSchema = z.object({
   enquiryId: z.string().optional(),
@@ -15,6 +16,7 @@ const enrollSchema = z.object({
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   email: z.string().email(),
+  phone: z.string().optional(),
   dob: z.string(),
   admissionDate: z.string().optional(),
   gender: z.nativeEnum(Gender),
@@ -33,9 +35,13 @@ export async function POST(req: NextRequest) {
     }
 
     const d = parsed.data;
-    const [section, seatCheck, passwordHash] = await Promise.all([
+    const normalizedEmail = normalizeEmail(d.email);
+    const trimmedPhone = d.phone?.trim() || null;
+
+    const [section, seatCheck, contactConflict, passwordHash] = await Promise.all([
       prisma.section.findFirst({ where: { id: d.sectionId, schoolId } }),
       checkStudentSeatLimit(schoolId, 1),
+      findSchoolContactConflict(prisma, { schoolId, email: normalizedEmail, phone: trimmedPhone }),
       hashPassword("Demo@123"),
     ]);
     if (!section) {
@@ -43,6 +49,17 @@ export async function POST(req: NextRequest) {
     }
     if (!seatCheck.allowed) {
       return NextResponse.json({ error: seatCheck.message }, { status: 402 });
+    }
+    if (contactConflict) {
+      return NextResponse.json(
+        {
+          error:
+            contactConflict.field === "EMAIL"
+              ? `Email "${normalizedEmail}" is already registered in this school (${contactConflict.user.role}).`
+              : `Phone number "${trimmedPhone}" is already registered in this school (${contactConflict.user.role}).`,
+        },
+        { status: 409 }
+      );
     }
 
     const student = await prisma.$transaction(async (tx) => {
@@ -60,7 +77,8 @@ export async function POST(req: NextRequest) {
       const user = await tx.user.create({
         data: {
           schoolId,
-          email: d.email.toLowerCase(),
+          email: normalizedEmail,
+          phone: trimmedPhone,
           name: `${d.firstName} ${d.lastName}`,
           passwordHash,
           role: Role.STUDENT,

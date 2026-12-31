@@ -6,6 +6,7 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { checkStudentSeatLimit } from "@/lib/plan-limits";
 import { recordAuditLog } from "@/lib/audit";
+import { loadSchoolContactSets, normalizeEmail, normalizePhone } from "@/lib/user-uniqueness";
 
 function generateTempPassword(): string {
   return `Campus@${crypto.randomBytes(2).toString("hex").toUpperCase()}26`;
@@ -51,18 +52,33 @@ export async function POST(req: NextRequest) {
     const errors: string[] = [];
     const credentials: Array<{ name: string; email: string; tempPassword: string }> = [];
 
-    const lastRollAgg = await prisma.studentProfile.aggregate({
-      where: { schoolId, sectionId: section.id },
-      _max: { rollNumber: true },
-    });
+    const [{ emailSet, phoneSet }, lastRollAgg] = await Promise.all([
+      loadSchoolContactSets(prisma, schoolId),
+      prisma.studentProfile.aggregate({
+        where: { schoolId, sectionId: section.id },
+        _max: { rollNumber: true },
+      }),
+    ]);
     let nextRoll = (lastRollAgg._max.rollNumber ?? 0) + 1;
     let totalCount = await prisma.studentProfile.count({ where: { schoolId } });
 
     for (let i = 0; i < dataRows.length; i++) {
       const cols = dataRows[i].split(",").map((c) => c.trim());
-      const [firstName, lastName, email, dob, genderRaw, bloodGroup] = cols;
+      const [firstName, lastName, emailRaw, dob, genderRaw, bloodGroup, phoneRaw] = cols;
+      const email = normalizeEmail(emailRaw);
+      const trimmedPhone = phoneRaw ? phoneRaw.trim() : null;
+      const phoneKey = normalizePhone(trimmedPhone);
       if (!firstName || !lastName || !email || !dob) {
         errors.push(`Row ${i + 2}: Missing required columns`);
+        continue;
+      }
+
+      if (emailSet.has(email)) {
+        errors.push(`Row ${i + 2}: Duplicate email (${email}) already exists in this school`);
+        continue;
+      }
+      if (phoneKey && phoneSet.has(phoneKey)) {
+        errors.push(`Row ${i + 2}: Duplicate phone (${trimmedPhone}) already exists in this school`);
         continue;
       }
 
@@ -81,7 +97,8 @@ export async function POST(req: NextRequest) {
           const user = await tx.user.create({
             data: {
               schoolId,
-              email: email.toLowerCase(),
+              email,
+              phone: trimmedPhone,
               name: `${firstName} ${lastName}`,
               passwordHash,
               role: Role.STUDENT,
@@ -107,14 +124,16 @@ export async function POST(req: NextRequest) {
             },
           });
         });
+        emailSet.add(email);
+        if (phoneKey) phoneSet.add(phoneKey);
         importedCount += 1;
         credentials.push({
           name: `${firstName} ${lastName}`,
-          email: email.toLowerCase(),
+          email,
           tempPassword,
         });
       } catch {
-        errors.push(`Row ${i + 2}: Duplicate email (${email}) or invalid date`);
+        errors.push(`Row ${i + 2}: Duplicate contact (${email}) or invalid date`);
       }
     }
 

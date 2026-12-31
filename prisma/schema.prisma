@@ -381,7 +381,7 @@ model School {
 model User {
   id           String    @id @default(cuid())
   schoolId     String?   @map("school_id") // Null ONLY for SUPER_ADMIN
-  email        String    @unique
+  email        String
   phone        String?
   passwordHash String    @map("password_hash")
   name         String
@@ -429,8 +429,10 @@ model User {
   devicePushTokens    DevicePushToken[]
   loginActivities     LoginActivity[]
 
+  @@unique([schoolId, email])
   @@index([schoolId])
   @@index([schoolId, role])
+  @@index([schoolId, phone])
   @@map("users")
 }
 
