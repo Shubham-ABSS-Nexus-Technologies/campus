@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Award,
@@ -30,7 +29,6 @@ import {
 } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { ModalPortal } from "@/components/ui/ScreenModal";
-import { showTopToast } from "@/lib/toast";
 import { useDebounce } from "@/hooks/useDebounce";
 import { MonthlyFeeCalendar } from "@/components/fees/MonthlyFeeCalendar";
 import { FeeReceiptModal, type ReceiptData, type SchoolBillFormatProps } from "@/components/pdf/FeeReceiptModal";
@@ -176,7 +174,6 @@ export function AccountantFeesClient({
     modeBreakdown: Record<string, number>;
   };
 }) {
-  const router = useRouter();
   const [tab, setTab] = useState<"lookup" | "structures" | "scholarships" | "invoices" | "collections" | "reports" | "bill-format">("lookup");
   const [structures, setStructures] = useState(initialStructures);
   const [feeHeads, setFeeHeads] = useState(initialFeeHeads);
@@ -256,13 +253,12 @@ export function AccountantFeesClient({
   const currentYearId = years.find((y) => y.isCurrent)?.id ?? years[0]?.id ?? "";
   const [structForm, setStructForm] = useState({
     academicYearId: currentYearId,
-    classLevelId: classLevels[0]?.id ?? "ALL",
+    classLevelId: classLevels[0]?.id ?? "",
     feeHeadId: initialFeeHeads[0]?.id ?? "",
     amount: "200",
     frequency: "MONTHLY",
     lateFeePerDay: "20",
   });
-  const [structBusy, setStructBusy] = useState(false);
 
   // Bulk Class Invoice Generation Form
   const [bulkForm, setBulkForm] = useState({
@@ -1643,13 +1639,10 @@ export function AccountantFeesClient({
         : [...prev, { id: data.feeHead.id, name: data.feeHead.name, description: data.feeHead.description ?? "", isOptional: Boolean(data.feeHead.isOptional) }];
     });
     setSelectedBulkHeads((prev) => (prev.includes(data.feeHead.id) ? prev : [...prev, data.feeHead.id]));
-    setStructForm((prev) => ({ ...prev, feeHeadId: data.feeHead.id }));
+    setStructForm((prev) => ({ ...prev, feeHeadId: prev.feeHeadId || data.feeHead.id }));
     setNewHeadName("");
     setNewHeadDesc("");
-    const headMsg = `Fee Head "${data.feeHead.name}" saved!`;
-    setMsg(headMsg);
-    showTopToast("success", headMsg);
-    router.refresh();
+    setMsg(`Fee Head "${data.feeHead.name}" saved!`);
   }
 
   async function handleDeleteFeeHead(id: string) {
@@ -1667,91 +1660,19 @@ export function AccountantFeesClient({
 
   async function handleSaveStructure(e: React.FormEvent) {
     e.preventDefault();
-    if (!structForm.feeHeadId) {
-      const err = "Please create/select a Fee Category in Step 1 first.";
-      setErrMsg(err);
-      showTopToast("error", err);
-      return;
-    }
-    setStructBusy(true);
     setErrMsg("");
     setMsg("");
-    try {
-      const res = await fetch("/api/fees/structures", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(structForm),
-      });
-      const d = await res.json().catch(() => ({}));
-      if (res.ok) {
-        const savedList: Array<{
-          id: string;
-          academicYearId: string;
-          classLevelId: string;
-          feeHeadId: string;
-          amount: number | string;
-          frequency: string;
-          lateFeePerDay: number | string;
-          classLevel?: { name: string };
-          feeHead?: { name: string };
-        }> = Array.isArray(d.structures) ? d.structures : d.structure ? [d.structure] : [];
-
-        if (savedList.length > 0) {
-          setStructures((prev) => {
-            const next = [...prev];
-            for (const s of savedList) {
-              const row: StructureRow = {
-                id: s.id,
-                academicYearId: s.academicYearId,
-                classLevelId: s.classLevelId,
-                className:
-                  s.classLevel?.name ??
-                  classLevels.find((c) => c.id === s.classLevelId)?.name ??
-                  "Class",
-                feeHeadId: s.feeHeadId,
-                feeHeadName:
-                  s.feeHead?.name ??
-                  feeHeads.find((f) => f.id === s.feeHeadId)?.name ??
-                  "Fee",
-                amount: Number(s.amount),
-                frequency: s.frequency,
-                lateFeePerDay: Number(s.lateFeePerDay ?? 0),
-              };
-              const idx = next.findIndex(
-                (item) =>
-                  item.id === row.id ||
-                  (item.classLevelId === row.classLevelId &&
-                    item.feeHeadId === row.feeHeadId &&
-                    (item.academicYearId ?? row.academicYearId) === row.academicYearId)
-              );
-              if (idx >= 0) {
-                next[idx] = row;
-              } else {
-                next.push(row);
-              }
-            }
-            return next;
-          });
-        }
-
-        const successMsg =
-          (d.appliedCount ?? savedList.length) > 1
-            ? `Fee fixed across all ${d.appliedCount ?? savedList.length} classes & audit-logged.`
-            : "Class fee structure saved & audit-logged.";
-        setMsg(successMsg);
-        showTopToast("success", successMsg);
-        router.refresh();
-      } else {
-        const err = typeof d.error === "string" ? d.error : "Failed to save fee structure.";
-        setErrMsg(err);
-        showTopToast("error", err);
-      }
-    } catch {
-      const err = "Network error while saving fee structure.";
-      setErrMsg(err);
-      showTopToast("error", err);
-    } finally {
-      setStructBusy(false);
+    const res = await fetch("/api/fees/structures", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(structForm),
+    });
+    if (res.ok) {
+      setMsg("Class fee structure saved & audit-logged.");
+      window.location.reload();
+    } else {
+      const d = await res.json();
+      setErrMsg(d.error ?? "Failed to save fee structure.");
     }
   }
 
@@ -1760,8 +1681,6 @@ export function AccountantFeesClient({
     if (res.ok) {
       setStructures((prev) => prev.filter((s) => s.id !== id));
       setMsg("Fee structure rule removed.");
-      showTopToast("success", "Fee structure rule removed.");
-      router.refresh();
     }
   }
 
@@ -2558,12 +2477,11 @@ export function AccountantFeesClient({
 
           <Card>
             <CardHeader>
-              <CardTitle>Step 2: Fix Class-Wise Fees (e.g. Class 1 = ₹200, Class 2 = ₹250, or All Classes = Fixed Fee)</CardTitle>
+              <CardTitle>Step 2: Fix Class-Wise Fees (e.g. Class 1 = ₹200, Class 2 = ₹250, Class 5 = ₹600)</CardTitle>
             </CardHeader>
             <CardContent className="space-y-5">
               <form onSubmit={handleSaveStructure} className="grid gap-3 sm:grid-cols-5">
                 <Select value={structForm.classLevelId} onChange={(e) => setStructForm({ ...structForm, classLevelId: e.target.value })}>
-                  <option value="ALL">All Classes (Same Fee for All)</option>
                   {classLevels.map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
@@ -2587,13 +2505,7 @@ export function AccountantFeesClient({
                   <option value="ANNUAL">Annual (×1/yr)</option>
                   <option value="ONE_TIME">One-Time</option>
                 </Select>
-                <Button type="submit" disabled={structBusy}>
-                  {structBusy
-                    ? "Saving..."
-                    : structForm.classLevelId === "ALL"
-                    ? "Apply to All Classes"
-                    : "Save Class Fee"}
-                </Button>
+                <Button type="submit">Save Class Fee</Button>
               </form>
 
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
