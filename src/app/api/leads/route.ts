@@ -130,7 +130,7 @@ export async function PATCH(req: NextRequest) {
               .toLowerCase()
               .replace(/[^a-z0-9]+/g, "-")
               .replace(/^-|-$/g, "")
-              .slice(0, 22) || "school"}-${Math.random().toString(36).substring(2, 5)}`;
+              .slice(0, 22) || "school"}-${crypto.randomBytes(2).toString("hex").slice(0, 3)}`;
 
       let slug = rawSlugInput.replace(/[^a-z0-9-]/g, "").replace(/^-|-$/g, "");
       if (slug.length < 2) {

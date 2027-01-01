@@ -5,6 +5,7 @@ import { PrismaClient, PaymentStatus, InvoiceStatus, Role, TicketStatus } from "
 import { settlePendingPayments, type SettleTransactionClient } from "../src/lib/payments/settle";
 import { z } from "zod";
 import {
+  buildHomeworkRoleScope,
   generateGatePassCode,
   parentHasLinkedStudent,
 } from "../src/lib/guardian-access";
@@ -68,6 +69,16 @@ import {
   resolveBranchSwitchDecision,
 } from "../src/lib/branch-access";
 import { ROLE_PRESETS_25 } from "../src/lib/role-presets";
+import { generateTempPassword as generateSharedTempPassword } from "../src/lib/temp-password";
+import {
+  UPLOAD_MAX_BYTES,
+  aiGenerateSchema,
+  formatValidationError,
+  hexColorSchema,
+  safeUploadUrlSchema,
+  shortTextSchema,
+  uploadMetadataSchema,
+} from "../src/lib/validation";
 import os from "node:os";
 
 function loadDotEnvIfNeeded() {
@@ -828,7 +839,7 @@ async function main() {
   });
 
   await test("generateTempPassword produces 12-char unambiguous crypto passwords with upper/lower/digit", () => {
-    const pwSrc = fs.readFileSync(path.join(process.cwd(), "src/lib/password.ts"), "utf8");
+    const pwSrc = fs.readFileSync(path.join(process.cwd(), "src/lib/temp-password.ts"), "utf8");
     assert.ok(pwSrc.includes("randomInt"));
     assert.equal(pwSrc.includes("Math.random"), false);
 
@@ -1334,6 +1345,97 @@ async function main() {
     assert.equal((await checkDistributedRateLimit("bio-rotate:test-school-rl", 5, 3_600_000)).allowed, false);
   });
 
+  await test("PTM booking enforces parent-child ownership, optional studentId, and 409 slot race guard", () => {
+    const bookPtmSlotSchema = z.object({
+      slotId: z.string().trim().min(1).max(64),
+      studentId: z.union([z.string().trim().max(64), z.null()]).optional(),
+    });
+    assert.equal(bookPtmSlotSchema.safeParse({ slotId: "" }).success, false);
+    assert.equal(bookPtmSlotSchema.safeParse({ slotId: "slot_1" }).success, true);
+    assert.equal(bookPtmSlotSchema.safeParse({ slotId: "slot_1", studentId: null }).success, true);
+    assert.equal(bookPtmSlotSchema.safeParse({ slotId: "slot_1", studentId: "stu_1" }).success, true);
+
+    // Parent owns child_1 -> allowed; unlinked other_student -> denied (403)
+    const linked = ["child_1"];
+    assert.equal(parentHasLinkedStudent(linked, "child_1"), true);
+    assert.equal(parentHasLinkedStudent(linked, "other_student"), false);
+
+    const ptmSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/ptm/route.ts"),
+      "utf8"
+    );
+    assert.ok(ptmSrc.includes("assertParentOwnsStudent"));
+    assert.ok(ptmSrc.includes('status: "AVAILABLE"'));
+    assert.ok(ptmSrc.includes("status: 409"));
+  });
+
+  await test("Homework GET strictly scopes by role (STUDENT/PARENT/TEACHER/SCHOOL_ADMIN) and blocks GATEKEEPER (403)", () => {
+    const stuScope = buildHomeworkRoleScope({
+      schoolId: "sch_1",
+      role: Role.STUDENT,
+      studentSectionId: "sec_1",
+    });
+    assert.equal(stuScope.allowed, true);
+    if (stuScope.allowed && !stuScope.empty) {
+      assert.deepEqual(stuScope.where, { schoolId: "sch_1", sectionId: "sec_1" });
+    }
+
+    const noSecStu = buildHomeworkRoleScope({
+      schoolId: "sch_1",
+      role: Role.STUDENT,
+      studentSectionId: null,
+    });
+    assert.deepEqual(noSecStu, { allowed: true, empty: true });
+
+    const parentScope = buildHomeworkRoleScope({
+      schoolId: "sch_1",
+      role: Role.PARENT,
+      parentSectionIds: ["sec_1", "sec_2", "sec_1"],
+    });
+    assert.equal(parentScope.allowed, true);
+    if (parentScope.allowed && !parentScope.empty) {
+      assert.deepEqual(parentScope.where, {
+        schoolId: "sch_1",
+        sectionId: { in: ["sec_1", "sec_2"] },
+      });
+    }
+
+    const teacherScope = buildHomeworkRoleScope({
+      schoolId: "sch_1",
+      role: Role.TEACHER,
+      teacherStaffId: "stf_1",
+      teacherSectionIds: ["sec_3"],
+    });
+    assert.equal(teacherScope.allowed, true);
+    if (teacherScope.allowed && !teacherScope.empty) {
+      assert.deepEqual(teacherScope.where, {
+        schoolId: "sch_1",
+        OR: [{ sectionId: { in: ["sec_3"] } }, { teacherId: "stf_1" }],
+      });
+    }
+
+    const adminScope = buildHomeworkRoleScope({
+      schoolId: "sch_1",
+      role: Role.SCHOOL_ADMIN,
+    });
+    assert.equal(adminScope.allowed, true);
+    if (adminScope.allowed && !adminScope.empty) {
+      assert.deepEqual(adminScope.where, { schoolId: "sch_1" });
+    }
+
+    const gatekeeperScope = buildHomeworkRoleScope({
+      schoolId: "sch_1",
+      role: Role.GATEKEEPER,
+    });
+    assert.deepEqual(gatekeeperScope, { allowed: false, status: 403, error: "Forbidden" });
+
+    const accountantScope = buildHomeworkRoleScope({
+      schoolId: "sch_1",
+      role: Role.ACCOUNTANT,
+    });
+    assert.deepEqual(accountantScope, { allowed: false, status: 403, error: "Forbidden" });
+  });
+
   await test("All API routes use distributed rate limiting and default-private upload isolation", () => {
     const apiRoot = path.join(process.cwd(), "src/app/api");
     const stack = [apiRoot];
@@ -1360,6 +1462,125 @@ async function main() {
     assert.ok(uploadGet.includes('path.join(dir, "private", filename)'));
     assert.ok(uploadGet.includes('path.join(dir, "public", filename)'));
     assert.ok(uploadGet.includes("isVerifiedLegacyBrandingFile"));
+  });
+
+  await test("Shared generateTempPassword enforces 12-char unambiguous crypto passwords", () => {
+    const p1 = generateSharedTempPassword();
+    const p2 = generateSharedTempPassword();
+    assert.equal(p1.length, 12);
+    assert.equal(p2.length, 12);
+    assert.notEqual(p1, p2);
+    assert.ok(/[A-Z]/.test(p1) && /[a-z]/.test(p1) && /[0-9]/.test(p1));
+    for (const ch of p1) {
+      assert.ok(TEMP_PASSWORD_ALPHABET.includes(ch), `Disallowed char: ${ch}`);
+    }
+    for (const fileRel of [
+      "src/app/api/school/import/route.ts",
+      "src/app/api/admin/schools/onboard/route.ts",
+      "src/app/api/schools/route.ts",
+    ]) {
+      const src = fs.readFileSync(path.join(process.cwd(), fileRel), "utf8");
+      assert.equal(src.includes("Math.random"), false, `Unexpected Math.random in ${fileRel}`);
+      assert.ok(src.includes("generateTempPassword"), `Expected shared generateTempPassword in ${fileRel}`);
+    }
+  });
+
+  await test("Demo unlock uses constant-time comparison and 15/min distributed rate limit", async () => {
+    assert.equal(timingSafeEqualStrings("SUNRISE2026", "SUNRISE2026"), true);
+    assert.equal(timingSafeEqualStrings("SUNRISE2026", "SUNRISE2027"), false);
+    assert.equal(timingSafeEqualStrings("SUNRISE2026", "SHORT"), false);
+
+    const demoSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/auth/demo-unlock/route.ts"),
+      "utf8"
+    );
+    assert.ok(demoSrc.includes("timingSafeEqualStrings"));
+    assert.equal(demoSrc.includes("Math.random"), false);
+
+    const rateKey = `demo-unlock:test-${Date.now()}`;
+    for (let i = 1; i <= 15; i++) {
+      const res = await checkDistributedRateLimit(rateKey, 15, 60_000);
+      assert.equal(res.allowed, true, `Expected request ${i} to be allowed`);
+    }
+    const sixteenth = await checkDistributedRateLimit(rateKey, 15, 60_000);
+    assert.equal(sixteenth.allowed, false);
+  });
+
+  await test("Validation helpers enforce bounds without echoing values, and validate upload/AI/branding inputs", () => {
+    const schema = z.object({ title: shortTextSchema });
+    const secretSentinel = "SENSITIVE_INPUT_VALUE_DO_NOT_ECHO";
+    const missing = schema.safeParse({});
+    assert.equal(missing.success, false);
+    if (!missing.success) {
+      const msg = formatValidationError(missing.error);
+      assert.ok(msg.startsWith("Invalid request: title"));
+      assert.equal(msg.includes(secretSentinel), false);
+    }
+
+    const oversized = schema.safeParse({ title: `${secretSentinel}${"x".repeat(200)}` });
+    assert.equal(oversized.success, false);
+    if (!oversized.success) {
+      const msg = formatValidationError(oversized.error);
+      assert.equal(msg.includes(secretSentinel), false);
+    }
+
+    assert.equal(hexColorSchema.safeParse("#dc2626").success, true);
+    assert.equal(hexColorSchema.safeParse("not-a-color").success, false);
+    assert.equal(safeUploadUrlSchema.safeParse("javascript:alert(1)").success, false);
+    assert.equal(safeUploadUrlSchema.safeParse("https://cdn.example.com/logo.png").success, true);
+
+    assert.equal(
+      uploadMetadataSchema.safeParse({
+        fileName: "report.pdf",
+        contentType: "application/pdf",
+        size: 1024,
+      }).success,
+      true
+    );
+    assert.equal(
+      uploadMetadataSchema.safeParse({
+        fileName: "payload.html",
+        contentType: "application/pdf",
+        size: 1024,
+      }).success,
+      false
+    );
+    assert.equal(
+      uploadMetadataSchema.safeParse({
+        fileName: "shell.exe",
+        contentType: "application/x-msdownload",
+        size: 1024,
+      }).success,
+      false
+    );
+    assert.equal(
+      uploadMetadataSchema.safeParse({
+        fileName: "large.pdf",
+        contentType: "application/pdf",
+        size: UPLOAD_MAX_BYTES + 1,
+      }).success,
+      false
+    );
+
+    assert.equal(aiGenerateSchema.safeParse({ prompt: "" }).success, false);
+    assert.equal(aiGenerateSchema.safeParse({ prompt: "x".repeat(4001) }).success, false);
+    assert.equal(
+      aiGenerateSchema.safeParse({
+        mode: "CIRCULAR",
+        payload: { topic: "Annual Science Fair" },
+      }).success,
+      true
+    );
+
+    for (const fileRel of [
+      "src/app/api/admin/billing/upgrade/route.ts",
+      "src/app/api/support/route.ts",
+      "src/app/api/leads/route.ts",
+      "src/lib/logger.ts",
+    ]) {
+      const src = fs.readFileSync(path.join(process.cwd(), fileRel), "utf8");
+      assert.equal(src.includes("Math.random"), false, `Unexpected Math.random in ${fileRel}`);
+    }
   });
 
   const requireDb = process.env.REQUIRE_DB_TESTS === "1";

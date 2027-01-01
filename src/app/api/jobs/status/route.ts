@@ -1,11 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
+import { z } from "zod";
 import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { enqueueJob, type JobType } from "@/lib/queue";
 import { observeApi } from "@/lib/logger";
+import { parseValidatedJson } from "@/lib/validation";
 
-const ALLOWED_TYPES = new Set<JobType>(["BULK_FEE_REMINDERS", "TENANT_DIGEST"]);
+const createJobSchema = z.object({
+  type: z.enum(["BULK_FEE_REMINDERS", "TENANT_DIGEST"]),
+  payload: z
+    .record(z.string().max(100), z.unknown())
+    .refine((obj) => Object.keys(obj).length <= 50, {
+      message: "Too many payload fields",
+    })
+    .optional(),
+});
 
 export async function GET(req: NextRequest) {
   return observeApi({ route: "/api/jobs/status", method: "GET" }, async () => {
@@ -57,18 +67,15 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
       const schoolId = assertTenantId(session.schoolId);
-      const body = await req.json();
-      const type = String(body?.type ?? "").trim() as JobType;
-
-      if (!ALLOWED_TYPES.has(type)) {
-        return NextResponse.json({ error: "Unsupported background job type" }, { status: 400 });
-      }
+      const parsed = await parseValidatedJson(req, createJobSchema);
+      if (!parsed.ok) return parsed.response;
+      const type = parsed.data.type as JobType;
 
       const job = await enqueueJob({
         schoolId,
         userId: session.userId,
         type,
-        payload: typeof body?.payload === "object" && body.payload ? body.payload : {},
+        payload: parsed.data.payload ?? {},
       });
 
       return NextResponse.json({ job }, { status: 202 });

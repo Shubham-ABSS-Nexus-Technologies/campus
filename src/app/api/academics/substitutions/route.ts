@@ -1,7 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DayOfWeek, Role } from "@prisma/client";
+import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { cuidOrIdSchema, parseValidatedJson } from "@/lib/validation";
+
+const substitutionSchema = z.object({
+  timetableSlotId: cuidOrIdSchema,
+  date: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .refine((v) => !Number.isNaN(Date.parse(v)), { message: "Invalid date" }),
+  originalTeacherId: cuidOrIdSchema,
+  substituteTeacherId: cuidOrIdSchema,
+  reason: z.string().trim().max(200).optional().nullable(),
+});
 
 const JS_DAY_TO_ENUM: Record<number, DayOfWeek | null> = {
   0: null,
@@ -86,7 +101,9 @@ export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth([Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
-    const { timetableSlotId, date, originalTeacherId, substituteTeacherId, reason } = await req.json();
+    const parsed = await parseValidatedJson(req, substitutionSchema);
+    if (!parsed.ok) return parsed.response;
+    const { timetableSlotId, date, originalTeacherId, substituteTeacherId, reason } = parsed.data;
 
     const targetDate = new Date(date);
     targetDate.setHours(0, 0, 0, 0);
@@ -99,14 +116,14 @@ export async function POST(req: NextRequest) {
           date: targetDate,
         },
       },
-      update: { substituteTeacherId, reason },
+      update: { substituteTeacherId, reason: reason ?? undefined },
       create: {
         schoolId,
         timetableSlotId,
         date: targetDate,
         originalTeacherId,
         substituteTeacherId,
-        reason: reason ?? "Teacher Absent",
+        reason: reason || "Teacher Absent",
       },
     });
 

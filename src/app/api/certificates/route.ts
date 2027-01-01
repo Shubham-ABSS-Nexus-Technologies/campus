@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { CertificateType, Role } from "@prisma/client";
+import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { recordAuditLog } from "@/lib/audit";
+import { cuidOrIdSchema, parseValidatedJson } from "@/lib/validation";
+
+const certificateCreateSchema = z.object({
+  studentId: cuidOrIdSchema,
+  type: z.nativeEnum(CertificateType),
+  remarks: z.string().trim().max(2000).optional().nullable(),
+});
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,7 +21,9 @@ export async function POST(req: NextRequest) {
     if (!modCheck.ok) {
       return NextResponse.json({ error: modCheck.error }, { status: 403 });
     }
-    const { studentId, type, remarks } = await req.json();
+    const parsed = await parseValidatedJson(req, certificateCreateSchema);
+    if (!parsed.ok) return parsed.response;
+    const { studentId, type, remarks } = parsed.data;
 
     const count = await prisma.studentCertificate.count({ where: { schoolId, type } });
     const prefix =

@@ -1,13 +1,39 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
+import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { provisionSchoolDefaults } from "@/lib/school-defaults";
+import { formatValidationError, shortTextSchema } from "@/lib/validation";
 
-export async function POST() {
+const quickSetupSchema = z.object({
+  classes: z.array(shortTextSchema).max(500).optional(),
+  sections: z.array(shortTextSchema).max(500).optional(),
+  subjects: z.array(shortTextSchema).max(500).optional(),
+  terms: z.array(shortTextSchema).max(500).optional(),
+});
+
+export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth([Role.SCHOOL_ADMIN]);
     const schoolId = assertTenantId(session.schoolId);
+
+    const rawBody = await req.text();
+    if (rawBody.trim().length > 0) {
+      let jsonBody: unknown;
+      try {
+        jsonBody = JSON.parse(rawBody);
+      } catch {
+        return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+      }
+      const parsed = quickSetupSchema.safeParse(jsonBody);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: formatValidationError(parsed.error) },
+          { status: 400 }
+        );
+      }
+    }
 
     const summary = await prisma.$transaction(async (tx) => {
       await provisionSchoolDefaults(tx, schoolId);

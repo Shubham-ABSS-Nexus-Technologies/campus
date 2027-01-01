@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AiFeature, Prisma, Role } from "@prisma/client";
+import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
@@ -7,6 +8,7 @@ import { checkDistributedRateLimit } from "@/lib/rate-limit";
 import { fetchWithTimeout } from "@/lib/timeout";
 import { observeApi } from "@/lib/logger";
 import { withCircuitBreaker } from "@/lib/circuit-breaker";
+import { aiGenerateSchema, parseValidatedJson } from "@/lib/validation";
 import {
   AI_SYSTEM_INSTRUCTION,
   checkAiSpendingCaps,
@@ -78,10 +80,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: cap.error }, { status: 429 });
     }
 
-    const body = await req.json();
-    const mode = String(body?.mode ?? "QUESTION_PAPER").toUpperCase();
-    const payload = (body?.payload ?? {}) as Record<string, string>;
-    const prompt = buildPrompt(mode, payload);
+    const parsed = await parseValidatedJson(req, aiGenerateSchema);
+    if (!parsed.ok) return parsed.response;
+    const mode = parsed.data.mode;
+    const payload: Record<string, string> = {
+      ...parsed.data.payload,
+      ...(parsed.data.prompt && !parsed.data.payload.topic
+        ? { topic: parsed.data.prompt }
+        : {}),
+    };
+    const prompt = buildPrompt(mode, payload).slice(0, 4000);
 
     let content = "";
     let provider = "TEMPLATE_FALLBACK";

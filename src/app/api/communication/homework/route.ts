@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
+import { buildHomeworkRoleScope, getParentLinkedStudents } from "@/lib/guardian-access";
 import { assertTenantId, prisma } from "@/lib/prisma";
-import { isSafeHttpOrUploadUrl } from "@/lib/security";
+import { getTeacherAccessScope, isSafeHttpOrUploadUrl } from "@/lib/security";
 import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const hwSchema = z.object({
@@ -23,7 +24,48 @@ export async function GET(req: NextRequest) {
       defaultLimit: 50,
       maxLimit: 300,
     });
-    const where = { schoolId };
+
+    let studentSectionId: string | null = null;
+    let parentSectionIds: string[] = [];
+    let teacherStaffId: string | null = null;
+    let teacherSectionIds: string[] = [];
+
+    if (session.role === Role.STUDENT) {
+      const stu = await prisma.studentProfile.findFirst({
+        where: { schoolId, userId: session.userId },
+        select: { sectionId: true },
+      });
+      studentSectionId = stu?.sectionId ?? null;
+    } else if (session.role === Role.PARENT) {
+      const linked = await getParentLinkedStudents(schoolId, session.userId);
+      parentSectionIds = linked.map((c) => c.sectionId);
+    } else if (session.role === Role.TEACHER) {
+      const scope = await getTeacherAccessScope(schoolId, session.userId);
+      teacherStaffId = scope.staffId;
+      teacherSectionIds = Array.from(scope.assignedSectionIds);
+    }
+
+    const decision = buildHomeworkRoleScope({
+      schoolId,
+      role: session.role,
+      studentSectionId,
+      parentSectionIds,
+      teacherStaffId,
+      teacherSectionIds,
+    });
+
+    if (!decision.allowed) {
+      return NextResponse.json({ error: decision.error }, { status: decision.status });
+    }
+
+    if (decision.empty) {
+      return NextResponse.json({
+        homeworks: [],
+        pagination: buildPaginationMeta(page, limit, 0),
+      });
+    }
+
+    const where = decision.where;
 
     const [total, homeworks] = await Promise.all([
       prisma.homework.count({ where }),
@@ -44,7 +86,11 @@ export async function GET(req: NextRequest) {
       homeworks,
       pagination: buildPaginationMeta(page, limit, total),
     });
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (msg === "FORBIDDEN") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 }

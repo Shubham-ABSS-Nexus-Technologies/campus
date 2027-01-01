@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
+import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { sendEmail } from "@/lib/email";
 import { logAudit } from "@/lib/audit";
+import { cuidOrIdSchema, parseValidatedJson } from "@/lib/validation";
+
+const remindSchema = z.object({
+  studentId: cuidOrIdSchema,
+  invoiceNumber: z.string().trim().min(1).max(100),
+  dueAmount: z.coerce.number().finite().positive().max(100_000_000),
+});
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,7 +22,9 @@ export async function POST(req: NextRequest) {
     if (!modCheck.ok) {
       return NextResponse.json({ error: modCheck.error }, { status: 403 });
     }
-    const { studentId, invoiceNumber, dueAmount } = await req.json();
+    const parsed = await parseValidatedJson(req, remindSchema);
+    if (!parsed.ok) return parsed.response;
+    const { studentId, invoiceNumber, dueAmount } = parsed.data;
 
     const student = await prisma.studentProfile.findFirst({
       where: { id: String(studentId), schoolId },

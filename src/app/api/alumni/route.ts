@@ -1,10 +1,51 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
+import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { hashPassword } from "@/lib/password";
 import { findSchoolContactConflict, normalizeEmail } from "@/lib/user-uniqueness";
+import {
+  cuidOrIdSchema,
+  formatValidationError,
+  parseValidatedJson,
+  safeUploadUrlSchema,
+  shortTextSchema,
+} from "@/lib/validation";
+
+const optionalShortNullable = z.string().trim().max(200).optional().nullable();
+const optionalSafeUrlNullable = safeUploadUrlSchema.optional().nullable().or(z.literal(""));
+
+const addAlumniSchema = z.object({
+  action: z.literal("ADD_ALUMNI"),
+  name: shortTextSchema,
+  email: z.string().trim().email().max(254),
+  phone: z.string().trim().max(20).optional().nullable(),
+  graduationYear: z.coerce.number().int().min(1950).max(2100).optional(),
+  lastClassOrProgram: z.string().trim().max(200).optional(),
+  currentOrganization: optionalShortNullable,
+  designation: optionalShortNullable,
+  city: optionalShortNullable,
+  linkedinUrl: optionalSafeUrlNullable,
+});
+
+const selfUpdateAlumniSchema = z.object({
+  currentOrganization: optionalShortNullable,
+  designation: optionalShortNullable,
+  city: optionalShortNullable,
+  linkedinUrl: optionalSafeUrlNullable,
+});
+
+const patchAlumniSchema = z.object({
+  id: cuidOrIdSchema,
+  graduationYear: z.coerce.number().int().min(1950).max(2100).optional(),
+  lastClassOrProgram: z.string().trim().min(1).max(200).optional(),
+  currentOrganization: optionalShortNullable,
+  designation: optionalShortNullable,
+  city: optionalShortNullable,
+  linkedinUrl: optionalSafeUrlNullable,
+});
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,21 +55,28 @@ export async function POST(req: NextRequest) {
     if (!modCheck.ok) {
       return NextResponse.json({ error: modCheck.error }, { status: 403 });
     }
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+    }
 
     if (body.action === "ADD_ALUMNI") {
       if (session.role !== Role.SCHOOL_ADMIN) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
-      const name = String(body.name ?? "").trim();
-      const email = normalizeEmail(body.email);
-      const phone = body.phone ? String(body.phone).trim() : null;
-      const graduationYear = Number(body.graduationYear) || new Date().getFullYear() - 1;
-      const lastClassOrProgram = String(body.lastClassOrProgram ?? "Class 12").trim();
-
-      if (!name || !email) {
-        return NextResponse.json({ error: "Name and email are required." }, { status: 400 });
+      const parsed = addAlumniSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: formatValidationError(parsed.error) },
+          { status: 400 }
+        );
       }
+      const data = parsed.data;
+      const name = data.name;
+      const email = normalizeEmail(data.email);
+      const phone = data.phone || null;
+      const graduationYear = data.graduationYear ?? new Date().getFullYear() - 1;
+      const lastClassOrProgram = data.lastClassOrProgram || "Class 12";
 
       const conflict = await findSchoolContactConflict(prisma, { schoolId, email, phone });
       if (conflict) {
@@ -63,10 +111,10 @@ export async function POST(req: NextRequest) {
             userId: user.id,
             graduationYear,
             lastClassOrProgram,
-            currentOrganization: body.currentOrganization ? String(body.currentOrganization).trim() : null,
-            designation: body.designation ? String(body.designation).trim() : null,
-            city: body.city ? String(body.city).trim() : null,
-            linkedinUrl: body.linkedinUrl ? String(body.linkedinUrl).trim() : null,
+            currentOrganization: data.currentOrganization || null,
+            designation: data.designation || null,
+            city: data.city || null,
+            linkedinUrl: data.linkedinUrl || null,
           },
         });
         return { user, profile };
@@ -89,14 +137,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { currentOrganization, designation, city, linkedinUrl } = body;
+    const parsedSelf = selfUpdateAlumniSchema.safeParse(body);
+    if (!parsedSelf.success) {
+      return NextResponse.json(
+        { error: formatValidationError(parsedSelf.error) },
+        { status: 400 }
+      );
+    }
+    const { currentOrganization, designation, city, linkedinUrl } = parsedSelf.data;
     await prisma.alumniProfile.updateMany({
       where: { schoolId, userId: session.userId },
       data: {
-        currentOrganization: currentOrganization ? String(currentOrganization).trim() : null,
-        designation: designation ? String(designation).trim() : null,
-        city: city ? String(city).trim() : null,
-        linkedinUrl: linkedinUrl ? String(linkedinUrl).trim() : null,
+        currentOrganization: currentOrganization || null,
+        designation: designation || null,
+        city: city || null,
+        linkedinUrl: linkedinUrl || null,
       },
     });
 
@@ -114,8 +169,10 @@ export async function PATCH(req: NextRequest) {
     if (!modCheck.ok) {
       return NextResponse.json({ error: modCheck.error }, { status: 403 });
     }
-    const body = await req.json();
-    const id = String(body.id ?? "");
+    const parsed = await parseValidatedJson(req, patchAlumniSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
+    const id = body.id;
 
     const existing = await prisma.alumniProfile.findFirst({ where: { id, schoolId } });
     if (!existing) return NextResponse.json({ error: "Alumni record not found" }, { status: 404 });
@@ -123,12 +180,12 @@ export async function PATCH(req: NextRequest) {
     const updated = await prisma.alumniProfile.update({
       where: { id: existing.id },
       data: {
-        ...(body.graduationYear ? { graduationYear: Number(body.graduationYear) } : {}),
-        ...(body.lastClassOrProgram ? { lastClassOrProgram: String(body.lastClassOrProgram).trim() } : {}),
-        currentOrganization: body.currentOrganization ? String(body.currentOrganization).trim() : null,
-        designation: body.designation ? String(body.designation).trim() : null,
-        city: body.city ? String(body.city).trim() : null,
-        linkedinUrl: body.linkedinUrl ? String(body.linkedinUrl).trim() : null,
+        ...(body.graduationYear !== undefined ? { graduationYear: body.graduationYear } : {}),
+        ...(body.lastClassOrProgram ? { lastClassOrProgram: body.lastClassOrProgram } : {}),
+        currentOrganization: body.currentOrganization || null,
+        designation: body.designation || null,
+        city: body.city || null,
+        linkedinUrl: body.linkedinUrl || null,
       },
     });
 

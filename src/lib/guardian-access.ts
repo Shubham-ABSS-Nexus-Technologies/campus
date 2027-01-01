@@ -47,6 +47,104 @@ export async function assertParentOwnsStudent(
 }
 
 /**
+ * Loads linked child student IDs & section IDs for a parent user inside `schoolId`
+ * via the canonical ParentProfile -> StudentParent -> StudentProfile relation.
+ */
+export async function getParentLinkedStudents(
+  schoolId: string,
+  parentUserId: string
+): Promise<Array<{ studentId: string; sectionId: string }>> {
+  if (!schoolId || !parentUserId) return [];
+  const parent = await prisma.parentProfile.findFirst({
+    where: { schoolId, userId: parentUserId },
+    select: {
+      children: {
+        where: { schoolId },
+        select: {
+          studentId: true,
+          student: { select: { sectionId: true } },
+        },
+      },
+    },
+  });
+  if (!parent) return [];
+  return parent.children.map((c) => ({
+    studentId: c.studentId,
+    sectionId: c.student.sectionId,
+  }));
+}
+
+export type HomeworkScopeDecision =
+  | { allowed: true; empty: true }
+  | { allowed: true; empty: false; where: Record<string, unknown> }
+  | { allowed: false; status: 403; error: string };
+
+/**
+ * Pure role-based homework query scope resolver (shared by API and tests).
+ */
+export function buildHomeworkRoleScope(params: {
+  schoolId: string;
+  role: string;
+  studentSectionId?: string | null;
+  parentSectionIds?: readonly string[];
+  teacherStaffId?: string | null;
+  teacherSectionIds?: readonly string[];
+}): HomeworkScopeDecision {
+  const {
+    schoolId,
+    role,
+    studentSectionId,
+    parentSectionIds = [],
+    teacherStaffId,
+    teacherSectionIds = [],
+  } = params;
+
+  if (role === "SCHOOL_ADMIN") {
+    return { allowed: true, empty: false, where: { schoolId } };
+  }
+
+  if (role === "STUDENT") {
+    if (!studentSectionId) {
+      return { allowed: true, empty: true };
+    }
+    return { allowed: true, empty: false, where: { schoolId, sectionId: studentSectionId } };
+  }
+
+  if (role === "PARENT") {
+    const uniqueSections = Array.from(new Set(parentSectionIds.filter(Boolean)));
+    if (uniqueSections.length === 0) {
+      return { allowed: true, empty: true };
+    }
+    return {
+      allowed: true,
+      empty: false,
+      where: { schoolId, sectionId: { in: uniqueSections } },
+    };
+  }
+
+  if (role === "TEACHER") {
+    const uniqueSections = Array.from(new Set(teacherSectionIds.filter(Boolean)));
+    const orFilters: Record<string, unknown>[] = [];
+    if (uniqueSections.length > 0) {
+      orFilters.push({ sectionId: { in: uniqueSections } });
+    }
+    if (teacherStaffId) {
+      orFilters.push({ teacherId: teacherStaffId });
+    }
+    if (orFilters.length === 0) {
+      return { allowed: true, empty: true };
+    }
+    return {
+      allowed: true,
+      empty: false,
+      where: { schoolId, OR: orFilters },
+    };
+  }
+
+  return { allowed: false, status: 403, error: "Forbidden" };
+}
+
+/**
  * Pure check for whether a parent's child ID set permits access to `studentId`.
  */
 export function parentHasLinkedStudent(

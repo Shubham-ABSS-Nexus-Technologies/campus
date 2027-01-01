@@ -3,6 +3,7 @@ import { BoardType, Role } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
+import { generateTempPassword } from "@/lib/temp-password";
 import { getPlanPreset } from "@/lib/plan-limits";
 import { requireAuth } from "@/lib/auth";
 import { buildSubdomainUrl, isReservedSubdomain } from "@/lib/tenant";
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `Subdomain "${slug}" is already taken.` }, { status: 409 });
     }
 
-    const tempPassword = `Campus@${Math.random().toString(36).slice(2, 6).toUpperCase()}26`;
+    const tempPassword = generateTempPassword();
     const passwordHash = await hashPassword(tempPassword);
     const preset = getPlanPreset(d.subscriptionPlan, d.institutionType);
 

@@ -6,13 +6,16 @@ import { requireAuth } from "@/lib/auth";
 import { assertTenantId } from "@/lib/prisma";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
-  ALLOWED_UPLOAD_TYPES,
-  MAX_UPLOAD_BYTES,
   createS3PresignedPutUrl,
   isCloudStorageConfigured,
 } from "@/lib/storage";
 import { fetchWithTimeout } from "@/lib/timeout";
-import { logError, observeApi } from "@/lib/logger";
+import { logError } from "@/lib/logger";
+import {
+  parseValidatedJson,
+  uploadMetadataSchema,
+  validateWithSchema,
+} from "@/lib/validation";
 
 async function resolveUploadDir(): Promise<string> {
   const configured = process.env.UPLOAD_DIR?.trim() || "/home/ubuntu/campuscore-uploads";
@@ -42,16 +45,9 @@ export async function POST(req: NextRequest) {
     const ct = req.headers.get("content-type") ?? "";
 
     if (ct.includes("application/json")) {
-      const { fileName, contentType, size, category } = await req.json();
-      if (!ALLOWED_UPLOAD_TYPES.has(contentType)) {
-        return NextResponse.json(
-          { error: "Unsupported file type. Allowed: JPG, PNG, WEBP, PDF, CSV, MP4, DOCX." },
-          { status: 400 }
-        );
-      }
-      if (Number(size) > MAX_UPLOAD_BYTES) {
-        return NextResponse.json({ error: "File exceeds 5MB limit." }, { status: 400 });
-      }
+      const parsed = await parseValidatedJson(req, uploadMetadataSchema);
+      if (!parsed.ok) return parsed.response;
+      const { fileName, contentType, category } = parsed.data;
 
       if (isCloudStorageConfigured()) {
         const presigned = await createS3PresignedPutUrl({
@@ -72,12 +68,16 @@ export async function POST(req: NextRequest) {
     if (!file) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
-    if (!ALLOWED_UPLOAD_TYPES.has(file.type)) {
-      return NextResponse.json({ error: "Unsupported file type" }, { status: 400 });
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      return NextResponse.json({ error: "File exceeds 5MB limit" }, { status: 400 });
-    }
+    const metaCheck = validateWithSchema(
+      {
+        fileName: file.name,
+        contentType: file.type,
+        size: file.size,
+        category,
+      },
+      uploadMetadataSchema
+    );
+    if (!metaCheck.ok) return metaCheck.response;
 
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const objectKey = `${schoolId}/${category}/${Date.now()}-${safeName}`;

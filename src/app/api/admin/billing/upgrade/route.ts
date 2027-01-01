@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
 
     const days = billingCycle === "ANNUAL" ? 365 : 30;
     const expiresAt = new Date(Date.now() + days * 86400000);
-    const invoiceRef = `CC-SUB-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const invoiceRef = `CC-SUB-${new Date().getFullYear()}-${crypto.randomInt(1000, 10000)}`;
     const preset = getPlanPreset(planTier, instType);
 
     const updated = await prisma.school.update({

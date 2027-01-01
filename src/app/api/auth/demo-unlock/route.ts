@@ -5,6 +5,7 @@ import { signShortLivedToken } from "@/lib/auth";
 import { getRequestHost, getRequestProto } from "@/lib/host";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
+import { timingSafeEqualStrings } from "@/lib/otp";
 
 const DEMO_UNLOCK_COOKIE_NAME = "cc_demo_unlocked";
 
@@ -47,7 +48,7 @@ export async function POST(req: NextRequest) {
       if (!parsedLink.success) {
         return NextResponse.json({ error: "Invalid unlock link." }, { status: 400 });
       }
-      if (!configuredCode || parsedLink.data.code !== configuredCode) {
+      if (!configuredCode || !timingSafeEqualStrings(parsedLink.data.code, configuredCode)) {
         return NextResponse.json(
           { error: "Invalid or expired demo access code in link." },
           { status: 403 }
@@ -73,7 +74,7 @@ export async function POST(req: NextRequest) {
       }
 
       const d = parsed.data;
-      if (configuredCode && d.code !== configuredCode) {
+      if (configuredCode && !timingSafeEqualStrings(d.code, configuredCode)) {
         return NextResponse.json(
           { error: "Invalid access code. Please contact CampusCore for a valid code." },
           { status: 403 }

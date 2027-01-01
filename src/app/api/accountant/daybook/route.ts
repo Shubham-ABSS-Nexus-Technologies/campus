@@ -1,10 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { InvoiceStatus, PaymentMethod, PaymentStatus, Role } from "@prisma/client";
+import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { assertBranchPermission } from "@/lib/branch-access";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { sendFeeReceiptEmail } from "@/lib/email";
 import { logAudit } from "@/lib/audit";
+import { cuidOrIdSchema, parseValidatedJson } from "@/lib/validation";
+
+const daybookPostSchema = z.object({
+  invoiceId: cuidOrIdSchema,
+  amount: z.coerce.number().finite().positive().max(100_000_000),
+  paymentMode: z.enum(["CASH", "CHEQUE", "UPI_COUNTER"]).optional().default("CASH"),
+  referenceNumber: z.string().trim().max(200).optional().nullable(),
+  chequeBank: z.string().trim().max(200).optional().nullable(),
+});
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,7 +29,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: branchCheck.error }, { status: branchCheck.status });
     }
     const schoolId = assertTenantId(session.schoolId);
-    const { invoiceId, amount, paymentMode, referenceNumber, chequeBank } = await req.json();
+    const parsed = await parseValidatedJson(req, daybookPostSchema);
+    if (!parsed.ok) return parsed.response;
+    const { invoiceId, amount, paymentMode, referenceNumber, chequeBank } = parsed.data;
 
     const invoice = await prisma.feeInvoice.findFirst({
       where: { id: String(invoiceId), schoolId },

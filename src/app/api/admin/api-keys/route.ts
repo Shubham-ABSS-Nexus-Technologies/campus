@@ -1,9 +1,15 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
+import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { assertTenantId, prisma } from "@/lib/prisma";
+import { parseValidatedJson } from "@/lib/validation";
+
+const createApiKeySchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+});
 
 export async function GET() {
   try {
@@ -28,7 +34,8 @@ export async function POST(req: NextRequest) {
     if (!modCheck.ok) {
       return NextResponse.json({ error: modCheck.error }, { status: 403 });
     }
-    const { name } = await req.json();
+    const parsed = await parseValidatedJson(req, createApiKeySchema);
+    if (!parsed.ok) return parsed.response;
 
     const rawKey = `cc_live_${crypto.randomBytes(24).toString("hex")}`;
     const keyHash = crypto.createHash("sha256").update(rawKey).digest("hex");
@@ -37,7 +44,7 @@ export async function POST(req: NextRequest) {
     const created = await prisma.schoolApiKey.create({
       data: {
         schoolId,
-        name: String(name || "Biometric Terminal").trim(),
+        name: parsed.data.name || "Biometric Terminal",
         keyPrefix,
         keyHash,
       },
