@@ -13,7 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { MarketingShell } from "./MarketingShell";
-import { AnimatedStat, ScrollReveal } from "./MotionPrimitives";
+import { ScrollReveal } from "./MotionPrimitives";
 
 const CAMPUS_MODULES_GALLERY = [
   {
@@ -40,7 +40,7 @@ const CAMPUS_MODULES_GALLERY = [
   {
     title: "Parent UPI Fee Payments",
     tag: "Parents",
-    desc: "Parents pay school fees from home via UPI/Card and download official PDF receipts.",
+    desc: "Parents pay school fees from home via UPI/Card directly into your school's own bank/gateway account (never CampusCore's) and get instant PDF receipts.",
     image: "/images/marketing/home/home-fees-upi.jpg",
     href: "/roles",
   },
@@ -184,20 +184,20 @@ export function LandingPageClient() {
               <div className="grid grid-cols-3 divide-x divide-white/10 bg-slate-950/75 backdrop-blur-md p-4 text-center">
                 <div>
                   <p className="text-[11px] text-slate-400">Daily Capacity</p>
-                  <p className="text-base sm:text-lg font-bold text-emerald-400">
-                    <AnimatedStat target={2000} suffix="+ Rows" />
+                  <p className="text-sm sm:text-lg font-bold text-emerald-400">
+                    2,000+ Rows/Upload
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] text-slate-400">Attendance Avg</p>
-                  <p className="text-base sm:text-lg font-bold text-sky-400">
-                    <AnimatedStat target={96.4} decimals={1} suffix="%" />
+                  <p className="text-[11px] text-slate-400">Cloud Reliability</p>
+                  <p className="text-sm sm:text-lg font-bold text-sky-400">
+                    99.9% Uptime
                   </p>
                 </div>
                 <div>
                   <p className="text-[11px] text-slate-400">Setup Time</p>
-                  <p className="text-base sm:text-lg font-bold text-amber-300">
-                    <AnimatedStat target={24} suffix=" Hours" />
+                  <p className="text-sm sm:text-lg font-bold text-amber-300">
+                    24 Hours
                   </p>
                 </div>
               </div>

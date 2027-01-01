@@ -232,7 +232,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mt-8 pt-6 border-t border-slate-800 text-center text-[11px] text-slate-500">
-          © {new Date().getFullYear()} CampusCore. Made for Indian Schools &amp; Colleges.
+          © {Math.max(2027, new Date().getFullYear())} CampusCore. Made for Indian Schools &amp; Colleges.
         </div>
       </footer>
 

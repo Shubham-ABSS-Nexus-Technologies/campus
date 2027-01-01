@@ -54,10 +54,10 @@ const REFUND_MATRIX = [
     notes: "Full Excel/CSV export remains available free of cost",
   },
   {
-    scenario: "Custom Domains, DLT SMS Fees, or Bespoke Work",
+    scenario: "Custom Domains, Third-Party SMS/DLT Credits, or Bespoke Work",
     eligible: "Non-Refundable once provisioned",
     timeline: "N/A",
-    notes: "Domain registrations or third-party fees cannot be reversed",
+    notes: "Standard ₹0 setup & Excel migration are included free; third-party credits or custom domains cannot be reversed once provisioned",
   },
   {
     scenario: "Parent Paying School Tuition / Bus / Exam Fee",
@@ -73,7 +73,7 @@ export default function RefundPolicyPage() {
       badge="Transparent Billing Promise"
       title="Cancellation & Refund Policy"
       subtitle="Fair, clear, and transparent subscription cancellation, refund eligibility, and parent fee settlement terms in Indian Rupees (INR) for schools, colleges, and trusts."
-      effectiveDate="December 2026 (Version 2.1)"
+      effectiveDate="January 2027 (Version 2.2)"
       toc={TOC}
       nextDoc={{
         href: "/delete-account",
@@ -198,7 +198,7 @@ export default function RefundPolicyPage() {
             Subsequent monthly/annual renewal cycles after the initial 14-day onboarding satisfaction window (no partial mid-month or mid-year refunds once a renewal term begins, though future renewals stop immediately on cancellation).
           </li>
           <li>
-            Custom domain registrations, third-party SMS/WhatsApp DLT sender setup charges, or custom bespoke API engineering delivered under a separate signed Statement of Work.
+            Standard white-label subdomain setup, bulk Excel data migration, and staff onboarding training are included at ₹0 under all active plans and do not reduce your 14-day SaaS fee refund. However, separately billed third-party or pass-through items—including custom domain registrations, third-party SMS/WhatsApp DLT sender setup or SMS credits, and custom bespoke API engineering delivered under a signed Statement of Work—are non-refundable once provisioned or consumed.
           </li>
           <li>
             We encourage schools to contact billing support prior to raising bank chargebacks so errors or cancellations can be resolved cleanly within 3 business days.

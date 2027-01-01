@@ -89,7 +89,7 @@ const ONBOARDING_STEPS = [
   {
     step: "Hour 18 – 24",
     title: "Full Campus Go-Live",
-    desc: "Parents and students receive portal access, digital ID cards activate, and online UPI fee collection begins immediately.",
+    desc: "Parents and students receive portal access, digital ID cards activate, and online UPI fee payments settle directly into your school's own payment gateway / bank account (not CampusCore).",
   },
 ];
 

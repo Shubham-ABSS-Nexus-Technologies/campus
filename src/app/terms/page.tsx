@@ -42,7 +42,7 @@ export default function TermsPage() {
       badge="Master SaaS Agreement"
       title="Terms of Service"
       subtitle="Master institutional agreement governing CampusCore cloud ERP subscriptions, white-label school portals, financial workflows, service uptime, and Indian regulatory compliance."
-      effectiveDate="December 2026 (Version 2.1)"
+      effectiveDate="January 2027 (Version 2.2)"
       toc={TOC}
       nextDoc={{
         href: "/refund-policy",
@@ -165,10 +165,10 @@ export default function TermsPage() {
         </p>
         <ul className="list-disc pl-5 space-y-1.5">
           <li>
-            All parent fee payments settle directly into the Institution&apos;s verified merchant/bank account under the Institution&apos;s separate agreement with the payment gateway.
+            All online parent/student fee payments (UPI, Cards, NetBanking) settle <strong>directly into the Institution&apos;s own verified payment gateway merchant account and linked bank account</strong> under the Institution&apos;s separate agreement with the payment gateway—never into CampusCore&apos;s bank account.
           </li>
           <li>
-            CampusCore is a SaaS software provider—not a bank, payment aggregator, NBFC, or escrow agent—and is not liable for gateway downtime, bank settlement delays, or merchant KYC compliance.
+            CampusCore is a SaaS software provider—not a bank, payment aggregator, NBFC, or escrow agent—and charges ₹0 platform markup on parent fee transactions. CampusCore is not liable for gateway downtime, bank settlement delays, parent fee refunds, or merchant KYC compliance.
           </li>
         </ul>
       </section>
@@ -184,6 +184,10 @@ export default function TermsPage() {
           </li>
           <li>
             <strong>Mid-Session Growth:</strong> If active student enrollment exceeds your current plan&apos;s seat cap during admissions season, CampusCore notifies the School Admin to upgrade smoothly on the next billing adjustment rather than abruptly disrupting live academic operations.
+          </li>
+          <li>
+            <strong>14-Day Refund Guarantee &amp; Non-Refundable Items:</strong> Initial first-time paid SaaS plans are backed by a <strong>14-calendar-day 100% money-back guarantee</strong> (standard subdomain setup and Excel migration are included at ₹0). After the 14-day window, subscription renewals are non-refundable mid-cycle (future renewals stop immediately on cancellation). Any separately billed custom domain registrations, third-party SMS/WhatsApp DLT credits, or bespoke Statement-of-Work integrations are non-refundable once provisioned, as detailed in our{" "}
+            <Link href="/refund-policy" className="font-semibold text-red-600 hover:underline">Cancellation &amp; Refund Policy</Link>.
           </li>
           <li>
             <strong>Overdue Invoices:</strong> Invoices remaining unpaid more than 15 calendar days after due date and written reminder may result in temporary read-only restriction until settled.

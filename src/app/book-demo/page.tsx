@@ -97,6 +97,9 @@ export default function BookDemoPage() {
             <p className="text-sm text-slate-600 leading-relaxed">
               Our onboarding specialist will give your Principal and Office Team a private, guided walkthrough—and can provision your dedicated school trial portal right after the call.
             </p>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-950 leading-relaxed">
+              <strong>Direct School Fee Settlement:</strong> During onboarding, you connect your school&apos;s own Razorpay/payment gateway credentials—all parent UPI/card fee payments settle <strong>directly into your school&apos;s bank account</strong>, never into CampusCore&apos;s account.
+            </div>
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
