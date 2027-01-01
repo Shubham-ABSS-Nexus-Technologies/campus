@@ -154,3 +154,77 @@ export function validateWithSchema<TSchema extends z.ZodTypeAny>(
   }
   return { ok: true, data: parsed.data };
 }
+
+export const PUBLIC_MAX_BODY_BYTES = 16 * 1024;
+
+export const phoneInputSchema = z
+  .string()
+  .trim()
+  .max(20)
+  .refine(
+    (v) => {
+      if (!/^[0-9+\-\s().]+$/.test(v)) return false;
+      const digits = v.replace(/\D/g, "");
+      return digits.length >= 8 && digits.length <= 15;
+    },
+    { message: "Invalid phone number" }
+  );
+
+/**
+ * Reads a JSON request body bounded by `maxBytes` (checking Content-Length first
+ * and actual UTF-8 byte length after reading, returning 413 if exceeded).
+ */
+export async function readBoundedJsonBody(
+  req: NextRequest,
+  maxBytes = PUBLIC_MAX_BODY_BYTES
+): Promise<
+  | { ok: true; data: Record<string, unknown> }
+  | { ok: false; response: NextResponse }
+> {
+  const declaredLen = req.headers.get("content-length");
+  if (declaredLen !== null) {
+    const parsedLen = Number(declaredLen);
+    if (Number.isFinite(parsedLen) && parsedLen > maxBytes) {
+      return {
+        ok: false,
+        response: NextResponse.json({ error: "Payload too large." }, { status: 413 }),
+      };
+    }
+  }
+
+  let rawText: string;
+  try {
+    rawText = await req.text();
+  } catch {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Invalid request." }, { status: 400 }),
+    };
+  }
+
+  if (Buffer.byteLength(rawText, "utf8") > maxBytes) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Payload too large." }, { status: 413 }),
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = rawText.trim().length > 0 ? JSON.parse(rawText) : {};
+  } catch {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Invalid request." }, { status: 400 }),
+    };
+  }
+
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Invalid request." }, { status: 400 }),
+    };
+  }
+
+  return { ok: true, data: parsed as Record<string, unknown> };
+}

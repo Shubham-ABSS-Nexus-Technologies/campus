@@ -12,6 +12,7 @@ export interface BranchAssignmentLike {
   scope?: string | null;
   branchId?: string | null;
   schoolId?: string | null;
+  organizationId?: string | null;
   permissions?: string[];
 }
 
@@ -20,19 +21,23 @@ export interface BranchAssignmentLike {
  * Allowed ONLY if:
  *  a) returning to the user's home school (`targetBranchId === homeSchoolId`),
  *  b) user has an active `UserRoleAssignment` in `targetBranchId` (`schoolId === targetBranchId`), or
- *  c) user has an active `ORG`-scoped role definition (`scope === "ORG"`).
+ *  c) user has an active `ORG`-scoped role definition (`scope === "ORG"`) whose school is in the same organization.
  */
 export function canAccessBranch(params: {
   homeSchoolId: string | null;
   targetBranchId: string;
+  targetOrgId?: string | null;
   assignments?: BranchAssignmentLike[];
 }): boolean {
-  const { homeSchoolId, targetBranchId, assignments = [] } = params;
+  const { homeSchoolId, targetBranchId, targetOrgId, assignments = [] } = params;
   if (!targetBranchId) return false;
   if (homeSchoolId && targetBranchId === homeSchoolId) return true;
 
   return assignments.some(
-    (a) => a.scope === "ORG" || a.schoolId === targetBranchId
+    (a) =>
+      a.schoolId === targetBranchId ||
+      (a.scope === "ORG" &&
+        (!targetOrgId || !a.organizationId || a.organizationId === targetOrgId))
   );
 }
 
@@ -54,6 +59,7 @@ export function isAssignmentValidForBranch(
 
 export interface SwitchDecisionInput {
   userRole: AppRole;
+  userIsActive?: boolean;
   homeSchoolId: string | null;
   userOrgId: string | null;
   currentSchoolId: string | null;
@@ -82,6 +88,7 @@ export type SwitchDecisionResult =
 export function resolveBranchSwitchDecision(input: SwitchDecisionInput): SwitchDecisionResult {
   const {
     userRole,
+    userIsActive = true,
     homeSchoolId,
     userOrgId,
     currentSchoolId,
@@ -92,27 +99,34 @@ export function resolveBranchSwitchDecision(input: SwitchDecisionInput): SwitchD
     assignments,
   } = input;
 
+  if (!userIsActive) {
+    return { ok: false, status: 403, error: "Forbidden" };
+  }
+
   let nextSchoolId = currentSchoolId ?? homeSchoolId;
 
-  if (requestedBranchId && requestedBranchId !== nextSchoolId) {
-    if (
-      !userOrgId ||
-      !targetBranch ||
-      !targetBranch.isActive ||
-      targetBranch.organizationId !== userOrgId
-    ) {
+  if (requestedBranchId) {
+    if (!targetBranch || !targetBranch.isActive) {
       return { ok: false, status: 403, error: "Forbidden" };
     }
 
-    if (
-      userRole !== "SUPER_ADMIN" &&
-      !canAccessBranch({
-        homeSchoolId,
-        targetBranchId: targetBranch.id,
-        assignments,
-      })
-    ) {
-      return { ok: false, status: 403, error: "Forbidden" };
+    const isHomeBranch = Boolean(homeSchoolId && targetBranch.id === homeSchoolId);
+    if (!isHomeBranch) {
+      if (!userOrgId || targetBranch.organizationId !== userOrgId) {
+        return { ok: false, status: 403, error: "Forbidden" };
+      }
+
+      if (
+        userRole !== "SUPER_ADMIN" &&
+        !canAccessBranch({
+          homeSchoolId,
+          targetBranchId: targetBranch.id,
+          targetOrgId: targetBranch.organizationId,
+          assignments,
+        })
+      ) {
+        return { ok: false, status: 403, error: "Forbidden" };
+      }
     }
 
     nextSchoolId = targetBranch.id;

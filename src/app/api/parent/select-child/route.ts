@@ -1,20 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Role } from "@prisma/client";
+import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertParentOwnsStudent } from "@/lib/guardian-access";
 import { getRequestProto } from "@/lib/host";
 import { assertTenantId } from "@/lib/prisma";
+import { cuidOrIdSchema, parseValidatedJson } from "@/lib/validation";
 
 const ACTIVE_CHILD_COOKIE = "campuscore_active_child";
+const selectChildSchema = z.object({
+  studentId: cuidOrIdSchema,
+});
 
 export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth([Role.PARENT]);
     const schoolId = assertTenantId(session.schoolId);
-    const { studentId } = (await req.json()) as { studentId?: string };
-    if (!studentId) {
-      return NextResponse.json({ error: "studentId is required" }, { status: 400 });
-    }
+    const parsed = await parseValidatedJson(req, selectChildSchema);
+    if (!parsed.ok) return parsed.response;
+    const { studentId } = parsed.data;
 
     const ownership = await assertParentOwnsStudent(schoolId, session.userId, studentId);
     if (!ownership.ok) {

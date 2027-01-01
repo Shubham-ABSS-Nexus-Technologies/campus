@@ -13,7 +13,10 @@ export default async function AdminIntegrationsPage() {
   }
   const schoolId = assertTenantId(session.schoolId);
 
-  const school = await prisma.school.findUnique({ where: { id: schoolId } });
+  const school = await prisma.school.findUnique({
+    where: { id: schoolId },
+    select: { biometricApiKeyPrefix: true, whatsappEnabled: true },
+  });
 
   return (
     <div className="space-y-6">
@@ -24,7 +27,7 @@ export default async function AdminIntegrationsPage() {
         </p>
       </div>
       <AdminIntegrationsClient
-        biometricApiKey={school?.biometricApiKey ?? ""}
+        biometricKeyPrefix={school?.biometricApiKeyPrefix ?? ""}
         storageConfigured={isCloudStorageConfigured()}
         whatsappConfigured={isWhatsAppConfigured()}
         whatsappEnabled={school?.whatsappEnabled ?? false}

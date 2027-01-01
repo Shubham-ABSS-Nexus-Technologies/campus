@@ -21,7 +21,7 @@ const punchSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const apiKey = req.headers.get("x-school-api-key")?.trim();
-    if (!apiKey || apiKey.length < 16) {
+    if (!apiKey) {
       return NextResponse.json({ error: "Invalid or missing x-school-api-key header" }, { status: 401 });
     }
 
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
       !school.isActive ||
       !verifyBiometricApiKey(apiKey, school.biometricApiKeyHash)
     ) {
-      return NextResponse.json({ error: "Invalid school biometric API key" }, { status: 403 });
+      return NextResponse.json({ error: "Invalid or missing x-school-api-key header" }, { status: 401 });
     }
 
     const rawBody = await req.json().catch(() => null);
@@ -137,7 +137,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ error: "No matching student or staff code" }, { status: 404 });
   } catch (err) {
-    console.error("Biometric webhook error:", err);
+    console.error("Biometric webhook error:", err instanceof Error ? err.message : "unknown_error");
     return NextResponse.json({ error: "Biometric punch failed" }, { status: 500 });
   }
 }
@@ -158,21 +158,23 @@ export async function PATCH() {
       );
     }
     const { rawKey, keyHash, keyPrefix } = generateBiometricApiKey();
-    await prisma.school.update({
-      where: { id: schoolId },
-      data: {
-        biometricApiKey: null,
-        biometricApiKeyHash: keyHash,
-        biometricApiKeyPrefix: keyPrefix,
-      },
-    });
-    await recordAuditLog({
-      schoolId,
-      userId: session.userId,
-      action: "UPDATE",
-      entityType: "BIOMETRIC_API_KEY_ROTATED",
-      entityId: schoolId,
-      newData: { keyPrefix },
+    await prisma.$transaction(async (tx) => {
+      await tx.school.update({
+        where: { id: schoolId },
+        data: {
+          biometricApiKeyHash: keyHash,
+          biometricApiKeyPrefix: keyPrefix,
+        },
+      });
+      await recordAuditLog({
+        tx,
+        schoolId,
+        userId: session.userId,
+        action: "UPDATE",
+        entityType: "BIOMETRIC_KEY",
+        entityId: schoolId,
+        newData: { action: "ROTATE" },
+      });
     });
     return NextResponse.json({ biometricApiKey: rawKey, keyPrefix });
   } catch {

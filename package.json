@@ -20,6 +20,8 @@
     "db:backup": "npx tsx scripts/backup-db.ts",
     "jobs:process": "npx tsx scripts/process-jobs.ts",
     "verify:prod": "npx tsx scripts/verify-production.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:smoke": "npx tsx scripts/smoke-test.ts",
     "test:integration": "npx tsx scripts/integration-tests.ts"
   },
@@ -47,10 +49,13 @@
     "@types/node": "^22.14.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.5.3",
     "prisma": "^6.5.0",
     "tailwindcss": "^4.1.3",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",
+    "vitest": "^4.1.12",
     "wrangler": "^4.171.1"
   }
 }

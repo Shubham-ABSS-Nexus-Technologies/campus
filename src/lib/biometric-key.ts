@@ -1,18 +1,19 @@
 import crypto from "node:crypto";
 
 /**
- * Generates a new raw biometric integration API key (`cc_bio_` + 48 hex chars).
+ * Generates a new raw biometric integration API key (32 random bytes base64url)
+ * alongside its SHA-256 hex digest and 6-character display prefix.
  */
 export function generateBiometricApiKey(): {
   rawKey: string;
   keyHash: string;
   keyPrefix: string;
 } {
-  const rawKey = `cc_bio_${crypto.randomBytes(24).toString("hex")}`;
+  const rawKey = crypto.randomBytes(32).toString("base64url");
   return {
     rawKey,
     keyHash: hashBiometricApiKey(rawKey),
-    keyPrefix: rawKey.slice(0, 14),
+    keyPrefix: rawKey.slice(0, 6),
   };
 }
 

@@ -90,7 +90,7 @@ export async function PATCH(
       }
       if (d.status) {
         userUpdate.isActive = d.status === StudentStatus.ACTIVE;
-        if (d.status !== StudentStatus.ACTIVE) {
+        if (d.status !== existing.status) {
           userUpdate.tokenVersion = { increment: 1 };
         }
       }

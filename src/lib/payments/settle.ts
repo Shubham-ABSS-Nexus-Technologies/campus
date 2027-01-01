@@ -1,5 +1,8 @@
 import { InvoiceStatus, PaymentStatus, type Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { logInfo } from "@/lib/logger";
+
+export type SettlementSource = "WEBHOOK" | "VERIFY";
 
 export interface SettleCandidateRow {
   id: string;
@@ -211,4 +214,41 @@ export async function settlePendingPayments(params: {
 
     return settled;
   });
+}
+
+/**
+ * Source-tagged wrapper for Razorpay WEBHOOK and VERIFY paths.
+ * Logs only the order ID, source, and settled row count (never payment IDs, signatures, amounts, or student PII).
+ */
+export async function settlePaymentsForOrder(params: {
+  orderId: string;
+  razorpayPaymentId?: string | null;
+  source: SettlementSource;
+  schoolId?: string;
+  invoiceIds?: string[];
+  runInTransaction?: <T>(fn: (tx: SettleTransactionClient) => Promise<T>) => Promise<T>;
+}): Promise<SettledPaymentRecord[]> {
+  const { orderId, razorpayPaymentId, source, schoolId, invoiceIds, runInTransaction } = params;
+  if (!orderId) return [];
+
+  const settled = await settlePendingPayments({
+    orderId,
+    paymentId: razorpayPaymentId,
+    schoolId,
+    invoiceIds,
+    remarksPrefix: source === "WEBHOOK" ? "Settled via Razorpay Webhook" : "Razorpay Verified",
+    runInTransaction,
+  });
+
+  logInfo({
+    event: "razorpay_order_settlement",
+    schoolId: schoolId ?? null,
+    meta: {
+      orderId,
+      source,
+      settledCount: settled.length,
+    },
+  });
+
+  return settled;
 }

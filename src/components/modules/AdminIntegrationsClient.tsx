@@ -5,17 +5,18 @@ import { Download, Fingerprint, HardDrive, MessageCircle, RefreshCw } from "luci
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Badge } from "@/components/ui/primitives";
 
 export function AdminIntegrationsClient({
-  biometricApiKey,
+  biometricKeyPrefix,
   storageConfigured,
   whatsappConfigured,
   whatsappEnabled,
 }: {
-  biometricApiKey: string;
+  biometricKeyPrefix: string;
   storageConfigured: boolean;
   whatsappConfigured: boolean;
   whatsappEnabled: boolean;
 }) {
-  const [bioKey, setBioKey] = useState(biometricApiKey);
+  const [bioKey, setBioKey] = useState("");
+  const [keyPrefix, setKeyPrefix] = useState(biometricKeyPrefix);
   const [fromDate, setFromDate] = useState("2026-01-01");
   const [toDate, setToDate] = useState(new Date().toISOString().slice(0, 10));
   const [punchCode, setPunchCode] = useState("SR-2026-001");
@@ -26,6 +27,7 @@ export function AdminIntegrationsClient({
     if (res.ok) {
       const data = await res.json();
       setBioKey(data.biometricApiKey);
+      if (data.keyPrefix) setKeyPrefix(data.keyPrefix);
     }
   }
 
@@ -89,9 +91,13 @@ export function AdminIntegrationsClient({
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex items-center gap-2">
-            <Input value={bioKey || "Click Generate Key"} readOnly className="font-mono text-xs" />
+            <Input
+              value={bioKey || (keyPrefix ? `${keyPrefix}••••••••••••` : "Click Rotate Key")}
+              readOnly
+              className="font-mono text-xs"
+            />
             <Button size="sm" variant="outline" onClick={regenerateKey}>
-              <RefreshCw className="h-3.5 w-3.5" /> Key
+              <RefreshCw className="h-3.5 w-3.5" /> Rotate
             </Button>
           </div>
           <form onSubmit={simulatePunch} className="flex gap-2">

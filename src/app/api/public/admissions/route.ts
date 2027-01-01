@@ -5,16 +5,25 @@ import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { classifyHost, getRequestHost } from "@/lib/host";
 import { sendEmail } from "@/lib/email";
+import { verifyTurnstileToken } from "@/lib/turnstile";
+import { escapeHtml } from "@/lib/security";
+import {
+  cuidOrIdSchema,
+  formatValidationError,
+  phoneInputSchema,
+  readBoundedJsonBody,
+} from "@/lib/validation";
 
 const publicAdmissionSchema = z.object({
-  schoolSlug: z.string().optional(),
-  studentName: z.string().min(2),
-  parentName: z.string().min(2),
-  parentPhone: z.string().min(8),
-  parentEmail: z.string().email().optional().or(z.literal("")),
-  applyingForClassId: z.string().optional(),
-  previousSchool: z.string().optional(),
-  notes: z.string().optional(),
+  schoolSlug: z.string().trim().max(200).optional(),
+  studentName: z.string().trim().min(2).max(100),
+  parentName: z.string().trim().min(2).max(100),
+  parentPhone: phoneInputSchema,
+  parentEmail: z.string().trim().email().max(254).optional().or(z.literal("")),
+  applyingForClassId: cuidOrIdSchema.optional().or(z.literal("")),
+  previousSchool: z.string().trim().max(200).optional(),
+  notes: z.string().trim().max(2000).optional(),
+  turnstileToken: z.string().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -24,10 +33,28 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Too many requests. Please wait a minute." }, { status: 429 });
     }
 
-    const body = await req.json();
-    const parsed = publicAdmissionSchema.safeParse(body);
+    const bodyCheck = await readBoundedJsonBody(req);
+    if (!bodyCheck.ok) return bodyCheck.response;
+    const rawBody = bodyCheck.data;
+
+    const turnstile = await verifyTurnstileToken({
+      token: rawBody.turnstileToken,
+      expectedAction: "admissions",
+      clientIp: ip,
+    });
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { error: turnstile.error ?? "Human verification failed." },
+        { status: 403 }
+      );
+    }
+
+    const parsed = publicAdmissionSchema.safeParse(rawBody);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Please fill in all required fields." }, { status: 400 });
+      return NextResponse.json(
+        { error: formatValidationError(parsed.error) },
+        { status: 400 }
+      );
     }
 
     const d = parsed.data;
@@ -65,29 +92,32 @@ export async function POST(req: NextRequest) {
         schoolId: school.id,
         academicYearId,
         applyingForClassId: classLevelId,
-        studentName: d.studentName.trim(),
+        studentName: d.studentName,
         dob: new Date("2012-01-01"),
         gender: Gender.OTHER,
-        parentName: d.parentName.trim(),
-        parentPhone: d.parentPhone.trim(),
-        parentEmail: d.parentEmail?.trim() || null,
-        previousSchool: d.previousSchool?.trim() || null,
-        address: d.notes?.trim() || null,
+        parentName: d.parentName,
+        parentPhone: d.parentPhone,
+        parentEmail: d.parentEmail || null,
+        previousSchool: d.previousSchool || null,
+        address: d.notes || null,
         status: EnquiryStatus.NEW,
       },
     });
 
-    if (d.parentEmail?.trim()) {
+    if (d.parentEmail) {
       void sendEmail({
-        to: d.parentEmail.trim(),
+        to: d.parentEmail,
         subject: `Admission Enquiry Received — ${school.name}`,
-        html: `<p>Dear <strong>${d.parentName}</strong>,</p><p>Thank you for submitting an admission enquiry for <strong>${d.studentName}</strong> at <strong>${school.name}</strong>.</p><p>Reference ID: <strong>${enquiry.id}</strong>. Our admissions office will contact you shortly.</p>`,
+        html: `<p>Dear <strong>${escapeHtml(d.parentName)}</strong>,</p><p>Thank you for submitting an admission enquiry for <strong>${escapeHtml(d.studentName)}</strong> at <strong>${escapeHtml(school.name)}</strong>.</p><p>Reference ID: <strong>${escapeHtml(enquiry.id)}</strong>. Our admissions office will contact you shortly.</p>`,
       });
     }
 
     return NextResponse.json({ ok: true, enquiryId: enquiry.id }, { status: 201 });
   } catch (err) {
-    console.error("Public admission error:", err);
+    console.error(
+      "Public admission error:",
+      err instanceof Error ? err.message : "unknown_error"
+    );
     return NextResponse.json({ error: "Failed to submit admission enquiry." }, { status: 500 });
   }
 }

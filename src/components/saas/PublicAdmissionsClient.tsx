@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import { CheckCircle2, Send } from "lucide-react";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 
 export function PublicAdmissionsClient({
   schoolName,
@@ -24,6 +25,9 @@ export function PublicAdmissionsClient({
   const [loading, setLoading] = useState(false);
   const [enquiryId, setEnquiryId] = useState("");
   const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const handleTurnstileToken = useCallback((t: string) => setTurnstileToken(t), []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -33,7 +37,7 @@ export function PublicAdmissionsClient({
       const res = await fetch("/api/public/admissions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ schoolSlug, ...form }),
+        body: JSON.stringify({ schoolSlug, ...form, turnstileToken }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -44,6 +48,7 @@ export function PublicAdmissionsClient({
     } catch {
       setError("Network error. Please try again.");
     } finally {
+      setTurnstileReset((n) => n + 1);
       setLoading(false);
     }
   }
@@ -79,6 +84,11 @@ export function PublicAdmissionsClient({
         <input placeholder="Previous School / College (optional)" value={form.previousSchool} onChange={(e) => setForm({ ...form, previousSchool: e.target.value })} className="h-10 rounded-lg border border-slate-200 px-3 text-sm" />
       </div>
       <textarea rows={3} placeholder="Additional notes or questions..." value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="w-full rounded-lg border border-slate-200 p-3 text-sm" />
+      <TurnstileWidget
+        action="admissions"
+        onToken={handleTurnstileToken}
+        resetCounter={turnstileReset}
+      />
       <button type="submit" disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 py-2.5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-60 cursor-pointer">
         <Send className="h-4 w-4" /> {loading ? "Submitting..." : "Submit Admission Enquiry"}
       </button>

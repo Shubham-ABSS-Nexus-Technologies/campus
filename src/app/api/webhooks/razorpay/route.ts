@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import { sendFeeReceiptEmail } from "@/lib/mail";
-import { settlePendingPayments } from "@/lib/payments/settle";
+import { settlePaymentsForOrder } from "@/lib/payments/settle";
 
 export async function POST(req: NextRequest) {
   try {
@@ -35,10 +35,10 @@ export async function POST(req: NextRequest) {
       const paymentId: string | undefined = entity?.id;
 
       if (orderId) {
-        const settledRows = await settlePendingPayments({
+        const settledRows = await settlePaymentsForOrder({
           orderId,
-          paymentId,
-          remarksPrefix: "Settled via Razorpay Webhook",
+          razorpayPaymentId: paymentId,
+          source: "WEBHOOK",
         });
 
         if (settledRows.length > 0) {
@@ -61,9 +61,8 @@ export async function POST(req: NextRequest) {
               entityId: first.id,
               newData: {
                 orderId,
-                paymentId: paymentId ?? null,
+                source: "WEBHOOK",
                 invoiceCount: settledRows.length,
-                totalSettled,
               },
             });
           }
@@ -95,7 +94,10 @@ export async function POST(req: NextRequest) {
               });
             }
           } catch (mailErr) {
-            console.error("Non-blocking Razorpay webhook receipt mail error:", mailErr);
+            console.error(
+              "Non-blocking Razorpay webhook receipt mail error:",
+              mailErr instanceof Error ? mailErr.message : "unknown"
+            );
           }
         }
       }
@@ -103,7 +105,10 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ received: true });
   } catch (err) {
-    console.error("Razorpay webhook error:", err);
+    console.error(
+      "Razorpay webhook error:",
+      err instanceof Error ? err.message : "unknown"
+    );
     return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
   }
 }

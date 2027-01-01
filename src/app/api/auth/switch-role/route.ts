@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { AuditAction } from "@prisma/client";
 import { z } from "zod";
 import { getSession, signSessionToken, SESSION_COOKIE_NAME, type RoleAssignmentClaim } from "@/lib/auth";
-import { resolveBranchSwitchDecision } from "@/lib/branch-access";
-import { recordAuditLog } from "@/lib/audit";
+import { resolveBranchSwitchDecision, type BranchAssignmentLike } from "@/lib/branch-access";
+import { logAudit, recordAuditLog } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
 import { getRequestHost, getRequestProto } from "@/lib/host";
@@ -48,15 +49,50 @@ export async function POST(req: NextRequest) {
       school: { select: { id: true, name: true, slug: true, organizationId: true, isActive: true } },
       roleAssignments: {
         where: { roleDef: { isEnabled: true } },
-        include: { roleDef: true },
+        include: {
+          roleDef: true,
+          school: { select: { id: true, name: true, organizationId: true, isActive: true } },
+        },
         orderBy: { isPrimary: "desc" },
       },
     },
   });
 
-  if (!user || !user.isActive || (user.school && !user.school.isActive)) {
+  if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const currentSchoolId = session.schoolId ?? user.schoolId;
+
+  if (!user.isActive || (user.school && !user.school.isActive)) {
+    if (requestedBranchId) {
+      await logAudit({
+        schoolId: currentSchoolId ?? user.schoolId ?? null,
+        userId: user.id,
+        action: AuditAction.OVERRIDE,
+        entityType: "SWITCH_BRANCH_DENIED",
+        entityId: user.id,
+        newData: {
+          action: "SWITCH_BRANCH_DENIED",
+          userId: user.id,
+          targetBranchId: requestedBranchId,
+        },
+      });
+    }
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const decisionAssignments: BranchAssignmentLike[] = user.roleAssignments.map((a) => ({
+    roleCode: a.roleDef.code,
+    displayName: a.roleDef.displayName,
+    scope: a.roleDef.scope,
+    schoolId: a.schoolId,
+    branchId: a.branchId ?? a.schoolId ?? user.schoolId,
+    organizationId: a.school?.organizationId ?? user.school?.organizationId ?? null,
+    permissions: a.roleDef.permissions.filter(
+      (p) => !(a.roleDef.code === "CENTRAL_ADMIN" && p === "roles.configure")
+    ),
+  }));
 
   const liveAssignments: RoleAssignmentClaim[] = user.roleAssignments.map((a) => ({
     roleCode: a.roleDef.code,
@@ -64,23 +100,22 @@ export async function POST(req: NextRequest) {
     scope: a.roleDef.scope,
     schoolId: a.schoolId,
     branchId: a.branchId ?? a.schoolId ?? user.schoolId,
-    branchName: user.school?.name ?? null,
+    branchName: a.school?.name ?? user.school?.name ?? null,
     permissions: a.roleDef.permissions.filter(
       (p) => !(a.roleDef.code === "CENTRAL_ADMIN" && p === "roles.configure")
     ),
   }));
 
-  const currentSchoolId = session.schoolId ?? user.schoolId;
-  const targetBranch =
-    requestedBranchId && requestedBranchId !== currentSchoolId
-      ? await prisma.school.findUnique({
-          where: { id: requestedBranchId },
-          select: { id: true, name: true, slug: true, organizationId: true, isActive: true },
-        })
-      : null;
+  const targetBranch = requestedBranchId
+    ? await prisma.school.findUnique({
+        where: { id: requestedBranchId },
+        select: { id: true, name: true, slug: true, organizationId: true, isActive: true },
+      })
+    : null;
 
   const decision = resolveBranchSwitchDecision({
     userRole: user.role,
+    userIsActive: user.isActive,
     homeSchoolId: user.schoolId,
     userOrgId: user.school?.organizationId ?? null,
     currentSchoolId,
@@ -88,10 +123,22 @@ export async function POST(req: NextRequest) {
     targetBranch,
     requestedBranchId,
     requestedRoleCode,
-    assignments: liveAssignments,
+    assignments: decisionAssignments,
   });
 
   if (!decision.ok) {
+    await logAudit({
+      schoolId: currentSchoolId ?? user.schoolId ?? null,
+      userId: user.id,
+      action: AuditAction.OVERRIDE,
+      entityType: "SWITCH_BRANCH_DENIED",
+      entityId: user.id,
+      newData: {
+        action: "SWITCH_BRANCH_DENIED",
+        userId: user.id,
+        targetBranchId: requestedBranchId ?? null,
+      },
+    });
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -128,25 +175,6 @@ export async function POST(req: NextRequest) {
     assignments: liveAssignments,
   });
 
-  if (nextSchoolId) {
-    await recordAuditLog({
-      schoolId: nextSchoolId,
-      userId: user.id,
-      action: "UPDATE",
-      entityType: "BRANCH_ROLE_SWITCH",
-      entityId: user.id,
-      previousData: {
-        schoolId: currentSchoolId,
-        activeRoleCode: session.activeRoleCode ?? user.role,
-      },
-      newData: {
-        schoolId: nextSchoolId,
-        activeRoleCode: decision.nextRoleCode,
-        permissions: decision.nextPermissions,
-      },
-    });
-  }
-
   const redirectTo = ROLE_CODE_HOME[decision.nextRoleCode] ?? ROLE_HOME_ROUTE[user.role];
   const host = getRequestHost(req.headers);
   const response = NextResponse.json({ redirectTo });
@@ -157,6 +185,26 @@ export async function POST(req: NextRequest) {
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
   });
+
+  // Switch performs no DB mutations; log after setting the cookie so audit failures never break switching.
+  if (nextSchoolId) {
+    try {
+      await recordAuditLog({
+        schoolId: nextSchoolId,
+        userId: user.id,
+        action: AuditAction.UPDATE,
+        entityType: "SESSION",
+        entityId: user.id,
+        newData: {
+          action: "SWITCH_BRANCH",
+          fromSchoolId: currentSchoolId ?? null,
+          toSchoolId: nextSchoolId,
+        },
+      });
+    } catch {
+      // Best-effort audit logging must not break an authenticated session switch.
+    }
+  }
 
   return response;
 }

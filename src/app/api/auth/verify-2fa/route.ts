@@ -100,6 +100,7 @@ export async function POST(req: NextRequest) {
             data: {
               loginOtpHash: null,
               loginOtpExpiresAt: null,
+              loginOtpAttempts: 0,
             },
           });
         }
@@ -109,6 +110,7 @@ export async function POST(req: NextRequest) {
           data: {
             loginOtpHash: null,
             loginOtpExpiresAt: null,
+            loginOtpAttempts: 0,
           },
         });
       }

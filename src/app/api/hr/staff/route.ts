@@ -273,7 +273,7 @@ export async function PATCH(req: NextRequest) {
         where: { id: body.userId, schoolId },
         data: {
           isActive: nextActive,
-          ...(nextActive ? {} : { tokenVersion: { increment: 1 } }),
+          tokenVersion: { increment: 1 },
         },
       });
       return NextResponse.json({ ok: true });

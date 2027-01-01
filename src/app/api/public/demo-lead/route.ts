@@ -5,19 +5,21 @@ import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendDemoLeadEmails } from "@/lib/mail";
 import { verifyTurnstileToken } from "@/lib/turnstile";
+import { formatValidationError, readBoundedJsonBody } from "@/lib/validation";
 
 const demoLeadSchema = z.object({
-  schoolName: z.string().trim().min(2, "Please enter your school name.").max(150),
-  contactName: z.string().trim().min(2, "Please enter your full name.").max(100),
-  designation: z.string().trim().max(100).optional().default("Principal / Director"),
+  schoolName: z.string().trim().min(2).max(200),
+  contactName: z.string().trim().min(2).max(100),
+  designation: z.string().trim().max(200).optional().default("Principal / Director"),
   phone: z
     .string()
     .trim()
-    .max(20, "Please enter a valid mobile number.")
-    .transform((v) => v.replace(/[\s\-+]/g, "").replace(/^91(?=\d{10}$)/, ""))
-    .refine((v) => /^\d{6,15}$/.test(v), "Please enter a valid mobile number."),
-  email: z.string().trim().max(254).email("Please enter a valid official email.").optional().or(z.literal("")),
-  city: z.string().trim().max(100).optional().default("India"),
+    .max(20)
+    .refine((v) => /^[0-9+\-\s().]+$/.test(v), "Invalid phone number")
+    .transform((v) => v.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, ""))
+    .refine((v) => /^\d{8,15}$/.test(v), "Invalid phone number"),
+  email: z.string().trim().max(254).email().optional().or(z.literal("")),
+  city: z.string().trim().max(200).optional().default("India"),
   board: z.nativeEnum(BoardType).optional().default(BoardType.CBSE),
   studentCount: z.coerce.number().int().min(1).max(100_000).default(500),
   turnstileToken: z.string().optional(),
@@ -26,13 +28,16 @@ const demoLeadSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req.headers);
-    if (!(await checkDistributedRateLimit(`public-lead:${ip}`, 10, 60_000)).allowed) {
+    if (!(await checkDistributedRateLimit(`public-demo-lead:${ip}`, 10, 60_000)).allowed) {
       return NextResponse.json({ error: "Too many requests. Please wait a minute." }, { status: 429 });
     }
 
-    const rawBody = await req.json().catch(() => null);
+    const bodyCheck = await readBoundedJsonBody(req);
+    if (!bodyCheck.ok) return bodyCheck.response;
+    const rawBody = bodyCheck.data;
+
     const turnstile = await verifyTurnstileToken({
-      token: rawBody?.turnstileToken,
+      token: rawBody.turnstileToken,
       expectedAction: "demo-lead",
       clientIp: ip,
     });
@@ -45,8 +50,10 @@ export async function POST(req: NextRequest) {
 
     const parsed = demoLeadSchema.safeParse(rawBody);
     if (!parsed.success) {
-      const firstIssue = parsed.error.issues[0]?.message ?? "Please complete all required fields.";
-      return NextResponse.json({ error: firstIssue }, { status: 400 });
+      return NextResponse.json(
+        { error: formatValidationError(parsed.error) },
+        { status: 400 }
+      );
     }
 
     const d = parsed.data;
@@ -81,12 +88,18 @@ export async function POST(req: NextRequest) {
         studentCount: lead.studentCount,
       });
     } catch (mailErr) {
-      console.error("Non-blocking public demo-lead mail error:", mailErr);
+      console.error(
+        "Non-blocking public demo-lead mail error:",
+        mailErr instanceof Error ? mailErr.message : "unknown_error"
+      );
     }
 
     return NextResponse.json({ ok: true, id: lead.id }, { status: 201 });
   } catch (err) {
-    console.error("public demo-lead POST error:", err);
+    console.error(
+      "public demo-lead POST error:",
+      err instanceof Error ? err.message : "unknown_error"
+    );
     return NextResponse.json({ error: "Failed to submit demo request" }, { status: 500 });
   }
 }

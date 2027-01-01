@@ -21,13 +21,14 @@ export interface ParentOwnershipDeniedResult {
 export async function assertParentOwnsStudent(
   schoolId: string,
   parentUserId: string,
-  studentId: string
+  studentId: string,
+  db: Pick<typeof prisma, "parentProfile"> = prisma
 ): Promise<ParentOwnershipCheckResult | ParentOwnershipDeniedResult> {
   if (!schoolId || !parentUserId || !studentId) {
     return { ok: false, status: 403, error: "Forbidden" };
   }
 
-  const parent = await prisma.parentProfile.findFirst({
+  const parent = await db.parentProfile.findFirst({
     where: { schoolId, userId: parentUserId },
     select: {
       id: true,

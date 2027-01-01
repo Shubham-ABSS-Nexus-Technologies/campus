@@ -127,7 +127,10 @@ export async function PATCH(req: NextRequest) {
 
     await prisma.user.updateMany({
       where: { id: userId, schoolId, role: Role.PARENT },
-      data: { isActive: Boolean(isActive) },
+      data: {
+        isActive: Boolean(isActive),
+        tokenVersion: { increment: 1 },
+      },
     });
 
     return NextResponse.json({ ok: true });

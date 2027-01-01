@@ -20,58 +20,68 @@ export async function PATCH(req: NextRequest) {
 
     if (body.action === "APPLY_PRESET") {
       const mode: string = body.preset;
-      const allRoles = await prisma.roleDefinition.findMany({ where: { schoolId } });
+      await prisma.$transaction(async (tx) => {
+        const allRoles = await tx.roleDefinition.findMany({ where: { schoolId } });
 
-      for (const r of allRoles) {
-        let enabled = true;
-        if (mode === "SMALL_SCHOOL") enabled = SMALL_SCHOOL_CODES.includes(r.code);
-        else if (mode === "STANDARD_CBSE") enabled = STANDARD_CBSE_CODES.includes(r.code);
-        await prisma.roleDefinition.update({
-          where: { id: r.id },
-          data: { isEnabled: enabled },
+        for (const r of allRoles) {
+          let enabled = true;
+          if (mode === "SMALL_SCHOOL") enabled = SMALL_SCHOOL_CODES.includes(r.code);
+          else if (mode === "STANDARD_CBSE") enabled = STANDARD_CBSE_CODES.includes(r.code);
+          await tx.roleDefinition.update({
+            where: { id: r.id },
+            data: { isEnabled: enabled },
+          });
+        }
+
+        await tx.user.updateMany({
+          where: { schoolId },
+          data: { tokenVersion: { increment: 1 } },
         });
-      }
 
-      await prisma.user.updateMany({
-        where: { schoolId },
-        data: { tokenVersion: { increment: 1 } },
-      });
-
-      await recordAuditLog({
-        schoolId,
-        userId: session.userId,
-        action: "UPDATE",
-        entityType: "ROLE_PRESET_APPLIED",
-        entityId: schoolId,
-        newData: { preset: mode },
+        await recordAuditLog({
+          tx,
+          schoolId,
+          userId: session.userId,
+          action: "UPDATE",
+          entityType: "ROLE_PRESET_APPLIED",
+          entityId: schoolId,
+          newData: { preset: mode },
+        });
       });
       return NextResponse.json({ ok: true });
     }
 
     if (body.action === "UPDATE_ROLE") {
       const roleDefId = String(body.roleDefId ?? "");
-      const updated = await prisma.roleDefinition.updateMany({
-        where: { id: roleDefId, schoolId },
-        data: {
-          ...(typeof body.isEnabled === "boolean" ? { isEnabled: body.isEnabled } : {}),
-          ...(Array.isArray(body.permissions) ? { permissions: body.permissions } : {}),
-        },
+      const updated = await prisma.$transaction(async (tx) => {
+        const res = await tx.roleDefinition.updateMany({
+          where: { id: roleDefId, schoolId },
+          data: {
+            ...(typeof body.isEnabled === "boolean" ? { isEnabled: body.isEnabled } : {}),
+            ...(Array.isArray(body.permissions) ? { permissions: body.permissions } : {}),
+          },
+        });
+        if (res.count === 0) {
+          return res;
+        }
+        await tx.user.updateMany({
+          where: { schoolId, roleAssignments: { some: { roleDefId } } },
+          data: { tokenVersion: { increment: 1 } },
+        });
+        await recordAuditLog({
+          tx,
+          schoolId,
+          userId: session.userId,
+          action: "UPDATE",
+          entityType: "ROLE_DEFINITION",
+          entityId: roleDefId,
+          newData: { isEnabled: body.isEnabled, permissions: body.permissions },
+        });
+        return res;
       });
       if (updated.count === 0) {
         return NextResponse.json({ error: "Role definition not found in this school." }, { status: 404 });
       }
-      await prisma.user.updateMany({
-        where: { schoolId, roleAssignments: { some: { roleDefId } } },
-        data: { tokenVersion: { increment: 1 } },
-      });
-      await recordAuditLog({
-        schoolId,
-        userId: session.userId,
-        action: "UPDATE",
-        entityType: "ROLE_DEFINITION",
-        entityId: roleDefId,
-        newData: { isEnabled: body.isEnabled, permissions: body.permissions },
-      });
       return NextResponse.json({ updated });
     }
 

@@ -35,14 +35,17 @@ function getSamples(): LatencySample[] {
 }
 
 export function createRequestId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID().slice(0, 12);
+  let suffix = "00000000";
+  try {
+    if (typeof globalThis.crypto?.getRandomValues === "function") {
+      const bytes = new Uint8Array(4);
+      globalThis.crypto.getRandomValues(bytes);
+      suffix = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+  } catch {
+    // Keep non-throwing fallback if Web Crypto is unavailable
   }
-  const bytes = new Uint8Array(4);
-  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
-    crypto.getRandomValues(bytes);
-  }
-  return `${Date.now().toString(36)}-${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  return `${Date.now().toString(36)}-${suffix}`;
 }
 
 export function writeStructuredLog(level: LogLevel, fields: StructuredLogFields): void {

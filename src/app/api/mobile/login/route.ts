@@ -6,6 +6,14 @@ import { signSessionToken, signShortLivedToken, type RoleAssignmentClaim } from 
 import { ROLE_HOME_ROUTE } from "@/lib/rbac";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { buildAuthUserWhere } from "@/lib/user-uniqueness";
+import { verifyTurnstileToken } from "@/lib/turnstile";
+import {
+  assertNotLocked,
+  getMobileAccountRateLimitKey,
+  recordFailedLogin,
+  recordLockedLoginAttempt,
+  recordSuccessfulLogin,
+} from "@/lib/account-lockout";
 
 const mobileLoginSchema = z.object({
   email: z.string().email(),
@@ -46,12 +54,36 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    const turnstile = await verifyTurnstileToken({
+      token: body?.turnstileToken,
+      expectedAction: "login",
+      clientIp: ip,
+    });
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { error: turnstile.error ?? "Human verification failed." },
+        { status: 403 }
+      );
+    }
+
     const parsed = mobileLoginSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: "Please enter a valid email and password." },
         { status: 400 }
+      );
+    }
+
+    const acctRl = await checkDistributedRateLimit(
+      getMobileAccountRateLimitKey(parsed.data.email),
+      10,
+      15 * 60_000
+    );
+    if (!acctRl.allowed) {
+      return NextResponse.json(
+        { error: "Too many login attempts for this account. Please try again later." },
+        { status: 429 }
       );
     }
 
@@ -66,8 +98,14 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    if (!user || !user.isActive) {
-      return NextResponse.json({ error: "Invalid credentials." }, { status: 401 });
+    if (!user) {
+      return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
+    }
+    if (!user.isActive) {
+      return NextResponse.json(
+        { error: "Account inactive. Please contact your administrator." },
+        { status: 403 }
+      );
     }
 
     if (user.role === "SUPER_ADMIN") {
@@ -77,9 +115,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const ua = req.headers.get("user-agent")?.slice(0, 200) ?? null;
+    const lockCheck = assertNotLocked(user);
+    if (lockCheck.locked) {
+      await recordLockedLoginAttempt(user, { ip, userAgent: ua });
+      return NextResponse.json({ error: lockCheck.error }, { status: lockCheck.status });
+    }
+
     const valid = await verifyPassword(parsed.data.password, user.passwordHash);
     if (!valid) {
-      return NextResponse.json({ error: "Invalid credentials." }, { status: 401 });
+      const failed = await recordFailedLogin(user, { ip, userAgent: ua });
+      return NextResponse.json({ error: failed.error }, { status: failed.status });
     }
 
     if (tenantSlug && user.school?.slug !== tenantSlug) {
@@ -96,11 +142,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (user.twoFactorEnabled) {
+      return NextResponse.json(
+        { error: "Two-factor authentication required.", code: "TWO_FACTOR_REQUIRED" },
+        { status: 403 }
+      );
+    }
+
     if (user.mustChangePassword) {
       const changeToken = await signShortLivedToken(
         { userId: user.id, purpose: "password_change_required" },
         "15m"
       );
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginAttempts: 0, lockedUntil: null },
+      });
       return NextResponse.json({
         mustChangePassword: true,
         token: changeToken,
@@ -108,10 +165,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
-    });
+    await recordSuccessfulLogin(user, { ip, userAgent: ua });
 
     const assignments: RoleAssignmentClaim[] = user.roleAssignments
       .filter((a) => a.roleDef.isEnabled)
@@ -178,7 +232,7 @@ export async function POST(req: NextRequest) {
       homeRoute,
     });
   } catch (err) {
-    console.error("Mobile login error:", err);
+    console.error("Mobile login error:", err instanceof Error ? err.message : "unknown_error");
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

@@ -7,7 +7,7 @@ import { assertTenantId, prisma } from "@/lib/prisma";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { recordAuditLog } from "@/lib/audit";
 import { sendFeeReceiptEmail } from "@/lib/mail";
-import { settlePendingPayments } from "@/lib/payments/settle";
+import { settlePaymentsForOrder } from "@/lib/payments/settle";
 
 export async function POST(req: NextRequest) {
   try {
@@ -112,12 +112,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ payment: intentRows[0], payments: intentRows, alreadySettled: true });
     }
 
-    const settledList = await settlePendingPayments({
+    const settledList = await settlePaymentsForOrder({
       orderId,
-      paymentId,
+      razorpayPaymentId: paymentId,
+      source: "VERIFY",
       schoolId,
       invoiceIds: targetIds.length > 0 ? targetIds : undefined,
-      remarksPrefix: "Razorpay Verified",
     });
 
     if (settledList.length === 0) {
@@ -140,9 +140,9 @@ export async function POST(req: NextRequest) {
       entityType: "FEE_PAYMENT_RAZORPAY",
       entityId: settledList[0].id,
       newData: {
-        receiptNumbers: settledList.map((s) => s.receiptNumber),
-        amount: totalPaid,
-        razorpay_payment_id: paymentId,
+        orderId,
+        source: "VERIFY",
+        invoiceCount: settledList.length,
       },
     });
 
@@ -171,12 +171,18 @@ export async function POST(req: NextRequest) {
         });
       }
     } catch (mailErr) {
-      console.error("Non-blocking Razorpay receipt mail error:", mailErr);
+      console.error(
+        "Non-blocking Razorpay receipt mail error:",
+        mailErr instanceof Error ? mailErr.message : "unknown"
+      );
     }
 
     return NextResponse.json({ payment: settledList[0], payments: settledList });
   } catch (err) {
-    console.error("Razorpay verify error:", err);
+    console.error(
+      "Razorpay verify error:",
+      err instanceof Error ? err.message : "unknown"
+    );
     return NextResponse.json({ error: "Verification failed" }, { status: 500 });
   }
 }

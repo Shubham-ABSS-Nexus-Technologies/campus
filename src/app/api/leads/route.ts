@@ -12,6 +12,7 @@ import { getRequestHost } from "@/lib/host";
 import { provisionSchoolDefaults } from "@/lib/school-defaults";
 import { recordAuditLog } from "@/lib/audit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
+import { randomHex } from "@/lib/random";
 import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const leadSchema = z.object({
@@ -130,7 +131,7 @@ export async function PATCH(req: NextRequest) {
               .toLowerCase()
               .replace(/[^a-z0-9]+/g, "-")
               .replace(/^-|-$/g, "")
-              .slice(0, 22) || "school"}-${crypto.randomBytes(2).toString("hex").slice(0, 3)}`;
+              .slice(0, 22) || "school"}-${randomHex(2).slice(0, 3)}`;
 
       let slug = rawSlugInput.replace(/[^a-z0-9-]/g, "").replace(/^-|-$/g, "");
       if (slug.length < 2) {

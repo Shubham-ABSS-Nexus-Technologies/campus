@@ -4,6 +4,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { generateTempPassword } from "@/lib/temp-password";
+import { encryptField } from "@/lib/crypto";
+import { recordAuditLog } from "@/lib/audit";
 import { getPlanPreset } from "@/lib/plan-limits";
 import { requireAuth } from "@/lib/auth";
 import { buildSubdomainUrl, isReservedSubdomain } from "@/lib/tenant";
@@ -29,7 +31,7 @@ const onboardSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    await requireAuth([Role.SUPER_ADMIN]);
+    const session = await requireAuth([Role.SUPER_ADMIN]);
     const body = await req.json();
     const parsed = onboardSchema.safeParse(body);
     if (!parsed.success) {
@@ -59,7 +61,10 @@ export async function POST(req: NextRequest) {
     const passwordHash = await hashPassword(tempPassword);
     const preset = getPlanPreset(d.subscriptionPlan, d.institutionType);
 
-    const school = await prisma.$transaction(async (tx) => {
+    const portalPlaceholderSlug = slug;
+    const portalUrl = buildSubdomainUrl(portalPlaceholderSlug, "/login", getRequestHost(req.headers));
+
+    const { school, revealId } = await prisma.$transaction(async (tx) => {
       const created = await tx.school.create({
         data: {
           name: d.name.trim(),
@@ -92,6 +97,7 @@ export async function POST(req: NextRequest) {
           email: adminEmail,
           passwordHash,
           role: Role.SCHOOL_ADMIN,
+          mustChangePassword: true,
         },
       });
 
@@ -104,10 +110,43 @@ export async function POST(req: NextRequest) {
       });
 
       await provisionSchoolDefaults(tx, created.id);
-      return created;
+
+      let batchId: string | null = null;
+      const encryptedPayload = encryptField(
+        JSON.stringify({
+          schoolName: created.name,
+          portalUrl,
+          adminEmail,
+          adminPassword: tempPassword,
+        })
+      );
+      if (encryptedPayload) {
+        const batch = await tx.importCredentialBatch.create({
+          data: {
+            schoolId: created.id,
+            createdByUserId: session.userId,
+            importType: "SCHOOL_ONBOARDING",
+            encryptedPayload,
+            expiresAt: new Date(Date.now() + 15 * 60_000),
+          },
+          select: { id: true },
+        });
+        batchId = batch.id;
+      }
+
+      await recordAuditLog({
+        tx,
+        schoolId: created.id,
+        userId: session.userId,
+        action: "CREATE",
+        entityType: "SCHOOL_ONBOARDED",
+        entityId: created.id,
+        newData: { slug: created.slug, subscriptionPlan: created.subscriptionPlan },
+      });
+
+      return { school: created, revealId: batchId };
     });
 
-    const portalUrl = buildSubdomainUrl(school.slug, "/login", getRequestHost(req.headers));
     let emailSent = false;
     try {
       const mailRes = await sendTenantWelcomeEmail({
@@ -119,7 +158,10 @@ export async function POST(req: NextRequest) {
       });
       emailSent = mailRes.ok && !mailRes.skipped;
     } catch (mailErr) {
-      console.error("Non-blocking onboard welcome email error:", mailErr);
+      console.error(
+        "Non-blocking onboard welcome email error:",
+        mailErr instanceof Error ? mailErr.message : "unknown_error"
+      );
     }
 
     return NextResponse.json(
@@ -127,9 +169,10 @@ export async function POST(req: NextRequest) {
         school,
         emailSent,
         credentials: {
+          schoolName: school.name,
           portalUrl,
           email: adminEmail,
-          tempPassword,
+          ...(revealId ? { revealId } : {}),
         },
       },
       { status: 201 }

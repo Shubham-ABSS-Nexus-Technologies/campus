@@ -8,17 +8,17 @@ import { checkDistributedRateLimit } from "@/lib/rate-limit";
 
 const securityToggleSchema = z.object({
   twoFactorEnabled: z.boolean(),
-  password: z.string().min(1, "Password is required"),
+  password: z.string().min(1).max(128),
 });
 
 export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth();
 
-    const rl = await checkDistributedRateLimit(`profile-sec:${session.userId}`, 10, 60_000);
+    const rl = await checkDistributedRateLimit(`2fa-toggle:${session.userId}`, 5, 15 * 60_000);
     if (!rl.allowed) {
       return NextResponse.json(
-        { error: "Too many security update attempts. Please wait a minute." },
+        { error: "Too many security update attempts. Please wait 15 minutes." },
         { status: 429 }
       );
     }
@@ -26,10 +26,7 @@ export async function POST(req: NextRequest) {
     const rawBody = await req.json().catch(() => null);
     const parsed = securityToggleSchema.safeParse(rawBody);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Valid twoFactorEnabled flag and current password are required." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid request." }, { status: 400 });
     }
 
     const user = await prisma.user.findUnique({
@@ -48,26 +45,30 @@ export async function POST(req: NextRequest) {
 
     const validPassword = await verifyPassword(parsed.data.password, user.passwordHash);
     if (!validPassword) {
-      return NextResponse.json({ error: "Invalid credentials." }, { status: 403 });
+      return NextResponse.json({ error: "Password is incorrect." }, { status: 403 });
     }
 
-    const nextEnabled = Boolean(parsed.data.twoFactorEnabled);
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { twoFactorEnabled: nextEnabled },
-    });
+    const nextEnabled = parsed.data.twoFactorEnabled;
+    if (user.twoFactorEnabled === nextEnabled) {
+      return NextResponse.json({ ok: true, twoFactorEnabled: nextEnabled });
+    }
 
-    if (user.schoolId) {
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { twoFactorEnabled: nextEnabled },
+      });
+
       await recordAuditLog({
-        schoolId: user.schoolId,
+        tx,
+        schoolId: user.schoolId ?? null,
         userId: user.id,
         action: "UPDATE",
-        entityType: "USER_TWO_FACTOR_TOGGLED",
+        entityType: "USER_2FA",
         entityId: user.id,
-        previousData: { twoFactorEnabled: user.twoFactorEnabled },
-        newData: { twoFactorEnabled: nextEnabled },
+        newData: { enabled: nextEnabled },
       });
-    }
+    });
 
     return NextResponse.json({ ok: true, twoFactorEnabled: nextEnabled });
   } catch (err) {

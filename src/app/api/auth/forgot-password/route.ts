@@ -190,13 +190,13 @@ export async function POST(req: NextRequest) {
           if (updated.resetOtpAttempts >= OTP_MAX_ATTEMPTS) {
             await prisma.user.update({
               where: { id: user.id },
-              data: { resetOtpHash: null, resetOtpExpiresAt: null },
+              data: { resetOtpHash: null, resetOtpExpiresAt: null, resetOtpAttempts: 0 },
             });
           }
         } else if (otpCheck.shouldInvalidate) {
           await prisma.user.update({
             where: { id: user.id },
-            data: { resetOtpHash: null, resetOtpExpiresAt: null },
+            data: { resetOtpHash: null, resetOtpExpiresAt: null, resetOtpAttempts: 0 },
           });
         }
         return NextResponse.json({ error: otpCheck.error }, { status: 400 });

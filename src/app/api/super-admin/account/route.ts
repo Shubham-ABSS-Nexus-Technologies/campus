@@ -65,7 +65,7 @@ export async function PATCH(req: NextRequest) {
         where: { id: targetId },
         data: {
           isActive: nextActive,
-          ...(nextActive ? {} : { tokenVersion: { increment: 1 } }),
+          tokenVersion: { increment: 1 },
         },
         select: { id: true, name: true, email: true, isActive: true },
       });

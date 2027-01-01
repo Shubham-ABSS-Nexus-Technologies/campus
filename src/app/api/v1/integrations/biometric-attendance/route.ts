@@ -1,6 +1,6 @@
-import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { AttendanceStatus } from "@prisma/client";
+import { hashBiometricApiKey, verifyBiometricApiKey } from "@/lib/biometric-key";
 import { prisma } from "@/lib/prisma";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -18,12 +18,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid API key" }, { status: 401 });
     }
 
-    const keyHash = crypto.createHash("sha256").update(rawKey).digest("hex");
+    const keyHash = hashBiometricApiKey(rawKey);
     const apiKey = await prisma.schoolApiKey.findFirst({
       where: { keyHash, isActive: true },
-      select: { id: true, schoolId: true },
+      select: { id: true, schoolId: true, keyHash: true },
     });
-    if (!apiKey) {
+    if (!apiKey || !verifyBiometricApiKey(rawKey, apiKey.keyHash)) {
       return NextResponse.json({ error: "API key not found or revoked" }, { status: 401 });
     }
 

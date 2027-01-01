@@ -10,7 +10,7 @@ import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const createPassSchema = z.object({
   type: z.enum(["EARLY_LEAVE", "VISITOR", "HOSTEL_OUTPASS"]).optional().default("EARLY_LEAVE"),
-  studentId: z.string().optional(),
+  studentId: z.string().trim().max(64).optional(),
   visitorName: z.string().optional(),
   visitorPhone: z.string().optional(),
   purpose: z.string().min(3),
