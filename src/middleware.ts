@@ -61,13 +61,12 @@ export async function middleware(request: NextRequest) {
   const token = bearerToken || request.cookies.get(SESSION_COOKIE_NAME)?.value;
   const session = token ? await verifySessionToken(token) : null;
 
-  // On localhost / workers.dev, if already authenticated as SUPER_ADMIN and hitting super-admin routes,
+  // On localhost, if already authenticated as SUPER_ADMIN and hitting super-admin routes,
   // treat as PLATFORM_ADMIN so ?mode=admin login transitions cleanly into /super-admin.
   let zone: HostZone = classification.zone;
   const isLocalOrPreview =
     classification.hostname === "localhost" ||
-    classification.hostname === "127.0.0.1" ||
-    classification.hostname.endsWith(".workers.dev");
+    classification.hostname === "127.0.0.1";
   if (
     zone === "ROOT_MARKETING" &&
     isLocalOrPreview &&

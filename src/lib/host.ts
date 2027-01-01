@@ -119,10 +119,7 @@ export function classifyHost(
   const appDomain = getAppDomain();
   const adminSubdomain = getAdminSubdomain();
 
-  if (
-    modeParam === "admin" &&
-    (hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".workers.dev"))
-  ) {
+  if (modeParam === "admin" && (hostname === "localhost" || hostname === "127.0.0.1")) {
     return { zone: "PLATFORM_ADMIN", tenantSlug: null, hostname };
   }
 
@@ -162,7 +159,7 @@ export function classifyHost(
     return { zone: "SCHOOL_TENANT", tenantSlug: sub, saasSubdomain: null, hostname };
   }
 
-  if (hostname && !hostname.endsWith(".workers.dev")) {
+  if (hostname) {
     return { zone: "SCHOOL_TENANT", tenantSlug: null, customDomain: hostname, hostname };
   }
 

@@ -1,19 +1,7 @@
-import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { getAppDomain } from "./host";
 
 function getTurnstileSecret(): string | undefined {
-  let raw = process.env.TURNSTILE_SECRET;
-  if (!raw) {
-    try {
-      const ctx = getCloudflareContext();
-      const envRecord = ctx?.env as unknown as Record<string, unknown> | undefined;
-      if (envRecord?.TURNSTILE_SECRET) {
-        raw = String(envRecord.TURNSTILE_SECRET);
-      }
-    } catch {
-      // Not in Cloudflare Worker context
-    }
-  }
+  const raw = process.env.TURNSTILE_SECRET;
   const cleaned = raw?.trim().replace(/^["']|["']$/g, "").trim();
   return cleaned || undefined;
 }
