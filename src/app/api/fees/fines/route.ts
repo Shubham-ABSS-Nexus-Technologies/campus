@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { assertBranchPermission } from "@/lib/branch-access";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
+import { runTransactionWithInvoiceNumber } from "@/lib/fee/invoice-number";
 
 const imposeFineSchema = z.object({
   studentId: z.string().min(1),
@@ -52,35 +53,38 @@ export async function POST(req: NextRequest) {
       create: { schoolId, name: "Fine & Penalty", description: "Late fee, rule-break, library or damage fine", isOptional: true },
     });
 
-    const count = await prisma.feeInvoice.count({ where: { schoolId } });
-    const invoiceNumber = `FINE-${new Date().getFullYear()}-${String(count + 1).padStart(5, "0")}`;
-
-    const invoice = await prisma.feeInvoice.create({
-      data: {
-        schoolId,
-        academicYearId: student.academicYearId,
-        studentId: student.id,
-        invoiceNumber,
-        title: `${d.fineCategory} — ${d.reason}`,
-        dueDate: d.dueDate ? new Date(d.dueDate) : new Date(),
-        baseAmount: d.amount,
-        discountAmount: 0,
-        lateFeeAmount: d.amount,
-        totalAmount: d.amount,
-        status: InvoiceStatus.PENDING,
-        items: {
-          create: {
+    const invoice = await runTransactionWithInvoiceNumber(
+      prisma,
+      schoolId,
+      (tx, invoiceNumber) =>
+        tx.feeInvoice.create({
+          data: {
             schoolId,
-            feeHeadId: fineHead.id,
-            amount: d.amount,
+            academicYearId: student.academicYearId,
+            studentId: student.id,
+            invoiceNumber,
+            title: `${d.fineCategory} — ${d.reason}`,
+            dueDate: d.dueDate ? new Date(d.dueDate) : new Date(),
+            baseAmount: d.amount,
+            discountAmount: 0,
+            lateFeeAmount: d.amount,
+            totalAmount: d.amount,
+            status: InvoiceStatus.PENDING,
+            items: {
+              create: {
+                schoolId,
+                feeHeadId: fineHead.id,
+                amount: d.amount,
+              },
+            },
           },
-        },
-      },
-      include: {
-        student: { include: { section: { include: { classLevel: true } } } },
-        items: { include: { feeHead: true } },
-      },
-    });
+          include: {
+            student: { include: { section: { include: { classLevel: true } } } },
+            items: { include: { feeHead: true } },
+          },
+        }),
+      { prefix: "FINE" }
+    );
 
     await recordAuditLog({
       schoolId,

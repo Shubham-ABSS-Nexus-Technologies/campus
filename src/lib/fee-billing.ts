@@ -2,6 +2,12 @@ import { FeeFrequency, InvoiceStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import { listAcademicYearMonths, toMonthKey } from "@/lib/fee-schedule";
+import {
+  formatInvoiceNumber,
+  nextInvoiceSequence,
+  runTransactionWithInvoiceNumber,
+  withInvoiceNumberRetry,
+} from "@/lib/fee/invoice-number";
 
 const ANNUAL_MULTIPLIER: Record<FeeFrequency, number> = {
   MONTHLY: 12,
@@ -141,31 +147,30 @@ export async function createFullYearInvoiceForStudent(
   discountAmount = Math.min(baseAmount, Math.round(discountAmount * 100) / 100);
   const totalAmount = Math.max(0, Math.round((baseAmount - discountAmount) * 100) / 100);
 
-  const count = await prisma.feeInvoice.count({ where: { schoolId } });
-  const invoiceNumber = `INV-${new Date().getFullYear()}-${String(count + 1).padStart(5, "0")}`;
-
-  const invoice = await prisma.feeInvoice.create({
-    data: {
-      schoolId,
-      academicYearId: student.academicYearId,
-      studentId: student.id,
-      invoiceNumber,
-      title,
-      dueDate: options?.dueDate ?? new Date(Date.now() + 15 * 86400000),
-      baseAmount,
-      discountAmount,
-      totalAmount,
-      status: totalAmount === 0 ? InvoiceStatus.PAID : InvoiceStatus.PENDING,
-      paidAmount: 0,
-      items: {
-        create: items.map((item) => ({
-          schoolId,
-          feeHeadId: item.feeHeadId,
-          amount: item.amount,
-        })),
+  const invoice = await runTransactionWithInvoiceNumber(prisma, schoolId, (tx, invoiceNumber) =>
+    tx.feeInvoice.create({
+      data: {
+        schoolId,
+        academicYearId: student.academicYearId,
+        studentId: student.id,
+        invoiceNumber,
+        title,
+        dueDate: options?.dueDate ?? new Date(Date.now() + 15 * 86400000),
+        baseAmount,
+        discountAmount,
+        totalAmount,
+        status: totalAmount === 0 ? InvoiceStatus.PAID : InvoiceStatus.PENDING,
+        paidAmount: 0,
+        items: {
+          create: items.map((item) => ({
+            schoolId,
+            feeHeadId: item.feeHeadId,
+            amount: item.amount,
+          })),
+        },
       },
-    },
-  });
+    })
+  );
 
   return { created: true as const, invoice };
 }
@@ -286,123 +291,131 @@ export async function generateScheduleInvoices(params: {
     existingByStudentMonth.add(`${inv.studentId}::TITLE::${inv.title.toLowerCase()}`);
   }
 
-  let invoiceSeq = await prisma.feeInvoice.count({ where: { schoolId: params.schoolId } });
-  let createdCount = 0;
-  let skippedPreAdmission = 0;
-  let skippedExisting = 0;
-  let totalBilled = 0;
   const todayStr = new Date().toISOString().slice(0, 10);
+  const currentYear = new Date().getFullYear();
 
-  await prisma.$transaction(async (tx) => {
-    for (const stu of students) {
-      const stuStructures = structures.filter((s) => s.classLevelId === stu.section.classLevelId);
-      const isHostel = stu.hostelAllocations.length > 0;
-      const rawJoinKey = toMonthKey(stu.admissionDate);
-      const joinKey = rawJoinKey < startKey ? startKey : rawJoinKey;
-      const activeMonthCount = Math.max(1, allMonths.filter((m) => m.monthKey >= joinKey).length);
-      const stuConcessions = concessions.filter((c) => c.studentId === stu.id);
-      const hasBusRoute = !isHostel && params.includeTransport !== false && Boolean(stu.transport?.route?.isActive);
+  return withInvoiceNumberRetry(({ minNextSeq, markUsedSeq }) =>
+    prisma.$transaction(async (tx) => {
+      let nextSeq = Math.max(await nextInvoiceSequence(tx, params.schoolId, currentYear), minNextSeq);
+      let firstAllocatedSeq = 0;
+      let createdCount = 0;
+      let skippedPreAdmission = 0;
+      let skippedExisting = 0;
+      let totalBilled = 0;
 
-      const transportMonthly =
-        hasBusRoute && stu.transport?.route?.isActive
-          ? Number(stu.transport.monthlyFee ?? stu.transport.route.monthlyFee ?? 0)
-          : 0;
+      for (const stu of students) {
+        const stuStructures = structures.filter((s) => s.classLevelId === stu.section.classLevelId);
+        const isHostel = stu.hostelAllocations.length > 0;
+        const rawJoinKey = toMonthKey(stu.admissionDate);
+        const joinKey = rawJoinKey < startKey ? startKey : rawJoinKey;
+        const activeMonthCount = Math.max(1, allMonths.filter((m) => m.monthKey >= joinKey).length);
+        const stuConcessions = concessions.filter((c) => c.studentId === stu.id);
+        const hasBusRoute = !isHostel && params.includeTransport !== false && Boolean(stu.transport?.route?.isActive);
 
-      for (const m of targetMonths) {
-        if (m.monthKey < joinKey) {
-          skippedPreAdmission++;
-          continue;
-        }
+        const transportMonthly =
+          hasBusRoute && stu.transport?.route?.isActive
+            ? Number(stu.transport.monthlyFee ?? stu.transport.route.monthlyFee ?? 0)
+            : 0;
 
-        const expectedTitle = `Monthly Fee — ${m.shortLabel}`;
-        if (
-          existingByStudentMonth.has(`${stu.id}::${m.monthKey}`) ||
-          existingByStudentMonth.has(`${stu.id}::TITLE::${expectedTitle.toLowerCase()}`)
-        ) {
-          skippedExisting++;
-          continue;
-        }
+        for (const m of targetMonths) {
+          if (m.monthKey < joinKey) {
+            skippedPreAdmission++;
+            continue;
+          }
 
-        const items: Array<{ feeHeadId: string; amount: number }> = [];
-        for (const fs of stuStructures) {
-          const isTrans = fs.feeHead.name.toLowerCase().includes("transport");
-          if (isTrans && (!hasBusRoute || transportMonthly > 0)) continue;
-          if (fs.frequency === FeeFrequency.MONTHLY) {
-            items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
-          } else if (fs.frequency === FeeFrequency.QUARTERLY && m.monthIndex % 3 === 0) {
-            items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
-          } else if (fs.frequency === FeeFrequency.HALF_YEARLY && m.monthIndex % 6 === 0) {
-            items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
-          } else if (
-            params.includeAnnualOnJoinMonth &&
-            (fs.frequency === FeeFrequency.ANNUAL || fs.frequency === FeeFrequency.ONE_TIME) &&
-            m.monthKey === joinKey
+          const expectedTitle = `Monthly Fee — ${m.shortLabel}`;
+          if (
+            existingByStudentMonth.has(`${stu.id}::${m.monthKey}`) ||
+            existingByStudentMonth.has(`${stu.id}::TITLE::${expectedTitle.toLowerCase()}`)
           ) {
-            items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
+            skippedExisting++;
+            continue;
           }
-        }
 
-        if (
-          transportFeeHead &&
-          transportMonthly > 0 &&
-          !items.some((i) => i.feeHeadId === transportFeeHead.id)
-        ) {
-          items.push({ feeHeadId: transportFeeHead.id, amount: transportMonthly });
-        }
-
-        const baseAmount = Math.round(items.reduce((s, i) => s + i.amount, 0) * 100) / 100;
-        if (baseAmount <= 0 || items.length === 0) continue;
-
-        let discountAmount = 0;
-        for (const c of stuConcessions) {
-          if (c.discountType === "PERCENTAGE") {
-            discountAmount += (baseAmount * Math.min(100, Math.max(0, c.discountValue))) / 100;
-          } else {
-            discountAmount += Math.max(0, c.discountValue) / activeMonthCount;
+          const items: Array<{ feeHeadId: string; amount: number }> = [];
+          for (const fs of stuStructures) {
+            const isTrans = fs.feeHead.name.toLowerCase().includes("transport");
+            if (isTrans && (!hasBusRoute || transportMonthly > 0)) continue;
+            if (fs.frequency === FeeFrequency.MONTHLY) {
+              items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
+            } else if (fs.frequency === FeeFrequency.QUARTERLY && m.monthIndex % 3 === 0) {
+              items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
+            } else if (fs.frequency === FeeFrequency.HALF_YEARLY && m.monthIndex % 6 === 0) {
+              items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
+            } else if (
+              params.includeAnnualOnJoinMonth &&
+              (fs.frequency === FeeFrequency.ANNUAL || fs.frequency === FeeFrequency.ONE_TIME) &&
+              m.monthKey === joinKey
+            ) {
+              items.push({ feeHeadId: fs.feeHeadId, amount: Number(fs.amount) });
+            }
           }
-        }
-        discountAmount = Math.min(baseAmount, Math.round(discountAmount * 100) / 100);
-        const totalAmount = Math.max(0, Math.round((baseAmount - discountAmount) * 100) / 100);
 
-        invoiceSeq++;
-        const invoiceNumber = `INV-${new Date().getFullYear()}-${String(invoiceSeq).padStart(5, "0")}`;
-        const status =
-          totalAmount === 0
-            ? InvoiceStatus.PAID
-            : m.defaultDueDate < todayStr
-            ? InvoiceStatus.OVERDUE
-            : InvoiceStatus.PENDING;
+          if (
+            transportFeeHead &&
+            transportMonthly > 0 &&
+            !items.some((i) => i.feeHeadId === transportFeeHead.id)
+          ) {
+            items.push({ feeHeadId: transportFeeHead.id, amount: transportMonthly });
+          }
 
-        await tx.feeInvoice.create({
-          data: {
-            schoolId: params.schoolId,
-            academicYearId: academicYear.id,
-            studentId: stu.id,
-            invoiceNumber,
-            title: expectedTitle,
-            dueDate: new Date(m.defaultDueDate),
-            baseAmount,
-            discountAmount,
-            totalAmount,
-            status,
-            paidAmount: 0,
-            items: {
-              create: items.map((it) => ({
-                schoolId: params.schoolId,
-                feeHeadId: it.feeHeadId,
-                amount: it.amount,
-              })),
+          const baseAmount = Math.round(items.reduce((s, i) => s + i.amount, 0) * 100) / 100;
+          if (baseAmount <= 0 || items.length === 0) continue;
+
+          let discountAmount = 0;
+          for (const c of stuConcessions) {
+            if (c.discountType === "PERCENTAGE") {
+              discountAmount += (baseAmount * Math.min(100, Math.max(0, c.discountValue))) / 100;
+            } else {
+              discountAmount += Math.max(0, c.discountValue) / activeMonthCount;
+            }
+          }
+          discountAmount = Math.min(baseAmount, Math.round(discountAmount * 100) / 100);
+          const totalAmount = Math.max(0, Math.round((baseAmount - discountAmount) * 100) / 100);
+
+          if (firstAllocatedSeq === 0) {
+            firstAllocatedSeq = nextSeq;
+            markUsedSeq(firstAllocatedSeq);
+          }
+          const invoiceNumber = formatInvoiceNumber(nextSeq++, currentYear, "INV");
+          const status =
+            totalAmount === 0
+              ? InvoiceStatus.PAID
+              : m.defaultDueDate < todayStr
+              ? InvoiceStatus.OVERDUE
+              : InvoiceStatus.PENDING;
+
+          await tx.feeInvoice.create({
+            data: {
+              schoolId: params.schoolId,
+              academicYearId: academicYear.id,
+              studentId: stu.id,
+              invoiceNumber,
+              title: expectedTitle,
+              dueDate: new Date(m.defaultDueDate),
+              baseAmount,
+              discountAmount,
+              totalAmount,
+              status,
+              paidAmount: 0,
+              items: {
+                create: items.map((it) => ({
+                  schoolId: params.schoolId,
+                  feeHeadId: it.feeHeadId,
+                  amount: it.amount,
+                })),
+              },
             },
-          },
-        });
+          });
 
-        createdCount++;
-        totalBilled += totalAmount;
+          createdCount++;
+          totalBilled += totalAmount;
+        }
       }
-    }
-  });
 
-  return { createdCount, skippedPreAdmission, skippedExisting, totalBilled };
+      return { createdCount, skippedPreAdmission, skippedExisting, totalBilled };
+    })
+  );
 }
 
 export async function ensureMonthInvoiceForStudent(params: {
@@ -520,8 +533,6 @@ export async function ensureMonthInvoiceForStudent(params: {
   discountAmount = Math.min(baseAmount, Math.round(discountAmount * 100) / 100);
   const totalAmount = Math.max(0, Math.round((baseAmount - discountAmount) * 100) / 100);
 
-  const count = await prisma.feeInvoice.count({ where: { schoolId: params.schoolId } });
-  const invoiceNumber = `INV-${new Date().getFullYear()}-${String(count + 1).padStart(5, "0")}`;
   const todayStr = new Date().toISOString().slice(0, 10);
   const status =
     totalAmount === 0
@@ -530,33 +541,35 @@ export async function ensureMonthInvoiceForStudent(params: {
       ? InvoiceStatus.OVERDUE
       : InvoiceStatus.PENDING;
 
-  const created = await prisma.feeInvoice.create({
-    data: {
-      schoolId: params.schoolId,
-      academicYearId: student.academicYearId,
-      studentId: student.id,
-      invoiceNumber,
-      title: expectedTitle,
-      dueDate: new Date(targetSlot.defaultDueDate),
-      baseAmount,
-      discountAmount,
-      totalAmount,
-      status,
-      paidAmount: 0,
-      items: {
-        create: items.map((it) => ({
-          schoolId: params.schoolId,
-          feeHeadId: it.feeHeadId,
-          amount: it.amount,
-        })),
+  const created = await runTransactionWithInvoiceNumber(prisma, params.schoolId, (tx, invoiceNumber) =>
+    tx.feeInvoice.create({
+      data: {
+        schoolId: params.schoolId,
+        academicYearId: student.academicYearId,
+        studentId: student.id,
+        invoiceNumber,
+        title: expectedTitle,
+        dueDate: new Date(targetSlot.defaultDueDate),
+        baseAmount,
+        discountAmount,
+        totalAmount,
+        status,
+        paidAmount: 0,
+        items: {
+          create: items.map((it) => ({
+            schoolId: params.schoolId,
+            feeHeadId: it.feeHeadId,
+            amount: it.amount,
+          })),
+        },
       },
-    },
-    include: {
-      student: { include: { section: { include: { classLevel: true } } } },
-      items: { include: { feeHead: true } },
-      payments: { where: { status: "SUCCESS" }, orderBy: { paidAt: "desc" } },
-    },
-  });
+      include: {
+        student: { include: { section: { include: { classLevel: true } } } },
+        items: { include: { feeHead: true } },
+        payments: { where: { status: "SUCCESS" }, orderBy: { paidAt: "desc" } },
+      },
+    })
+  );
 
   return { created: true as const, invoice: created };
 }
@@ -643,7 +656,6 @@ export async function generateClassInvoicesCore(params: BulkClassInvoicesParams)
     concessionsByStudent.set(c.studentId, list);
   }
 
-  let invoiceSeq = await prisma.feeInvoice.count({ where: { schoolId } });
   const parsedDueDate = new Date(dueDate);
   let skippedCount = 0;
   let totalBilled = 0;
@@ -651,7 +663,6 @@ export async function generateClassInvoicesCore(params: BulkClassInvoicesParams)
   const prepared: Array<{
     academicYearId: string;
     studentId: string;
-    invoiceNumber: string;
     baseAmount: number;
     discountAmount: number;
     totalAmount: number;
@@ -701,12 +712,9 @@ export async function generateClassInvoicesCore(params: BulkClassInvoicesParams)
     }
 
     const totalAmount = Math.max(0, Math.round((baseAmount - discountAmount) * 100) / 100);
-    invoiceSeq++;
-    const invoiceNumber = `INV-${new Date().getFullYear()}-${String(invoiceSeq).padStart(5, "0")}`;
     prepared.push({
       academicYearId: stu.academicYearId,
       studentId: stu.id,
-      invoiceNumber,
       baseAmount,
       discountAmount,
       totalAmount,
@@ -715,39 +723,50 @@ export async function generateClassInvoicesCore(params: BulkClassInvoicesParams)
     totalBilled += totalAmount;
   }
 
-  // Batched parallel chunks inside transaction instead of sequential N+1 inserts
+  // Batched parallel chunks inside transaction with P2002 retry on unique invoiceNumber
   const CHUNK_SIZE = 25;
-  await prisma.$transaction(async (tx) => {
-    for (let i = 0; i < prepared.length; i += CHUNK_SIZE) {
-      const slice = prepared.slice(i, i + CHUNK_SIZE);
-      await Promise.all(
-        slice.map((inv) =>
-          tx.feeInvoice.create({
-            data: {
-              schoolId,
-              academicYearId: inv.academicYearId,
-              studentId: inv.studentId,
-              invoiceNumber: inv.invoiceNumber,
-              title,
-              dueDate: parsedDueDate,
-              baseAmount: inv.baseAmount,
-              discountAmount: inv.discountAmount,
-              totalAmount: inv.totalAmount,
-              status: inv.totalAmount === 0 ? InvoiceStatus.PAID : InvoiceStatus.PENDING,
-              paidAmount: 0,
-              items: {
-                create: inv.items.map((item) => ({
-                  schoolId,
-                  feeHeadId: item.feeHeadId,
-                  amount: item.amount,
-                })),
+  const currentYear = new Date().getFullYear();
+  await withInvoiceNumberRetry(({ minNextSeq, markUsedSeq }) =>
+    prisma.$transaction(async (tx) => {
+      if (prepared.length === 0) return;
+      const baseSeq = Math.max(await nextInvoiceSequence(tx, schoolId, currentYear), minNextSeq);
+      markUsedSeq(baseSeq);
+      const withNumbers = prepared.map((inv, idx) => ({
+        ...inv,
+        invoiceNumber: formatInvoiceNumber(baseSeq + idx, currentYear, "INV"),
+      }));
+
+      for (let i = 0; i < withNumbers.length; i += CHUNK_SIZE) {
+        const slice = withNumbers.slice(i, i + CHUNK_SIZE);
+        await Promise.all(
+          slice.map((inv) =>
+            tx.feeInvoice.create({
+              data: {
+                schoolId,
+                academicYearId: inv.academicYearId,
+                studentId: inv.studentId,
+                invoiceNumber: inv.invoiceNumber,
+                title,
+                dueDate: parsedDueDate,
+                baseAmount: inv.baseAmount,
+                discountAmount: inv.discountAmount,
+                totalAmount: inv.totalAmount,
+                status: inv.totalAmount === 0 ? InvoiceStatus.PAID : InvoiceStatus.PENDING,
+                paidAmount: 0,
+                items: {
+                  create: inv.items.map((item) => ({
+                    schoolId,
+                    feeHeadId: item.feeHeadId,
+                    amount: item.amount,
+                  })),
+                },
               },
-            },
-          })
-        )
-      );
-    }
-  });
+            })
+          )
+        );
+      }
+    })
+  );
 
   await recordAuditLog({
     schoolId,

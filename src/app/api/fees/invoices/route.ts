@@ -7,6 +7,10 @@ import { verifyPassword } from "@/lib/password";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { recordAuditLog } from "@/lib/audit";
+import {
+  InvoiceNumberConflictError,
+  runTransactionWithInvoiceNumber,
+} from "@/lib/fee/invoice-number";
 import { buildPaginationMeta, parsePaginationParams } from "@/lib/pagination";
 
 const createInvoiceSchema = z.object({
@@ -142,41 +146,31 @@ export async function POST(req: NextRequest) {
       finalDiscount = Math.min(baseAmount, Math.round(calc * 100) / 100);
     }
 
-    const yearPrefix = `INV-${new Date().getFullYear()}-`;
-    const [latestInv, count] = await Promise.all([
-      prisma.feeInvoice.findFirst({
-        where: { schoolId, invoiceNumber: { startsWith: yearPrefix } },
-        orderBy: { invoiceNumber: "desc" },
-        select: { invoiceNumber: true },
-      }),
-      prisma.feeInvoice.count({ where: { schoolId } }),
-    ]);
-    const latestSeqStr = latestInv?.invoiceNumber.replace(yearPrefix, "");
-    const latestSeqNum = latestSeqStr && /^\d+$/.test(latestSeqStr) ? parseInt(latestSeqStr, 10) : 0;
-    const invoiceNumber = `${yearPrefix}${String(Math.max(latestSeqNum, count) + 1).padStart(5, "0")}`;
     const totalAmount = Math.max(baseAmount - finalDiscount, 0);
 
-    const invoice = await prisma.feeInvoice.create({
-      data: {
-        schoolId,
-        academicYearId: student.academicYearId,
-        studentId: student.id,
-        invoiceNumber,
-        title: d.title,
-        dueDate: new Date(d.dueDate),
-        baseAmount,
-        discountAmount: finalDiscount,
-        totalAmount,
-        status: totalAmount === 0 ? InvoiceStatus.PAID : InvoiceStatus.PENDING,
-        items: {
-          create: lineItems.map((item) => ({
-            schoolId,
-            feeHeadId: item.feeHeadId,
-            amount: item.amount,
-          })),
+    const invoice = await runTransactionWithInvoiceNumber(prisma, schoolId, (tx, invoiceNumber) =>
+      tx.feeInvoice.create({
+        data: {
+          schoolId,
+          academicYearId: student.academicYearId,
+          studentId: student.id,
+          invoiceNumber,
+          title: d.title,
+          dueDate: new Date(d.dueDate),
+          baseAmount,
+          discountAmount: finalDiscount,
+          totalAmount,
+          status: totalAmount === 0 ? InvoiceStatus.PAID : InvoiceStatus.PENDING,
+          items: {
+            create: lineItems.map((item) => ({
+              schoolId,
+              feeHeadId: item.feeHeadId,
+              amount: item.amount,
+            })),
+          },
         },
-      },
-    });
+      })
+    );
 
     await recordAuditLog({
       schoolId,
@@ -184,11 +178,14 @@ export async function POST(req: NextRequest) {
       action: "CREATE",
       entityType: "FEE_INVOICE",
       entityId: invoice.id,
-      newData: { invoiceNumber, totalAmount },
+      newData: { invoiceNumber: invoice.invoiceNumber, totalAmount },
     });
 
     return NextResponse.json({ invoice }, { status: 201 });
-  } catch {
+  } catch (err) {
+    if (err instanceof InvoiceNumberConflictError) {
+      return NextResponse.json({ error: err.message }, { status: 500 });
+    }
     return NextResponse.json({ error: "Failed to create invoice" }, { status: 400 });
   }
 }

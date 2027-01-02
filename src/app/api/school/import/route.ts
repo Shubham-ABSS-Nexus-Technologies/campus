@@ -9,6 +9,7 @@ import { encryptField } from "@/lib/crypto";
 import { recordAuditLog } from "@/lib/audit";
 import { checkStudentSeatLimit } from "@/lib/plan-limits";
 import { loadSchoolContactSets, normalizeEmail, normalizePhone } from "@/lib/user-uniqueness";
+import { withInvoiceNumberRetry } from "@/lib/fee/invoice-number";
 import {
   isBulkImportType,
   MAX_EXCEL_BYTES,
@@ -471,19 +472,24 @@ async function handleExcelMultipartImport(
           throw new Error(`Invalid due date "${d.dueDate}"`);
         }
 
-        const invNum = `INV-${Date.now().toString().slice(-6)}-${row.rowNumber}`;
-        await prisma.feeInvoice.create({
-          data: {
-            schoolId,
-            academicYearId: currentYear!.id,
-            studentId: student.id,
-            invoiceNumber: invNum,
-            title: d.title.trim(),
-            dueDate: parsedDate,
-            baseAmount: d.amount,
-            totalAmount: d.amount,
-            status: InvoiceStatus.PENDING,
-          },
+        await withInvoiceNumberRetry(async ({ attempt }) => {
+          const invNum =
+            attempt === 0
+              ? `INV-${Date.now().toString().slice(-6)}-${row.rowNumber}`
+              : `INV-${Date.now().toString().slice(-6)}-${row.rowNumber}-${attempt}`;
+          await prisma.feeInvoice.create({
+            data: {
+              schoolId,
+              academicYearId: currentYear!.id,
+              studentId: student.id,
+              invoiceNumber: invNum,
+              title: d.title.trim(),
+              dueDate: parsedDate,
+              baseAmount: d.amount,
+              totalAmount: d.amount,
+              status: InvoiceStatus.PENDING,
+            },
+          });
         });
         inserted++;
       } else if (typeRaw === "library") {
