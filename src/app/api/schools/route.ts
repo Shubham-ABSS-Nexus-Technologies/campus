@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { BoardType, InstitutionType, Role } from "@prisma/client";
+import { BoardType, CredentialDeliveryMode, InstitutionType, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, validateNewPassword, verifyPassword } from "@/lib/password";
 import { generateTempPassword } from "@/lib/temp-password";
@@ -23,6 +23,10 @@ const createSchoolSchema = z.object({
   board: z.nativeEnum(BoardType).default(BoardType.CBSE),
   institutionType: z.nativeEnum(InstitutionType).default(InstitutionType.SCHOOL),
   subscriptionPlan: z.string().default("GROWTH"),
+  credentialDeliveryMode: z
+    .nativeEnum(CredentialDeliveryMode)
+    .optional()
+    .default(CredentialDeliveryMode.EMAIL),
   email: z.string().email(),
   phone: z.string().min(6),
   city: z.string().optional(),
@@ -120,6 +124,8 @@ export async function POST(req: NextRequest) {
           subscriptionPlan: preset.subscriptionPlan,
           studentCap: preset.studentCap,
           enabledModules: preset.enabledModules,
+          credentialDeliveryMode: d.credentialDeliveryMode,
+          whatsappEnabled: d.credentialDeliveryMode !== CredentialDeliveryMode.EMAIL,
           hasHostel: preset.hasHostel,
           hasTransport: preset.hasTransport,
           hasCourseRegistration: preset.hasCourseRegistration,
@@ -186,7 +192,7 @@ export async function POST(req: NextRequest) {
         adminName: d.adminName.trim(),
         schoolName: school.name,
         subdomainUrl: portalUrl,
-        tempPassword: plainPassword,
+        tempPassword: passwordSupplied ? undefined : plainPassword,
       });
       emailSent = mailRes.ok && !mailRes.skipped;
     } catch (mailErr) {
@@ -233,7 +239,15 @@ export async function PATCH(req: NextRequest) {
       logoUrl,
       loginBgUrl,
       primaryColor,
+      credentialDeliveryMode,
     } = await req.json();
+
+    const validDeliveryMode =
+      credentialDeliveryMode === CredentialDeliveryMode.EMAIL ||
+      credentialDeliveryMode === CredentialDeliveryMode.WHATSAPP ||
+      credentialDeliveryMode === CredentialDeliveryMode.BOTH
+        ? (credentialDeliveryMode as CredentialDeliveryMode)
+        : undefined;
 
     const sanitizedModules = Array.isArray(enabledModules)
       ? enabledModules.filter((m): m is (typeof ALL_SAAS_MODULE_KEYS)[number] =>
@@ -274,6 +288,14 @@ export async function PATCH(req: NextRequest) {
         ...(logoUrl !== undefined ? { logoUrl: logoUrl || null } : {}),
         ...(loginBgUrl !== undefined ? { loginBgUrl: loginBgUrl || null } : {}),
         ...(typeof primaryColor === "string" && primaryColor ? { primaryColor } : {}),
+        ...(validDeliveryMode
+          ? {
+              credentialDeliveryMode: validDeliveryMode,
+              ...(validDeliveryMode !== CredentialDeliveryMode.EMAIL
+                ? { whatsappEnabled: true }
+                : {}),
+            }
+          : {}),
       },
     });
     invalidateTenantCache(updated.id, updated.slug);

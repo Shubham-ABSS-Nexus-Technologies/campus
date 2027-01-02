@@ -26,6 +26,7 @@ interface TenantRow {
   isActive: boolean;
   studentCount: number;
   institutionType: InstitutionTypeValue;
+  credentialDeliveryMode: "EMAIL" | "WHATSAPP" | "BOTH";
   hasHostel: boolean;
   hasTransport: boolean;
   hasCourseRegistration: boolean;
@@ -115,6 +116,7 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
           subscriptionExpiresAt: s.subscriptionExpiresAt || null,
           enabledModules: s.enabledModules,
           institutionType: s.institutionType,
+          credentialDeliveryMode: s.credentialDeliveryMode,
           hasHostel: s.hasHostel,
           hasTransport: s.hasTransport,
           hasCourseRegistration: s.hasCourseRegistration,
@@ -332,6 +334,36 @@ export function SuperAdminControlsClient({ initialSchools }: { initialSchools: T
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            <div className="border-t border-slate-100 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <p className="text-xs font-semibold text-slate-600">
+                  Student Credential Delivery Channel (Super Admin Only)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ["EMAIL", "1. Email Only"],
+                      ["WHATSAPP", "2. WhatsApp Only"],
+                      ["BOTH", "3. Email + WhatsApp"],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => updateLocal(s.id, { credentialDeliveryMode: mode })}
+                      className={`rounded-md border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                        s.credentialDeliveryMode === mode
+                          ? "border-slate-900 bg-slate-900 text-white"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 

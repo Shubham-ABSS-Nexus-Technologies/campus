@@ -1,16 +1,14 @@
-import crypto from "crypto";
+import { CredentialDeliveryMode, DeliveryStatus, Gender, Role } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
-import { Gender, Role } from "@prisma/client";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
+import { generateTempPassword } from "@/lib/temp-password";
 import { checkStudentSeatLimit } from "@/lib/plan-limits";
 import { recordAuditLog } from "@/lib/audit";
 import { loadSchoolContactSets, normalizeEmail, normalizePhone } from "@/lib/user-uniqueness";
-
-function generateTempPassword(): string {
-  return `Campus@${crypto.randomBytes(2).toString("hex").toUpperCase()}26`;
-}
+import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
+import { deliverAccountCredentials } from "@/lib/credential-delivery";
 
 /**
  * Bulk CSV Student Import
@@ -50,15 +48,25 @@ export async function POST(req: NextRequest) {
 
     let importedCount = 0;
     const errors: string[] = [];
-    const credentials: Array<{ name: string; email: string; tempPassword: string }> = [];
+    let emailSent = 0;
+    let emailFailed = 0;
+    let whatsappSent = 0;
+    let whatsappFailed = 0;
 
-    const [{ emailSet, phoneSet }, lastRollAgg] = await Promise.all([
+    const [school, { emailSet, phoneSet }, lastRollAgg] = await Promise.all([
+      prisma.school.findUnique({
+        where: { id: schoolId },
+        select: { name: true, slug: true, credentialDeliveryMode: true },
+      }),
       loadSchoolContactSets(prisma, schoolId),
       prisma.studentProfile.aggregate({
         where: { schoolId, sectionId: section.id },
         _max: { rollNumber: true },
       }),
     ]);
+    const loginUrl = school
+      ? buildSubdomainUrl(school.slug, "/login", getRequestHost(req.headers))
+      : undefined;
     let nextRoll = (lastRollAgg._max.rollNumber ?? 0) + 1;
     let totalCount = await prisma.studentProfile.count({ where: { schoolId } });
 
@@ -93,7 +101,7 @@ export async function POST(req: NextRequest) {
       const passwordHash = await hashPassword(tempPassword);
 
       try {
-        await prisma.$transaction(async (tx) => {
+        const created = await prisma.$transaction(async (tx) => {
           const user = await tx.user.create({
             data: {
               schoolId,
@@ -101,6 +109,7 @@ export async function POST(req: NextRequest) {
               phone: trimmedPhone,
               name: `${firstName} ${lastName}`,
               passwordHash,
+              mustChangePassword: true,
               role: Role.STUDENT,
             },
           });
@@ -108,7 +117,7 @@ export async function POST(req: NextRequest) {
           totalCount += 1;
           const admNo = `ADM-${new Date().getFullYear()}-${String(totalCount).padStart(4, "0")}`;
 
-          await tx.studentProfile.create({
+          return tx.studentProfile.create({
             data: {
               schoolId,
               userId: user.id,
@@ -127,11 +136,25 @@ export async function POST(req: NextRequest) {
         emailSet.add(email);
         if (phoneKey) phoneSet.add(phoneKey);
         importedCount += 1;
-        credentials.push({
-          name: `${firstName} ${lastName}`,
+
+        const delivery = await deliverAccountCredentials({
+          schoolId,
+          schoolName: school?.name ?? "CampusCore",
+          loginUrl,
+          credentialDeliveryMode: school?.credentialDeliveryMode ?? CredentialDeliveryMode.EMAIL,
+          recipientName: `${firstName} ${lastName}`,
           email,
+          phone: trimmedPhone,
+          roleLabel: "Student",
           tempPassword,
+          studentId: created.id,
+          userId: created.userId,
+          trigger: "STUDENT_CSV_IMPORT",
         });
+        if (delivery.email?.status === DeliveryStatus.SENT) emailSent += 1;
+        if (delivery.email?.status === DeliveryStatus.FAILED) emailFailed += 1;
+        if (delivery.whatsapp?.status === DeliveryStatus.SENT) whatsappSent += 1;
+        if (delivery.whatsapp?.status === DeliveryStatus.FAILED) whatsappFailed += 1;
       } catch {
         errors.push(`Row ${i + 2}: Duplicate contact (${email}) or invalid date`);
       }
@@ -146,7 +169,11 @@ export async function POST(req: NextRequest) {
       newData: { importedCount, errorCount: errors.length },
     });
 
-    return NextResponse.json({ importedCount, errors, credentials });
+    return NextResponse.json({
+      importedCount,
+      errors,
+      deliverySummary: { emailSent, emailFailed, whatsappSent, whatsappFailed },
+    });
   } catch {
     return NextResponse.json({ error: "Import failed" }, { status: 400 });
   }

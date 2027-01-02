@@ -2,7 +2,21 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { UserPlus, Upload, Search, CheckCircle, Pencil, Eye, KeyRound, GraduationCap, X } from "lucide-react";
+import {
+  UserPlus,
+  Upload,
+  Search,
+  CheckCircle,
+  Pencil,
+  Eye,
+  KeyRound,
+  GraduationCap,
+  X,
+  MailWarning,
+  MessageSquareWarning,
+  Download,
+  RefreshCw,
+} from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Badge } from "@/components/ui/primitives";
 import { StudentExcelImportBox } from "./StudentExcelImportBox";
 import { showTopToast } from "@/lib/toast";
@@ -36,18 +50,59 @@ interface StudentRow {
   maskedAadhaar: string;
 }
 
+interface DeliveryLogRow {
+  id: string;
+  recipientName: string;
+  email: string | null;
+  phone: string | null;
+  errorReason: string | null;
+  trigger: string;
+  createdAt: string;
+}
+
+interface DeliveryOutcome {
+  channel: "EMAIL" | "WHATSAPP";
+  status: "SENT" | "FAILED";
+  errorReason: string | null;
+}
+
+interface DeliveryReportPayload {
+  mode: "EMAIL" | "WHATSAPP" | "BOTH";
+  email: DeliveryOutcome | null;
+  whatsapp: DeliveryOutcome | null;
+}
+
+function escapeCsvCell(val: string | null | undefined): string {
+  const s = String(val ?? "");
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function AdmissionsDirectoryClient({
   initialEnquiries,
   initialStudents,
   sections,
+  credentialDeliveryMode = "EMAIL",
+  initialFailedEmails = [],
+  initialFailedWhatsapps = [],
 }: {
   initialEnquiries: EnquiryRow[];
   initialStudents: StudentRow[];
   sections: { id: string; label: string }[];
+  credentialDeliveryMode?: "EMAIL" | "WHATSAPP" | "BOTH";
+  initialFailedEmails?: DeliveryLogRow[];
+  initialFailedWhatsapps?: DeliveryLogRow[];
 }) {
-  const [tab, setTab] = useState<"directory" | "enquiries" | "import">("directory");
+  const [tab, setTab] = useState<"directory" | "enquiries" | "import" | "reports">("directory");
   const [students, setStudents] = useState(initialStudents);
   const [enquiries, setEnquiries] = useState(initialEnquiries);
+  const [failedEmails, setFailedEmails] = useState<DeliveryLogRow[]>(initialFailedEmails);
+  const [failedWhatsapps, setFailedWhatsapps] = useState<DeliveryLogRow[]>(initialFailedWhatsapps);
+  const [refreshingReports, setRefreshingReports] = useState(false);
+  const [deliveryBanner, setDeliveryBanner] = useState<{
+    title: string;
+    report: DeliveryReportPayload;
+  } | null>(null);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 200);
   const [sectionFilter, setSectionFilter] = useState("");
@@ -63,7 +118,6 @@ export function AdmissionsDirectoryClient({
     status: "ACTIVE",
   });
   const [savingEdit, setSavingEdit] = useState(false);
-  const [resetPwdInfo, setResetPwdInfo] = useState<{ name: string; email: string; password: string } | null>(null);
 
   // Direct enroll form
   const [enrollForm, setEnrollForm] = useState({
@@ -71,6 +125,7 @@ export function AdmissionsDirectoryClient({
     firstName: "",
     lastName: "",
     email: "",
+    phone: "",
     dob: "2014-06-15",
     admissionDate: new Date().toISOString().slice(0, 10),
     gender: "MALE",
@@ -122,12 +177,12 @@ export function AdmissionsDirectoryClient({
         showTopToast("error", data.error ?? "Failed to update student.");
         return;
       }
-      if (data.temporaryPassword) {
-        setResetPwdInfo({
-          name: `${data.student.firstName} ${data.student.lastName}`,
-          email: data.student.email,
-          password: data.temporaryPassword,
+      if (data.deliveryReport) {
+        setDeliveryBanner({
+          title: `Temporary password dispatched for ${data.student.firstName} ${data.student.lastName}`,
+          report: data.deliveryReport,
         });
+        void refreshDeliveryReports();
       }
       showTopToast("success", data.message ?? "Student profile updated.");
       setEditingStudent(null);
@@ -135,6 +190,46 @@ export function AdmissionsDirectoryClient({
     } finally {
       setSavingEdit(false);
     }
+  }
+
+  async function refreshDeliveryReports() {
+    setRefreshingReports(true);
+    try {
+      const res = await fetch("/api/admissions/delivery-reports");
+      if (res.ok) {
+        const data = await res.json();
+        setFailedEmails(data.failedEmails ?? []);
+        setFailedWhatsapps(data.failedWhatsapps ?? []);
+      }
+    } finally {
+      setRefreshingReports(false);
+    }
+  }
+
+  function downloadFailedCsv(channel: "EMAIL" | "WHATSAPP", rows: DeliveryLogRow[]) {
+    const header =
+      channel === "EMAIL"
+        ? "Recipient,Email,Reason,Trigger,Date"
+        : "Recipient,Phone,Reason,Trigger,Date";
+    const lines = [
+      header,
+      ...rows.map((r) =>
+        [
+          escapeCsvCell(r.recipientName),
+          escapeCsvCell(channel === "EMAIL" ? r.email : r.phone),
+          escapeCsvCell(r.errorReason ?? "Failed"),
+          escapeCsvCell(r.trigger),
+          escapeCsvCell(new Date(r.createdAt).toLocaleString("en-IN")),
+        ].join(",")
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = channel === "EMAIL" ? "failed-email-report.csv" : "failed-whatsapp-report.csv";
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   async function refreshStudents() {
@@ -161,10 +256,16 @@ export function AdmissionsDirectoryClient({
     const data = await res.json();
     if (res.ok) {
       setMsg(`Enrolled! Admission #${data.student.admissionNumber}, Roll #${data.student.rollNumber}`);
-      setEnrollForm({ ...enrollForm, firstName: "", lastName: "", email: "", aadhaar: "" });
-      await refreshStudents();
+      if (data.deliveryReport) {
+        setDeliveryBanner({
+          title: `Credentials dispatch status for ${enrollForm.firstName} ${enrollForm.lastName}`,
+          report: data.deliveryReport,
+        });
+      }
+      setEnrollForm({ ...enrollForm, firstName: "", lastName: "", email: "", phone: "", aadhaar: "" });
+      await Promise.all([refreshStudents(), refreshDeliveryReports()]);
     } else {
-      setMsg(data.error ?? "Enrollment failed");
+      setMsg(typeof data.error === "string" ? data.error : "Enrollment failed");
     }
   }
 
@@ -172,7 +273,9 @@ export function AdmissionsDirectoryClient({
     if (!sections[0]) return;
     const [firstName, ...rest] = enq.studentName.split(" ");
     const lastName = rest.join(" ") || "Student";
-    const email = `${firstName.toLowerCase()}.${Date.now().toString().slice(-4)}@greenwood.edu.in`;
+    const email =
+      enq.parentEmail?.trim() ||
+      `${firstName.toLowerCase().replace(/[^a-z0-9]/g, "")}.${Date.now().toString().slice(-4)}@student.local`;
 
     const res = await fetch("/api/admissions/enroll", {
       method: "POST",
@@ -183,14 +286,24 @@ export function AdmissionsDirectoryClient({
         firstName,
         lastName,
         email,
+        phone: enq.parentPhone,
         dob: enq.dob,
         gender: enq.gender,
       }),
     });
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
       setEnquiries((prev) => prev.map((x) => (x.id === enq.id ? { ...x, status: "ENROLLED" } : x)));
-      await refreshStudents();
+      if (data.deliveryReport) {
+        setDeliveryBanner({
+          title: `Credentials dispatch status for ${enq.studentName}`,
+          report: data.deliveryReport,
+        });
+      }
+      await Promise.all([refreshStudents(), refreshDeliveryReports()]);
       setMsg(`${enq.studentName} enrolled into ${sections[0].label}!`);
+    } else {
+      setMsg(typeof data.error === "string" ? data.error : "Failed to enroll enquiry.");
     }
   }
 
@@ -222,6 +335,16 @@ export function AdmissionsDirectoryClient({
         <Button variant={tab === "import" ? "default" : "outline"} size="sm" onClick={() => setTab("import")}>
           <Upload className="h-3.5 w-3.5" /> Bulk Excel / CSV Import
         </Button>
+        <Button
+          variant={tab === "reports" ? "default" : "outline"}
+          size="sm"
+          onClick={() => {
+            setTab("reports");
+            void refreshDeliveryReports();
+          }}
+        >
+          <MailWarning className="h-3.5 w-3.5" /> Failed Reports ({failedEmails.length + failedWhatsapps.length})
+        </Button>
         <Link
           href="/admin/promotion"
           className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -230,16 +353,35 @@ export function AdmissionsDirectoryClient({
         </Link>
       </div>
 
-      {resetPwdInfo && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
-          <span>
-            New temporary login for <strong>{resetPwdInfo.name}</strong> ({resetPwdInfo.email}):{" "}
-            <code className="rounded bg-white px-2 py-0.5 font-mono font-bold text-slate-900">{resetPwdInfo.password}</code>
-          </span>
+      {deliveryBanner && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs text-blue-950">
+          <div className="space-y-0.5">
+            <p className="font-semibold">{deliveryBanner.title}</p>
+            <div className="flex flex-wrap gap-3">
+              {deliveryBanner.report.email && (
+                <span>
+                  Email:{" "}
+                  <strong className={deliveryBanner.report.email.status === "SENT" ? "text-emerald-700" : "text-red-700"}>
+                    {deliveryBanner.report.email.status}
+                  </strong>
+                  {deliveryBanner.report.email.errorReason ? ` (${deliveryBanner.report.email.errorReason})` : ""}
+                </span>
+              )}
+              {deliveryBanner.report.whatsapp && (
+                <span>
+                  WhatsApp:{" "}
+                  <strong className={deliveryBanner.report.whatsapp.status === "SENT" ? "text-emerald-700" : "text-red-700"}>
+                    {deliveryBanner.report.whatsapp.status}
+                  </strong>
+                  {deliveryBanner.report.whatsapp.errorReason ? ` (${deliveryBanner.report.whatsapp.errorReason})` : ""}
+                </span>
+              )}
+            </div>
+          </div>
           <button
             type="button"
-            onClick={() => setResetPwdInfo(null)}
-            className="text-amber-800 hover:text-amber-950 font-semibold cursor-pointer"
+            onClick={() => setDeliveryBanner(null)}
+            className="text-blue-800 hover:text-blue-950 font-semibold cursor-pointer"
           >
             Dismiss
           </button>
@@ -291,6 +433,12 @@ export function AdmissionsDirectoryClient({
                   required
                   value={enrollForm.email}
                   onChange={(e) => setEnrollForm({ ...enrollForm, email: e.target.value })}
+                />
+                <Input
+                  type="tel"
+                  placeholder="WhatsApp / Mobile Phone"
+                  value={enrollForm.phone}
+                  onChange={(e) => setEnrollForm({ ...enrollForm, phone: e.target.value })}
                 />
                 <div>
                   <label className="text-[11px] font-medium text-slate-500 block mb-0.5">Date of Birth</label>
@@ -586,11 +734,128 @@ export function AdmissionsDirectoryClient({
               sections={sections}
               onSuccess={async (count) => {
                 setMsg(`Imported ${count} student(s) from Excel/CSV.`);
-                await refreshStudents();
+                await Promise.all([refreshStudents(), refreshDeliveryReports()]);
               }}
             />
           </CardContent>
         </Card>
+      )}
+
+      {tab === "reports" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-slate-700">Active School Credential Channel (Super Admin):</span>
+              <Badge variant="outline">
+                {credentialDeliveryMode === "BOTH"
+                  ? "Email + WhatsApp"
+                  : credentialDeliveryMode === "WHATSAPP"
+                  ? "WhatsApp Only"
+                  : "Email Only"}
+              </Badge>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void refreshDeliveryReports()}
+              disabled={refreshingReports}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshingReports ? "animate-spin" : ""}`} /> Refresh Reports
+            </Button>
+          </div>
+
+          <Card>
+            <CardHeader className="flex-wrap">
+              <CardTitle className="flex items-center gap-2 text-red-700">
+                <MailWarning className="h-4 w-4" /> Report 1: Failed Email Deliveries ({failedEmails.length})
+              </CardTitle>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={failedEmails.length === 0}
+                onClick={() => downloadFailedCsv("EMAIL", failedEmails)}
+              >
+                <Download className="h-3.5 w-3.5" /> Export Email Failures CSV
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {failedEmails.length === 0 ? (
+                <p className="text-xs text-slate-500 py-3">No failed email deliveries recorded.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-200 uppercase text-slate-500">
+                      <tr>
+                        <th className="py-2 pr-4">Student</th>
+                        <th className="py-2 pr-4">Email</th>
+                        <th className="py-2 pr-4">Reason</th>
+                        <th className="py-2 pr-4">Source</th>
+                        <th className="py-2">Time</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {failedEmails.map((row) => (
+                        <tr key={row.id}>
+                          <td className="py-2 pr-4 font-semibold text-slate-900">{row.recipientName}</td>
+                          <td className="py-2 pr-4 font-mono">{row.email ?? "—"}</td>
+                          <td className="py-2 pr-4 text-red-700">{row.errorReason ?? "Delivery failed"}</td>
+                          <td className="py-2 pr-4 text-slate-500">{row.trigger}</td>
+                          <td className="py-2 text-slate-500">{new Date(row.createdAt).toLocaleString("en-IN")}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex-wrap">
+              <CardTitle className="flex items-center gap-2 text-amber-700">
+                <MessageSquareWarning className="h-4 w-4" /> Report 2: Failed WhatsApp Deliveries ({failedWhatsapps.length})
+              </CardTitle>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={failedWhatsapps.length === 0}
+                onClick={() => downloadFailedCsv("WHATSAPP", failedWhatsapps)}
+              >
+                <Download className="h-3.5 w-3.5" /> Export WhatsApp Failures CSV
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {failedWhatsapps.length === 0 ? (
+                <p className="text-xs text-slate-500 py-3">No failed WhatsApp deliveries recorded.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-200 uppercase text-slate-500">
+                      <tr>
+                        <th className="py-2 pr-4">Student</th>
+                        <th className="py-2 pr-4">Phone / WhatsApp</th>
+                        <th className="py-2 pr-4">Reason</th>
+                        <th className="py-2 pr-4">Source</th>
+                        <th className="py-2">Time</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {failedWhatsapps.map((row) => (
+                        <tr key={row.id}>
+                          <td className="py-2 pr-4 font-semibold text-slate-900">{row.recipientName}</td>
+                          <td className="py-2 pr-4 font-mono">{row.phone ?? "—"}</td>
+                          <td className="py-2 pr-4 text-amber-800">{row.errorReason ?? "Delivery failed"}</td>
+                          <td className="py-2 pr-4 text-slate-500">{row.trigger}</td>
+                          <td className="py-2 text-slate-500">{new Date(row.createdAt).toLocaleString("en-IN")}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       )}
     </div>
   );

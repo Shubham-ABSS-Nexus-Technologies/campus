@@ -33,6 +33,7 @@ export default async function SuperAdminSchoolsPage() {
           isActive: s.isActive,
           studentCount: s._count.students,
           institutionType: s.institutionType,
+          credentialDeliveryMode: s.credentialDeliveryMode,
           hasHostel: s.hasHostel,
           hasTransport: s.hasTransport,
           hasCourseRegistration: s.hasCourseRegistration,

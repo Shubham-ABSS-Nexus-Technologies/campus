@@ -1,11 +1,13 @@
-import crypto from "crypto";
+import { CredentialDeliveryMode, Gender, Role, StudentStatus } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
-import { Gender, Role, StudentStatus } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
+import { generateTempPassword } from "@/lib/temp-password";
 import { recordAuditLog } from "@/lib/audit";
+import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
+import { deliverAccountCredentials } from "@/lib/credential-delivery";
 
 const patchStudentSchema = z.object({
   firstName: z.string().trim().min(1).max(60).optional(),
@@ -29,8 +31,9 @@ export async function PATCH(
     const existing = await prisma.studentProfile.findFirst({
       where: { id, schoolId },
       include: {
-        user: { select: { id: true, email: true } },
+        user: { select: { id: true, email: true, phone: true } },
         section: { include: { classLevel: true } },
+        school: { select: { name: true, slug: true, credentialDeliveryMode: true } },
       },
     });
     if (!existing) {
@@ -56,7 +59,7 @@ export async function PATCH(
 
     let generatedPassword: string | null = null;
     if (d.resetPassword) {
-      generatedPassword = `Campus@${crypto.randomBytes(2).toString("hex").toUpperCase()}26`;
+      generatedPassword = generateTempPassword();
     }
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -83,6 +86,7 @@ export async function PATCH(
         name?: string;
         isActive?: boolean;
         passwordHash?: string;
+        mustChangePassword?: boolean;
         tokenVersion?: { increment: number };
       } = {};
       if (d.firstName || d.lastName) {
@@ -96,6 +100,7 @@ export async function PATCH(
       }
       if (generatedPassword) {
         userUpdate.passwordHash = await hashPassword(generatedPassword);
+        userUpdate.mustChangePassword = true;
         userUpdate.tokenVersion = { increment: 1 };
       }
 
@@ -130,6 +135,28 @@ export async function PATCH(
       },
     });
 
+    let deliveryReport = null;
+    if (generatedPassword) {
+      const loginUrl = existing.school
+        ? buildSubdomainUrl(existing.school.slug, "/login", getRequestHost(req.headers))
+        : undefined;
+      deliveryReport = await deliverAccountCredentials({
+        schoolId,
+        schoolName: existing.school?.name ?? "CampusCore",
+        loginUrl,
+        credentialDeliveryMode:
+          existing.school?.credentialDeliveryMode ?? CredentialDeliveryMode.EMAIL,
+        recipientName: `${updated.firstName} ${updated.lastName}`,
+        email: updated.user.email,
+        phone: existing.user.phone,
+        roleLabel: "Student",
+        tempPassword: generatedPassword,
+        studentId: updated.id,
+        userId: existing.userId,
+        trigger: "STUDENT_PASSWORD_RESET",
+      });
+    }
+
     return NextResponse.json({
       student: {
         id: updated.id,
@@ -142,9 +169,9 @@ export async function PATCH(
         status: updated.status,
         email: updated.user.email,
       },
-      temporaryPassword: generatedPassword,
+      deliveryReport,
       message: generatedPassword
-        ? `Student updated & password reset for ${updated.firstName} ${updated.lastName}.`
+        ? `Student updated & temporary password dispatched for ${updated.firstName} ${updated.lastName}.`
         : `Updated profile for ${updated.firstName} ${updated.lastName}.`,
     });
   } catch (err) {

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { DeliveryChannel, DeliveryStatus } from "@prisma/client";
 import { getSession, hasActivePermission } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { decryptField, maskAadhaar } from "@/lib/crypto";
@@ -11,26 +12,49 @@ export default async function AdminAdmissionsPage() {
   }
   const schoolId = assertTenantId(session.schoolId);
 
-  const [enquiries, students, sections] = await Promise.all([
-    prisma.admissionEnquiry.findMany({
-      where: { schoolId },
-      include: { applyingForClass: true },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.studentProfile.findMany({
-      where: { schoolId },
-      include: {
-        section: { include: { classLevel: true } },
-        user: { select: { email: true } },
-      },
-      orderBy: [{ section: { classLevel: { displayOrder: "asc" } } }, { rollNumber: "asc" }],
-    }),
-    prisma.section.findMany({
-      where: { schoolId },
-      include: { classLevel: true },
-      orderBy: [{ classLevel: { displayOrder: "asc" } }, { name: "asc" }],
-    }),
-  ]);
+  const [enquiries, students, sections, school, failedEmailLogs, failedWhatsappLogs] =
+    await Promise.all([
+      prisma.admissionEnquiry.findMany({
+        where: { schoolId },
+        include: { applyingForClass: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.studentProfile.findMany({
+        where: { schoolId },
+        include: {
+          section: { include: { classLevel: true } },
+          user: { select: { email: true } },
+        },
+        orderBy: [{ section: { classLevel: { displayOrder: "asc" } } }, { rollNumber: "asc" }],
+      }),
+      prisma.section.findMany({
+        where: { schoolId },
+        include: { classLevel: true },
+        orderBy: [{ classLevel: { displayOrder: "asc" } }, { name: "asc" }],
+      }),
+      prisma.school.findUnique({
+        where: { id: schoolId },
+        select: { credentialDeliveryMode: true },
+      }),
+      prisma.credentialDeliveryLog.findMany({
+        where: {
+          schoolId,
+          channel: DeliveryChannel.EMAIL,
+          status: DeliveryStatus.FAILED,
+        },
+        orderBy: { createdAt: "desc" },
+        take: 200,
+      }),
+      prisma.credentialDeliveryLog.findMany({
+        where: {
+          schoolId,
+          channel: DeliveryChannel.WHATSAPP,
+          status: DeliveryStatus.FAILED,
+        },
+        orderBy: { createdAt: "desc" },
+        take: 200,
+      }),
+    ]);
 
   const sanitizedStudents = students.map((s) => ({
     id: s.id,
@@ -71,6 +95,25 @@ export default async function AdminAdmissionsPage() {
         sections={sections.map((s) => ({
           id: s.id,
           label: `${s.classLevel.name} - ${s.name}`,
+        }))}
+        credentialDeliveryMode={school?.credentialDeliveryMode ?? "EMAIL"}
+        initialFailedEmails={failedEmailLogs.map((l) => ({
+          id: l.id,
+          recipientName: l.recipientName,
+          email: l.email,
+          phone: l.phone,
+          errorReason: l.errorReason,
+          trigger: l.trigger,
+          createdAt: l.createdAt.toISOString(),
+        }))}
+        initialFailedWhatsapps={failedWhatsappLogs.map((l) => ({
+          id: l.id,
+          recipientName: l.recipientName,
+          email: l.email,
+          phone: l.phone,
+          errorReason: l.errorReason,
+          trigger: l.trigger,
+          createdAt: l.createdAt.toISOString(),
         }))}
       />
     </div>

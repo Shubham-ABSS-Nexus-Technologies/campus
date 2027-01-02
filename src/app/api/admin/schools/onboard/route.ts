@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { BoardType, Role } from "@prisma/client";
+import { BoardType, CredentialDeliveryMode, Role } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
@@ -27,6 +27,10 @@ const onboardSchema = z.object({
   adminName: z.string().min(2),
   adminEmail: z.string().email(),
   subscriptionPlan: z.enum(["STARTER", "PRO", "ENTERPRISE"]).default("PRO"),
+  credentialDeliveryMode: z
+    .nativeEnum(CredentialDeliveryMode)
+    .optional()
+    .default(CredentialDeliveryMode.EMAIL),
 });
 
 export async function POST(req: NextRequest) {
@@ -87,6 +91,8 @@ export async function POST(req: NextRequest) {
           hasClubs: preset.hasClubs,
           hasLibrary: preset.hasLibrary,
           enabledModules: preset.enabledModules,
+          credentialDeliveryMode: d.credentialDeliveryMode,
+          whatsappEnabled: d.credentialDeliveryMode !== CredentialDeliveryMode.EMAIL,
         },
       });
 

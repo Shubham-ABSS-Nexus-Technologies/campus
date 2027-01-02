@@ -38,6 +38,7 @@ interface SchoolRow {
   city: string | null;
   isActive: boolean;
   subscriptionPlan: string;
+  credentialDeliveryMode?: "EMAIL" | "WHATSAPP" | "BOTH";
   enabledModules: string[];
   logoUrl?: string | null;
   loginBgUrl?: string | null;
@@ -80,6 +81,7 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
     board: "CBSE",
     institutionType: "SCHOOL" as "SCHOOL" | "COLLEGE",
     subscriptionPlan: "GROWTH" as "STARTER" | "GROWTH" | "ENTERPRISE",
+    credentialDeliveryMode: "EMAIL" as "EMAIL" | "WHATSAPP" | "BOTH",
     email: "",
     phone: "",
     city: "",
@@ -139,6 +141,7 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
         board: "CBSE",
         institutionType: "SCHOOL",
         subscriptionPlan: "GROWTH",
+        credentialDeliveryMode: "EMAIL",
         email: "",
         phone: "",
         city: "",
@@ -382,6 +385,19 @@ export function SchoolOnboardingClient({ initialSchools }: { initialSchools: Sch
                 {getPlanSpec("ENTERPRISE", form.institutionType).name} (₹
                 {getPlanSpec("ENTERPRISE", form.institutionType).annualPerStudent}/yr)
               </option>
+            </Select>
+            <Select
+              value={form.credentialDeliveryMode}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  credentialDeliveryMode: e.target.value as "EMAIL" | "WHATSAPP" | "BOTH",
+                })
+              }
+            >
+              <option value="EMAIL">Credentials: 1. Email Only</option>
+              <option value="WHATSAPP">Credentials: 2. WhatsApp Only</option>
+              <option value="BOTH">Credentials: 3. Email + WhatsApp</option>
             </Select>
             <Input
               placeholder="City"

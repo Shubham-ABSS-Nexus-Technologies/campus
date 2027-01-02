@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Role } from "@prisma/client";
+import { CredentialDeliveryMode, Role } from "@prisma/client";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { assertSchoolModuleEnabled } from "@/lib/plan-limits";
 import { hashPassword } from "@/lib/password";
+import { generateTempPassword } from "@/lib/temp-password";
+import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
+import { deliverAccountCredentials } from "@/lib/credential-delivery";
 import { findSchoolContactConflict, normalizeEmail } from "@/lib/user-uniqueness";
 import {
   cuidOrIdSchema,
@@ -91,7 +94,14 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const passwordHash = await hashPassword("Campus@123");
+      const tempPassword = generateTempPassword();
+      const [passwordHash, school] = await Promise.all([
+        hashPassword(tempPassword),
+        prisma.school.findUnique({
+          where: { id: schoolId },
+          select: { name: true, slug: true, credentialDeliveryMode: true },
+        }),
+      ]);
       const created = await prisma.$transaction(async (tx) => {
         const user = await tx.user.create({
           data: {
@@ -100,6 +110,7 @@ export async function POST(req: NextRequest) {
             email,
             phone,
             passwordHash,
+            mustChangePassword: true,
             role: Role.STUDENT,
             isAlumni: true,
             isActive: true,
@@ -118,6 +129,23 @@ export async function POST(req: NextRequest) {
           },
         });
         return { user, profile };
+      });
+
+      const loginUrl = school
+        ? buildSubdomainUrl(school.slug, "/login", getRequestHost(req.headers))
+        : undefined;
+      await deliverAccountCredentials({
+        schoolId,
+        schoolName: school?.name ?? "CampusCore",
+        loginUrl,
+        credentialDeliveryMode: school?.credentialDeliveryMode ?? CredentialDeliveryMode.EMAIL,
+        recipientName: name,
+        email,
+        phone,
+        roleLabel: "Alumni",
+        tempPassword,
+        userId: created.user.id,
+        trigger: "ALUMNI_ADD",
       });
 
       return NextResponse.json(

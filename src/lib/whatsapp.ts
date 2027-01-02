@@ -9,30 +9,44 @@ export function isWhatsAppConfigured(): boolean {
   return Boolean(process.env.WHATSAPP_API_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
 }
 
+export interface WhatsAppSendResult {
+  ok: boolean;
+  skipped?: boolean;
+  error?: string;
+}
+
 export async function sendWhatsAppMessage(params: {
   toPhone: string;
   templateName: string;
   bodyText: string;
   schoolWhatsappEnabled?: boolean;
-}): Promise<void> {
+}): Promise<WhatsAppSendResult> {
   if (params.schoolWhatsappEnabled === false) {
-    return;
+    return { ok: false, skipped: true, error: "WhatsApp alerts are disabled for this school." };
   }
 
   const token = process.env.WHATSAPP_API_TOKEN;
   const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const cleanPhone = params.toPhone.replace(/[^0-9]/g, "");
 
+  if (cleanPhone.length < 8) {
+    return { ok: false, error: "Invalid WhatsApp phone number." };
+  }
+
   if (!token || !phoneId) {
     logInfo({
       event: "whatsapp_mock",
       meta: { to: cleanPhone, templateName: params.templateName },
     });
-    return;
+    return {
+      ok: false,
+      skipped: true,
+      error: "WhatsApp Cloud API is not configured (missing WHATSAPP_API_TOKEN or WHATSAPP_PHONE_NUMBER_ID).",
+    };
   }
 
   try {
-    await withCircuitBreaker(
+    return await withCircuitBreaker(
       "meta_whatsapp",
       async () => {
         const res = await fetchWithTimeout(`https://graph.facebook.com/v20.0/${phoneId}/messages`, {
@@ -55,11 +69,15 @@ export async function sendWhatsAppMessage(params: {
           if (res.status >= 500) {
             throw new Error(`WhatsApp HTTP ${res.status}`);
           }
+          return { ok: false, error: `WhatsApp API HTTP ${res.status}` };
         }
+        return { ok: true };
       },
-      () => undefined
+      () => ({ ok: false, error: "WhatsApp service circuit breaker is open." })
     );
   } catch (err) {
-    logError({ event: "whatsapp_exception", error: err instanceof Error ? err.message : String(err) });
+    const message = err instanceof Error ? err.message : String(err);
+    logError({ event: "whatsapp_exception", error: message });
+    return { ok: false, error: message };
   }
 }

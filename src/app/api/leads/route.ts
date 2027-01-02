@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { BoardType, LeadStatus, Role } from "@prisma/client";
-import crypto from "crypto";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
+import { generateTempPassword } from "@/lib/temp-password";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sendDemoLeadEmails, sendTenantWelcomeEmail } from "@/lib/mail";
 import { buildSubdomainUrl, isReservedSubdomain } from "@/lib/tenant";
@@ -152,7 +152,7 @@ export async function PATCH(req: NextRequest) {
         );
       }
 
-      const tempPassword = `Campus@${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+      const tempPassword = generateTempPassword();
       const passwordHash = await hashPassword(tempPassword);
       const isCollege = body.institutionType === "COLLEGE";
       const portalUrl = buildSubdomainUrl(slug, "/login", getRequestHost(req.headers));
@@ -186,6 +186,7 @@ export async function PATCH(req: NextRequest) {
             email: rawEmail,
             phone: lead.phone,
             passwordHash,
+            mustChangePassword: true,
             role: Role.SCHOOL_ADMIN,
           },
         });
