@@ -6,23 +6,6 @@ import Link from "next/link";
 import { School, ArrowRight, ShieldCheck, Eye, EyeOff } from "lucide-react";
 import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 
-const DEMO_ACCOUNTS_BY_SLUG: Record<
-  string,
-  Array<{ role: string; email: string; password: string }>
-> = {
-  sunrise: [
-    { role: "Principal / Admin", email: "admin@sunrise.edu", password: "Admin@1234" },
-    { role: "Teacher", email: "teacher@sunrise.edu", password: "Admin@1234" },
-    { role: "Student", email: "student@sunrise.edu", password: "Admin@1234" },
-    { role: "Parent", email: "parent@sunrise.com", password: "Password@123" },
-    { role: "Accountant", email: "accountant@sunrise.com", password: "Password@123" },
-    { role: "Gatekeeper", email: "gatekeeper@sunrise.com", password: "Password@123" },
-  ],
-  "sunrise-west": [
-    { role: "Branch Admin", email: "admin@sunrise-west.com", password: "Password@123" },
-  ],
-};
-
 export interface BrandedSchoolInfo {
   name: string;
   slug: string;
@@ -53,15 +36,7 @@ export function LoginClient({
   const searchParams = useSearchParams();
   const isPlatformAdmin = mode === "PLATFORM_ADMIN";
 
-  const schoolDemoAccounts = school?.slug
-    ? DEMO_ACCOUNTS_BY_SLUG[school.slug] ?? []
-    : [];
-
-  const [email, setEmail] = useState(
-    isPlatformAdmin
-      ? "superadmin@campuscore.website"
-      : schoolDemoAccounts[0]?.email ?? ""
-  );
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
@@ -91,11 +66,6 @@ export function LoginClient({
     };
     setError(errorMessages[errParam] ?? "Authentication error. Please try again.");
   }, [searchParams]);
-
-  const showDemoLogin =
-    process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === "true" ||
-    (process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN !== "false" &&
-      process.env.NODE_ENV !== "production");
 
   async function performLogin(loginEmail: string, loginPassword: string) {
     setError("");
@@ -393,49 +363,6 @@ export function LoginClient({
                     {forgotMsg && <p className="text-emerald-300">{forgotMsg}</p>}
                   </div>
                 )}
-
-              {/* 1-Click Demo Role Login */}
-              {showDemoLogin && !isPlatformAdmin && schoolDemoAccounts.length > 0 && (
-                <div className="border-t border-white/15 pt-4">
-                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-                    1-Click Demo Login
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {schoolDemoAccounts.map((acc) => (
-                      <button
-                        key={acc.email}
-                        type="button"
-                        disabled={loading}
-                        onClick={() => {
-                          setEmail(acc.email);
-                          setPassword(acc.password);
-                          performLogin(acc.email, acc.password);
-                        }}
-                        className="rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/20 transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        {acc.role}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {showDemoLogin && isPlatformAdmin && (
-                <div className="border-t border-white/15 pt-4">
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => {
-                      setEmail("superadmin@campuscore.website");
-                      setPassword("Admin@1234");
-                      performLogin("superadmin@campuscore.website", "Admin@1234");
-                    }}
-                    className="w-full rounded-lg border border-rose-400/30 bg-rose-500/20 px-3 py-2 text-xs font-medium text-rose-100 hover:bg-rose-500/30 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    1-Click Super Admin Demo Login
-                  </button>
-                </div>
-              )}
             </div>
 
             {/* Bottom Help Links Row */}

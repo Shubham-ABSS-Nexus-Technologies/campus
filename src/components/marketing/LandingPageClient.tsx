@@ -126,19 +126,17 @@ export function LandingPageClient({ audienceCards }: { audienceCards?: React.Rea
               Launch your custom white-label portal (<span className="font-mono text-red-300">yourschool.campuscore.website</span>) in 24 hours with 1-click Excel data migration and dedicated staff onboarding.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <a
-                href="https://demo.campuscore.website"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="glass-btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-3.5 text-sm font-semibold text-white"
-              >
-                Explore Live Demo <ArrowRight className="h-4 w-4" />
-              </a>
               <Link
                 href="/book-demo"
+                className="glass-btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-3.5 text-sm font-semibold text-white"
+              >
+                Schedule Free Demo <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/features"
                 className="glass-btn inline-flex items-center gap-2 rounded-xl px-6 py-3.5 text-sm font-semibold text-white"
               >
-                Schedule Free Demo
+                Explore Features
               </Link>
               <a
                 href="https://wa.me/917688899205?text=Hi%20CampusCore%20team%2C%20I%20would%20like%20to%20schedule%20a%20free%20school%20ERP%20demo."

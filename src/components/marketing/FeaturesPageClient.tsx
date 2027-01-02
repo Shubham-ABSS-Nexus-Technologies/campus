@@ -209,19 +209,17 @@ export function FeaturesPageClient() {
               From white-label login branding and 2,000-row Excel uploads to Counter Fee Daybooks, QR Gate Passes, and NEP 2020 Report Cards—see everything included for your campus.
             </p>
             <div className="pt-1 flex flex-wrap gap-3">
-              <a
-                href="https://demo.campuscore.website"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="glass-btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white"
-              >
-                Live Sandbox <ExternalLink className="h-4 w-4" />
-              </a>
               <Link
                 href="/book-demo"
-                className="glass-btn inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white"
+                className="glass-btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white"
               >
                 Book Free Demo <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/pricing"
+                className="glass-btn inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white"
+              >
+                View Pricing
               </Link>
             </div>
           </div>

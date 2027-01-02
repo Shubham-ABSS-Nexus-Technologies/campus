@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { SupportClient } from "@/components/saas/SupportClient";
-import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
+import { buildSubdomainUrl, getAppDomain, getRequestHost, getRequestProto } from "@/lib/host";
 import { getCachedPlatformBranding } from "@/lib/tenant-cache";
 import { buildPublicMetadata } from "@/lib/seo";
 
@@ -34,7 +34,7 @@ export default async function SupportPage() {
             <span>CampusCore <span className="text-red-600">Support</span></span>
           </Link>
           <div className="flex gap-4 text-xs font-semibold text-slate-600">
-            <a href={buildSubdomainUrl("demo", "/", host)} className="hover:text-slate-900">Live Sandbox</a>
+            <a href={`${getRequestProto(hdrs, host)}://${getAppDomain()}/book-demo`} className="hover:text-slate-900">Book Free Demo</a>
             <a href={buildSubdomainUrl("status", "/", host)} className="hover:text-slate-900">System Status</a>
           </div>
         </div>

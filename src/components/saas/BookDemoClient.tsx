@@ -131,16 +131,6 @@ export function BookDemoClient() {
                     Registered Email: <strong>{submittedEmail}</strong>
                   </p>
                 )}
-                <div className="pt-2">
-                  <a
-                    href="https://demo.campuscore.website"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-slate-800"
-                  >
-                    Try Instant Live Sandbox Now <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                </div>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">

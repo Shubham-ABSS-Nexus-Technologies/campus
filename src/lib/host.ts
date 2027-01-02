@@ -27,7 +27,6 @@ export const RESERVED_SUBDOMAINS = [
 ] as const;
 
 export const SAAS_SUBDOMAIN_REWRITES: Record<string, string> = {
-  demo: "/demo-portal",
   status: "/status",
   support: "/support",
   hub: "/campus-hub",
@@ -135,7 +134,7 @@ export function classifyHost(
     if (sub === "www" || sub === "") {
       return { zone: "ROOT_MARKETING", tenantSlug: null, saasSubdomain: null, hostname };
     }
-    if (SAAS_SUBDOMAIN_REWRITES[sub]) {
+    if (SAAS_SUBDOMAIN_REWRITES[sub] || sub === "demo") {
       return { zone: "ROOT_MARKETING", tenantSlug: null, saasSubdomain: sub, hostname };
     }
     return { zone: "SCHOOL_TENANT", tenantSlug: sub, saasSubdomain: null, hostname };
@@ -153,7 +152,7 @@ export function classifyHost(
     if (sub === "www" || sub === "") {
       return { zone: "ROOT_MARKETING", tenantSlug: null, saasSubdomain: null, hostname };
     }
-    if (SAAS_SUBDOMAIN_REWRITES[sub]) {
+    if (SAAS_SUBDOMAIN_REWRITES[sub] || sub === "demo") {
       return { zone: "ROOT_MARKETING", tenantSlug: null, saasSubdomain: sub, hostname };
     }
     return { zone: "SCHOOL_TENANT", tenantSlug: sub, saasSubdomain: null, hostname };

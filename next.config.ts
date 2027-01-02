@@ -14,6 +14,15 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: "/demo-portal",
+        destination: "/book-demo",
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     const publicMarketingPaths = [
       "/features",

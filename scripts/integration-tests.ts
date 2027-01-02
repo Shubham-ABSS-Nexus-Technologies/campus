@@ -1346,7 +1346,6 @@ async function main() {
     for (const relPath of [
       "src/app/api/support/route.ts",
       "src/app/api/public/demo-lead/route.ts",
-      "src/app/api/auth/demo-unlock/route.ts",
     ]) {
       const src = fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
       assert.ok(src.includes("verifyTurnstileToken"));
@@ -1926,19 +1925,12 @@ async function main() {
     }
   });
 
-  await test("Demo unlock uses constant-time comparison and 15/min distributed rate limit", async () => {
-    assert.equal(timingSafeEqualStrings("SUNRISE2026", "SUNRISE2026"), true);
-    assert.equal(timingSafeEqualStrings("SUNRISE2026", "SUNRISE2027"), false);
-    assert.equal(timingSafeEqualStrings("SUNRISE2026", "SHORT"), false);
+  await test("Constant-time comparison and 15/min distributed rate limit", async () => {
+    assert.equal(timingSafeEqualStrings("COMPARE_TEST_A", "COMPARE_TEST_A"), true);
+    assert.equal(timingSafeEqualStrings("COMPARE_TEST_A", "COMPARE_TEST_B"), false);
+    assert.equal(timingSafeEqualStrings("COMPARE_TEST_A", "SHORT"), false);
 
-    const demoSrc = fs.readFileSync(
-      path.join(process.cwd(), "src/app/api/auth/demo-unlock/route.ts"),
-      "utf8"
-    );
-    assert.ok(demoSrc.includes("timingSafeEqualStrings"));
-    assert.equal(demoSrc.includes("Math.random"), false);
-
-    const rateKey = `demo-unlock:test-${Date.now()}`;
+    const rateKey = `rate-limit:test-${Date.now()}`;
     for (let i = 1; i <= 15; i++) {
       const res = await checkDistributedRateLimit(rateKey, 15, 60_000);
       assert.equal(res.allowed, true, `Expected request ${i} to be allowed`);

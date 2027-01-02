@@ -22,7 +22,6 @@ const SILENT_API_PREFIXES = [
   "/api/auth/logout",
   "/api/auth/me",
   "/api/auth/switch-role",
-  "/api/auth/demo-login",
   "/api/auth/verify-2fa",
   "/api/auth/google",
   "/api/ai",

@@ -95,7 +95,6 @@ export async function middleware(request: NextRequest) {
   // =========================================================================
   if (zone === "ROOT_MARKETING") {
     const SAAS_PATH_TO_SUBDOMAIN: Record<string, string> = {
-      "/demo-portal": "demo",
       "/status": "status",
       "/support": "support",
       "/campus-hub": "hub",
@@ -103,7 +102,6 @@ export async function middleware(request: NextRequest) {
     };
 
     const SAAS_ALLOWED_APIS: Record<string, string[]> = {
-      demo: ["/api/auth/demo-unlock", "/api/auth/demo-login", "/api/health"],
       status: ["/api/health"],
       support: ["/api/support", "/api/health"],
       hub: ["/api/health"],
@@ -113,6 +111,12 @@ export async function middleware(request: NextRequest) {
     // Strict isolation for dedicated SaaS subdomains (demo, status, support, hub, jobs)
     if (classification.saasSubdomain) {
       const sub = classification.saasSubdomain;
+      if (sub === "demo") {
+        const rootHost = host?.replace(/^demo\./i, "") ?? "campuscore.website";
+        return NextResponse.redirect(
+          new URL("/book-demo", `${origin.startsWith("https") ? "https" : "http"}://${rootHost}`)
+        );
+      }
       const saasTarget = SAAS_SUBDOMAIN_REWRITES[sub];
 
       if (saasTarget && pathname === "/") {
@@ -212,8 +216,6 @@ export async function middleware(request: NextRequest) {
       pathname === "/api/auth/forgot-password" ||
       pathname === "/api/auth/reset-password" ||
       pathname === "/api/auth/change-password" ||
-      pathname === "/api/auth/demo-unlock" ||
-      pathname === "/api/auth/demo-login" ||
       pathname === "/api/auth/google/callback" ||
       pathname.startsWith("/api/uploads/") ||
       (pathname === "/api/mobile/bootstrap" && request.method === "GET") ||
@@ -361,7 +363,6 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/auth/forgot-password" ||
     pathname === "/api/auth/reset-password" ||
     pathname === "/api/auth/change-password" ||
-    pathname === "/api/auth/demo-login" ||
     pathname === "/api/auth/google" ||
     pathname === "/api/auth/google/exchange" ||
     pathname === "/api/mobile/bootstrap" ||

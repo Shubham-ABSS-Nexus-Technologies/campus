@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { JobsClient } from "@/components/saas/JobsClient";
-import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
+import { buildSubdomainUrl, getAppDomain, getRequestHost, getRequestProto } from "@/lib/host";
 import { getCachedPlatformBranding } from "@/lib/tenant-cache";
 import { prisma } from "@/lib/prisma";
 import { buildPublicMetadata } from "@/lib/seo";
@@ -86,7 +86,7 @@ export default async function JobsPage() {
           </Link>
           <div className="flex gap-4 text-xs font-semibold text-slate-600">
             <a href={buildSubdomainUrl("hub", "/", host)} className="hover:text-slate-900">Campus Hub</a>
-            <a href={buildSubdomainUrl("demo", "/", host)} className="hover:text-slate-900">Live Sandbox</a>
+            <a href={`${getRequestProto(hdrs, host)}://${getAppDomain()}/book-demo`} className="hover:text-slate-900">Book Free Demo</a>
           </div>
         </div>
       </header>

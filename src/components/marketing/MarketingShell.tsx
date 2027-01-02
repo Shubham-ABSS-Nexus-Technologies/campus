@@ -91,14 +91,6 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="hidden md:flex items-center gap-2.5">
-            <a
-              href="https://demo.campuscore.website"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="glass-btn-light inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-700"
-            >
-              Live Demo <ExternalLink className="h-3.5 w-3.5" />
-            </a>
             <Link
               href="/book-demo"
               className="glass-btn-primary rounded-xl px-4 py-2 text-sm font-semibold text-white"
@@ -137,16 +129,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
                 );
               })}
             </div>
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-              <a
-                href="https://demo.campuscore.website"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setMobileMenuOpen(false)}
-                className="glass-btn-light flex items-center justify-center gap-1 rounded-xl py-2.5 text-xs font-semibold text-slate-700"
-              >
-                Live Demo <ExternalLink className="h-3 w-3" />
-              </a>
+            <div className="pt-2 border-t border-slate-100">
               <Link
                 href="/book-demo"
                 onClick={() => setMobileMenuOpen(false)}
@@ -212,14 +195,6 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
             <div className="flex flex-col space-y-1.5">
               <Link href="/book-demo" className="hover:text-white transition-colors">Book Free Demo</Link>
               <Link href="/login" className="hover:text-white transition-colors">Find School Portal</Link>
-              <a
-                href="https://demo.campuscore.website"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-white transition-colors"
-              >
-                Live Sandbox
-              </a>
             </div>
           </div>
 
