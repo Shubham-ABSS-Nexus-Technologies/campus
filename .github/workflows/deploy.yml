@@ -1,9 +1,6 @@
 name: Deploy CampusCore to AWS Lightsail
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 concurrency:
@@ -14,6 +11,7 @@ jobs:
   deploy:
     name: Deploy to Lightsail
     runs-on: ubuntu-latest
+    environment: production
 
     steps:
       - name: Deploy via SSH with Health Check & Auto-Rollback
@@ -48,8 +46,21 @@ jobs:
             git fetch origin main && git reset --hard origin/main
             npm ci || (rm -rf node_modules && npm ci)
             npx prisma generate
-            npx prisma db push --accept-data-loss
-            npx tsx scripts/seed-sunrise-demo.ts
+            if [ -z "${DATABASE_URL:-}" ] && [ -f .env ]; then
+              DATABASE_URL=$(node -e 'const fs=require("fs");for(const l of fs.readFileSync(".env","utf8").split(/\r?\n/)){const m=l.match(/^DATABASE_URL=(.*)$/);if(m){let v=m[1].trim();if((v.startsWith("\"")&&v.endsWith("\""))||(v.startsWith("\x27")&&v.endsWith("\x27")))v=v.slice(1,-1);process.stdout.write(v);break;}}')
+              export DATABASE_URL
+            fi
+            npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script > /tmp/schema-diff.sql
+            cat /tmp/schema-diff.sql
+            if grep -qiE "DROP (TABLE|COLUMN)|ALTER TABLE .* DROP" /tmp/schema-diff.sql; then
+              echo "::error::Destructive schema change detected. Deploy stopped."
+              cat /tmp/schema-diff.sql
+              rm -f /tmp/schema-diff.sql
+              exit 1
+            fi
+            rm -f /tmp/schema-diff.sql
+            npx prisma db push
+            # Demo data is not seeded in production.
             NODE_OPTIONS="--max-old-space-size=1536" npm run build
             pm2 restart campuscore --update-env
 
