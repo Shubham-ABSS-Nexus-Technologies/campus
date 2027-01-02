@@ -1,10 +1,19 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { classifyHost, getRequestHost } from "@/lib/host";
 import { PublicAdmissionsClient } from "@/components/saas/PublicAdmissionsClient";
+import { buildPublicMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = buildPublicMetadata({
+  title: "Online School Admissions | CampusCore ERP",
+  description:
+    "Submit your online school admission enquiry, select a class level, and connect directly with the school admissions office through CampusCore.",
+  path: "/admissions",
+});
 
 export default async function PublicAdmissionsPage() {
   const hdrs = await headers();

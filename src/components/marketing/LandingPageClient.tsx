@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { MarketingShell } from "./MarketingShell";
 import { ScrollReveal } from "./MotionPrimitives";
+import { HOME_FAQS } from "@/lib/seo/marketing-faqs";
 
 const CAMPUS_MODULES_GALLERY = [
   {
@@ -95,26 +96,7 @@ const SAFETY_CAMPUS_CARDS = [
   },
 ];
 
-const FAQS = [
-  {
-    q: "How fast can our school go live with existing Excel student lists?",
-    a: "Within 24 hours. Download our formatted .xlsx template, paste your student, staff, or fee rows (up to 2,000 rows per upload), and upload. Valid rows save instantly while any errors are exported into a Failed Rows Excel report.",
-  },
-  {
-    q: "Do we get our own school branding on the login page?",
-    a: "Yes. Your portal (yourschool.campuscore.website) displays your official school logo, custom campus background photo, and primary brand color.",
-  },
-  {
-    q: "Do you provide training for our teachers, clerks, and accountant?",
-    a: "Yes. Every plan includes dedicated live onboarding and staff training sessions for your office clerks, fee accountant, and teachers.",
-  },
-  {
-    q: "How safe is our school's student and financial data?",
-    a: "Every school operates in a strictly isolated tenant workspace with automated daily backups, AES-256-GCM encryption, and immutable audit logs.",
-  },
-];
-
-export function LandingPageClient() {
+export function LandingPageClient({ audienceCards }: { audienceCards?: React.ReactNode } = {}) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   return (
@@ -205,6 +187,8 @@ export function LandingPageClient() {
           </div>
         </div>
       </section>
+
+      {audienceCards}
 
       {/* 2. Visual Campus Modules Gallery with Staggered Scroll Reveals */}
       <section className="py-16 sm:py-20 bg-slate-50">
@@ -323,7 +307,7 @@ export function LandingPageClient() {
               Quick Answers for School Principals
             </h2>
             <div className="divide-y divide-slate-200 border border-slate-200 rounded-2xl bg-white shadow-xs">
-              {FAQS.map((faq, idx) => (
+              {HOME_FAQS.map((faq, idx) => (
                 <div key={idx} className="p-5">
                   <button
                     type="button"
@@ -378,6 +362,12 @@ export function LandingPageClient() {
                   className="glass-btn inline-flex items-center gap-2 rounded-xl px-6 py-3.5 text-sm font-semibold text-white"
                 >
                   Calculate INR Pricing
+                </Link>
+                <Link
+                  href="/admissions"
+                  className="glass-btn inline-flex items-center gap-2 rounded-xl px-6 py-3.5 text-sm font-semibold text-white"
+                >
+                  Online Admissions
                 </Link>
               </div>
             </div>

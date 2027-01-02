@@ -9,6 +9,7 @@ import {
   Building2,
   Bus,
   CheckCircle2,
+  ChevronDown,
   Database,
   Download,
   ExternalLink,
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 import { MarketingShell } from "./MarketingShell";
 import { ScrollReveal } from "./MotionPrimitives";
+import { FEATURES_FAQS } from "@/lib/seo/marketing-faqs";
 
 type Category = "ALL" | "ADMIN" | "FINANCE" | "ACADEMICS" | "CAMPUS";
 
@@ -179,6 +181,7 @@ const EXTRA_MODULES = [
 
 export function FeaturesPageClient() {
   const [filter, setFilter] = useState<Category>("ALL");
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const visibleSpotlights =
     filter === "ALL"
@@ -400,6 +403,44 @@ export function FeaturesPageClient() {
                 </ScrollReveal>
               );
             })}
+          </div>
+        </div>
+      </section>
+
+      {/* Frequently Asked Questions */}
+      <section className="py-16 bg-slate-50 border-t border-slate-200">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 space-y-6">
+          <ScrollReveal className="text-center space-y-2">
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">
+              Frequently Asked Questions
+            </h2>
+            <p className="text-sm text-slate-600">
+              Answers about CampusCore portals, Excel migration, online UPI fee settlement, and security.
+            </p>
+          </ScrollReveal>
+
+          <div className="divide-y divide-slate-200 border border-slate-200 rounded-2xl bg-white shadow-xs">
+            {FEATURES_FAQS.map((faq, idx) => (
+              <div key={faq.q} className="p-5">
+                <button
+                  type="button"
+                  onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
+                  className="flex w-full items-center justify-between gap-3 text-left text-sm font-semibold text-slate-900 cursor-pointer"
+                >
+                  <span>{faq.q}</span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 transition-transform duration-300 ${
+                      openFaq === idx ? "rotate-180 text-red-600" : ""
+                    }`}
+                  />
+                </button>
+                {openFaq === idx && (
+                  <p className="mt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed animate-fade-slide-up">
+                    {faq.a}
+                  </p>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       </section>

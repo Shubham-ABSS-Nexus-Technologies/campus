@@ -1,11 +1,20 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { Calendar, MapPin, Sparkles } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
 import { getCachedPlatformBranding } from "@/lib/tenant-cache";
+import { buildPublicMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = buildPublicMetadata({
+  title: "Campus Events & Fests Hub | CampusCore",
+  description:
+    "Browse upcoming academic events, cultural fests, and campus seminars hosted by schools and colleges powered by CampusCore.",
+  path: "/campus-hub",
+});
 
 const FALLBACK_EVENTS = [
   {

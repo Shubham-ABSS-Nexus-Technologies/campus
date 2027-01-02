@@ -199,6 +199,8 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
             <p className="font-semibold text-white uppercase tracking-wider text-[11px]">Platform</p>
             <div className="flex flex-col space-y-1.5">
               <Link href="/features" className="hover:text-white transition-colors">Features</Link>
+              <Link href="/schools" className="hover:text-white transition-colors">For Schools</Link>
+              <Link href="/colleges" className="hover:text-white transition-colors">For Colleges</Link>
               <Link href="/roles" className="hover:text-white transition-colors">7 Role Portals</Link>
               <Link href="/pricing" className="hover:text-white transition-colors">INR Pricing &amp; Calculator</Link>
               <Link href="/about" className="hover:text-white transition-colors">About &amp; Security</Link>

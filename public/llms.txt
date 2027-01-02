@@ -1,0 +1,19 @@
+# CampusCore
+
+CampusCore is a multi-tenant white-label School and College ERP web platform built for educational institutions. Each institution gets an isolated subdomain workspace (`yourschool.campuscore.website`), role-based portals (School Admin, Accountant, Teacher, Student, Parent, Warden, and Gatekeeper), bulk `.xlsx` import (up to 2,000 rows per upload), online admissions, attendance, timetables, fee Daybook with direct Razorpay/UPI settlement to the institution's gateway, Tally Prime XML export, NEP 2020 report cards, credit-weighted SGPA transcripts, online MCQ exams, lab slots, placement drives, library, transport, hostel, QR gate passes, verifiable certificates, AES-256-GCM encryption, and audit logs.
+
+## Public Pages
+- https://campuscore.website/ : Platform overview, audience entry cards, and principal FAQ
+- https://campuscore.website/features : Detailed ERP module walkthrough and FAQ
+- https://campuscore.website/pricing : Per-student INR pricing calculator, tiers, and 14-day refund policy
+- https://campuscore.website/schools : Dedicated ERP overview for CBSE, ICSE, and State Board schools
+- https://campuscore.website/colleges : Dedicated ERP overview for private institutes and colleges
+- https://campuscore.website/admissions : Online school admission enquiry submission page
+- https://campuscore.website/book-demo : Request a guided 15-minute live ERP walkthrough
+- https://campuscore.website/about : Onboarding flow, tenant isolation, AES-256-GCM encryption & backups
+- https://campuscore.website/support : Onboarding guides and support ticket desk
+
+## Contact & Demo
+- Demo Request: https://campuscore.website/book-demo
+- Support Email: support@campuscore.website
+- Sales Email: contact@campuscore.website

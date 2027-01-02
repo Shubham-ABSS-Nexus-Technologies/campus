@@ -1,29 +1,29 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/seo";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const base = "https://campuscore.website";
   const now = new Date();
   const routes = [
     "/",
-    "/features",
-    "/roles",
-    "/pricing",
     "/about",
-    "/demo-portal",
-    "/status",
-    "/support",
-    "/campus-hub",
-    "/jobs",
+    "/schools",
+    "/colleges",
+    "/features",
+    "/pricing",
+    "/roles",
+    "/admissions",
     "/book-demo",
+    "/support",
+    "/jobs",
+    "/status",
     "/privacy",
     "/privacy-policy",
     "/terms",
     "/refund-policy",
-    "/delete-account",
   ];
 
   return routes.map((route) => ({
-    url: `${base}${route}`,
+    url: route === "/" ? SITE_URL : `${SITE_URL}${route}`,
     lastModified: now,
     changeFrequency: route === "/" ? "weekly" : "monthly",
     priority: route === "/" ? 1 : 0.7,

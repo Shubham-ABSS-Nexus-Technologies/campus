@@ -180,6 +180,8 @@ export async function middleware(request: NextRequest) {
     if (
       pathname === "/" ||
       pathname === "/features" ||
+      pathname === "/schools" ||
+      pathname === "/colleges" ||
       pathname === "/roles" ||
       pathname === "/pricing" ||
       pathname === "/about" ||

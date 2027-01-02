@@ -1,7 +1,15 @@
+import type { Metadata } from "next";
 import { CheckCircle2, ShieldAlert } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Certificate Verification | CampusCore ERP",
+  description:
+    "Verify the authenticity and issuance details of an official school or college certificate on the CampusCore verification portal.",
+  robots: { index: false, follow: false },
+};
 
 function maskName(name: string): string {
   const parts = name.trim().split(/\s+/);

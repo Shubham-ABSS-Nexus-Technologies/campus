@@ -1,11 +1,20 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { Activity, CheckCircle2, Database, Mail, CreditCard, HardDrive, ShieldCheck, AlertTriangle } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
 import { getCachedPlatformBranding } from "@/lib/tenant-cache";
+import { buildPublicMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = buildPublicMetadata({
+  title: "System Status & Uptime | CampusCore ERP",
+  description:
+    "Check real-time operational status across CampusCore multi-tenant routing, PostgreSQL database, authentication, email delivery, and backup pipelines.",
+  path: "/status",
+});
 
 export default async function StatusPage() {
   const hdrs = await headers();

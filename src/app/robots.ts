@@ -1,13 +1,23 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/seo";
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/demo-portal", "/status", "/support", "/campus-hub", "/jobs", "/book-demo"],
+        allow: ["/"],
         disallow: [
+          "/dashboard",
+          "/dashboard/",
           "/api/",
+          "/verify/",
+          "/login",
+          "/forgot-password",
+          "/reset-password",
+          "/change-password",
+          "/admission-enquiry",
+          "/demo-portal",
           "/admin/",
           "/super-admin/",
           "/student/",
@@ -16,9 +26,11 @@ export default function robots(): MetadataRoute.Robots {
           "/accountant/",
           "/gatekeeper/",
           "/ops/",
+          "/staff/",
+          "/profile/",
         ],
       },
     ],
-    sitemap: "https://campuscore.website/sitemap.xml",
+    sitemap: `${SITE_URL}/sitemap.xml`,
   };
 }

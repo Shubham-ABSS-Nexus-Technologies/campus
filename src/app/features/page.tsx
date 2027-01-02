@@ -1,4 +1,6 @@
 import { FeaturesPageClient } from "@/components/marketing/FeaturesPageClient";
+import { buildFaqPageJsonLd, serializeJsonLd } from "@/lib/seo/jsonld";
+import { FEATURES_FAQS } from "@/lib/seo/marketing-faqs";
 
 export const metadata = {
   title: "Features | CampusCore School & College ERP",
@@ -7,5 +9,15 @@ export const metadata = {
 };
 
 export default function FeaturesPage() {
-  return <FeaturesPageClient />;
+  const faqJsonLd = buildFaqPageJsonLd(FEATURES_FAQS);
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqJsonLd) }}
+      />
+      <FeaturesPageClient />
+    </>
+  );
 }

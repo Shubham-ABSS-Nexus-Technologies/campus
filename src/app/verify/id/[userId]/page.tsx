@@ -1,7 +1,15 @@
+import type { Metadata } from "next";
 import { CheckCircle2, ShieldAlert } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Digital ID Verification | CampusCore ERP",
+  description:
+    "Verify the active status of a CampusCore digital student or staff identity card securely on the official verification portal.",
+  robots: { index: false, follow: false },
+};
 
 export default async function VerifyIdPage({
   params,

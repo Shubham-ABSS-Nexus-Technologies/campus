@@ -1,11 +1,20 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { JobsClient } from "@/components/saas/JobsClient";
 import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
 import { getCachedPlatformBranding } from "@/lib/tenant-cache";
 import { prisma } from "@/lib/prisma";
+import { buildPublicMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = buildPublicMetadata({
+  title: "Careers & Campus Hiring | CampusCore ERP",
+  description:
+    "Explore engineering and operations openings at CampusCore along with faculty and leadership opportunities across partner schools and colleges.",
+  path: "/jobs",
+});
 
 const DEFAULT_JOBS = [
   {

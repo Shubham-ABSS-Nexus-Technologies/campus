@@ -1,10 +1,19 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { SupportClient } from "@/components/saas/SupportClient";
 import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
 import { getCachedPlatformBranding } from "@/lib/tenant-cache";
+import { buildPublicMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = buildPublicMetadata({
+  title: "Helpdesk & Onboarding Support | CampusCore ERP",
+  description:
+    "Search CampusCore onboarding guides on DNS, Excel import, fees, and roles, or submit a priority support ticket to our engineering team.",
+  path: "/support",
+});
 
 export default async function SupportPage() {
   const hdrs = await headers();
