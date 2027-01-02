@@ -4,6 +4,9 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { assertTenantId, prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
+import { generateTempPassword } from "@/lib/temp-password";
+import { sendAccountWelcomeEmail } from "@/lib/mail";
+import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
 import { findSchoolContactConflict, normalizeEmail } from "@/lib/user-uniqueness";
 import { cuidOrIdSchema, parseValidatedJson, shortTextSchema } from "@/lib/validation";
 
@@ -60,7 +63,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const passwordHash = await hashPassword("Password@123");
+    const tempPassword = existingUser ? null : generateTempPassword();
+    const passwordHash = tempPassword ? await hashPassword(tempPassword) : null;
 
     const result = await prisma.$transaction(async (tx) => {
       const user =
@@ -72,7 +76,8 @@ export async function POST(req: NextRequest) {
             email,
             phone: phone || null,
             role: Role.PARENT,
-            passwordHash,
+            passwordHash: passwordHash!,
+            mustChangePassword: true,
             isActive: true,
           },
         }));
@@ -109,6 +114,31 @@ export async function POST(req: NextRequest) {
 
       return parent;
     });
+
+    if (tempPassword) {
+      try {
+        const school = await prisma.school.findUnique({
+          where: { id: schoolId },
+          select: { name: true, slug: true },
+        });
+        const loginUrl = school
+          ? buildSubdomainUrl(school.slug, "/login", getRequestHost(req.headers))
+          : undefined;
+        await sendAccountWelcomeEmail({
+          to: email,
+          name,
+          schoolName: school?.name ?? "CampusCore",
+          roleLabel: "Parent",
+          loginUrl,
+          tempPassword,
+        });
+      } catch (mailErr) {
+        console.error(
+          "Non-blocking parent welcome email error:",
+          mailErr instanceof Error ? mailErr.message : "unknown_error"
+        );
+      }
+    }
 
     return NextResponse.json({ parent: result }, { status: 201 });
   } catch (err) {

@@ -4,7 +4,10 @@ import { z } from "zod";
 import { hasActivePermission, requireAuth } from "@/lib/auth";
 import { assertBranchPermission } from "@/lib/branch-access";
 import { assertTenantId, prisma } from "@/lib/prisma";
-import { hashPassword } from "@/lib/password";
+import { hashPassword, validateNewPassword } from "@/lib/password";
+import { generateTempPassword } from "@/lib/temp-password";
+import { sendAccountWelcomeEmail } from "@/lib/mail";
+import { buildSubdomainUrl, getRequestHost } from "@/lib/host";
 import { decryptField, encryptField } from "@/lib/crypto";
 import { logAudit } from "@/lib/audit";
 import { ROLE_PRESETS_25 } from "@/lib/role-presets";
@@ -17,7 +20,7 @@ const createStaffSchema = z.object({
   phone: z.string().optional(),
   role: z.enum(["TEACHER", "ACCOUNTANT", "GATEKEEPER", "SCHOOL_ADMIN"]).default("TEACHER"),
   roleCode: z.string().optional(),
-  password: z.string().trim().min(6, "Password must be at least 6 characters.").optional().or(z.literal("")),
+  password: z.string().trim().max(128).optional().or(z.literal("")),
   employeeCode: z.string().trim().min(2, "Employee Code must be at least 2 characters."),
   designation: z.string().trim().min(2, "Designation must be at least 2 characters."),
   department: z.string().optional(),
@@ -139,7 +142,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const plainPassword = d.password && d.password.trim().length >= 6 ? d.password.trim() : "Password@123";
+    const suppliedPassword = d.password?.trim() ?? "";
+    const passwordSupplied = suppliedPassword.length > 0;
+    if (passwordSupplied) {
+      const pwCheck = validateNewPassword(suppliedPassword, normalizedEmail);
+      if (!pwCheck.ok) {
+        return NextResponse.json({ error: pwCheck.error }, { status: 400 });
+      }
+    }
+    const plainPassword = passwordSupplied ? suppliedPassword : generateTempPassword();
     const passwordHash = await hashPassword(plainPassword);
     const resolvedBaseRole = inferBaseRole(d.roleCode, d.role as Role);
     const preset = d.roleCode ? ROLE_PRESETS_25.find((p) => p.code === d.roleCode) : undefined;
@@ -152,6 +163,7 @@ export async function POST(req: NextRequest) {
           email: normalizedEmail,
           phone: d.phone?.trim() || null,
           passwordHash,
+          mustChangePassword: !passwordSupplied,
           role: resolvedBaseRole,
         },
       });
@@ -211,6 +223,29 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    try {
+      const school = await prisma.school.findUnique({
+        where: { id: schoolId },
+        select: { name: true, slug: true },
+      });
+      const loginUrl = school
+        ? buildSubdomainUrl(school.slug, "/login", getRequestHost(req.headers))
+        : undefined;
+      await sendAccountWelcomeEmail({
+        to: normalizedEmail,
+        name: d.name,
+        schoolName: school?.name ?? "CampusCore",
+        roleLabel: preset?.displayName ?? resolvedBaseRole,
+        loginUrl,
+        tempPassword: passwordSupplied ? undefined : plainPassword,
+      });
+    } catch (mailErr) {
+      console.error(
+        "Non-blocking staff welcome email error:",
+        mailErr instanceof Error ? mailErr.message : "unknown_error"
+      );
+    }
+
     return NextResponse.json(
       {
         staff: {
@@ -227,7 +262,6 @@ export async function POST(req: NextRequest) {
         },
         credentials: {
           email: normalizedEmail,
-          password: plainPassword,
           roleCode: preset?.displayName ?? resolvedBaseRole,
         },
       },

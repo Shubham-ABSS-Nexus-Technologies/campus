@@ -41,7 +41,7 @@ export function AdminStaffClient({
   const [msg, setMsg] = useState("");
   const [errMsg, setErrMsg] = useState("");
   const [addingStaff, setAddingStaff] = useState(false);
-  const [createdCreds, setCreatedCreds] = useState<{ email: string; password: string; roleCode: string } | null>(null);
+  const [createdCreds, setCreatedCreds] = useState<{ email: string; roleCode: string } | null>(null);
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -63,8 +63,8 @@ export function AdminStaffClient({
     e.preventDefault();
     setMsg("");
     setErrMsg("");
-    if (form.password.trim() && form.password.trim().length < 6) {
-      setErrMsg("Password must be at least 6 characters (or leave blank for Password@123).");
+    if (form.password.trim() && form.password.trim().length < 8) {
+      setErrMsg("Password must be at least 8 characters. If left blank, a temporary password will be generated and sent to the user. They must change it at first login.");
       return;
     }
     setAddingStaff(true);
@@ -183,8 +183,8 @@ export function AdminStaffClient({
       {createdCreds && (
         <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="font-bold text-sm">Ready-to-Share Staff Credentials ({createdCreds.roleCode})</p>
-            <p className="mt-1">Email: <span className="font-mono font-semibold">{createdCreds.email}</span> · Password: <span className="font-mono font-semibold">{createdCreds.password}</span></p>
+            <p className="font-bold text-sm">Staff Account Created ({createdCreds.roleCode})</p>
+            <p className="mt-1">Email: <span className="font-mono font-semibold">{createdCreds.email}</span> · A temporary password will be generated and sent to the user. They must change it at first login.</p>
           </div>
           <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
             Refresh Directory
@@ -206,7 +206,7 @@ export function AdminStaffClient({
                 ))}
               </Select>
               <Input placeholder="Designation (e.g. HR Manager)" required value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} />
-              <Input type="password" placeholder="Password (default: Password@123)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              <Input type="password" placeholder="Optional password (min 8 chars)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
               <Input type="number" placeholder="Monthly Basic (INR)" required value={form.basicSalary} onChange={(e) => setForm({ ...form, basicSalary: e.target.value })} />
               <Button type="submit" disabled={addingStaff} className="sm:col-span-2">
                 {addingStaff ? "Creating Staff..." : "Create Staff & Assign Role"}
