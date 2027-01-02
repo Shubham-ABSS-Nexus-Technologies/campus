@@ -55,7 +55,7 @@ export function AdminParentsClient({
     });
     const data = await res.json();
     if (res.ok) {
-      setMsg("Parent registered & linked (default password: Password@123).");
+      setMsg("Parent registered & linked. A temporary password will be generated and sent to the user. They must change it at first login.");
       setName("");
       setEmail("");
       setPhone("");

@@ -289,7 +289,9 @@ export async function sendTenantWelcomeEmail(params: {
   subdomainUrl: string;
   tempPassword?: string;
 }) {
-  const passwordDisplay = params.tempPassword ?? "Password@123";
+  const passwordLine = params.tempPassword
+    ? `<br/><strong>Temporary Password:</strong> ${escapeHtml(params.tempPassword)}<br/><em>You must change this temporary password at first login.</em>`
+    : "";
   return sendEmail({
     channel: "support",
     to: params.adminEmail,
@@ -299,9 +301,36 @@ export async function sendTenantWelcomeEmail(params: {
       `<p>Dear <strong>${escapeHtml(params.adminName)}</strong>,</p>
        <p>Your school portal for <strong>${escapeHtml(params.schoolName)}</strong> is now live!</p>
        <p><strong>Portal URL:</strong> ${escapeHtml(params.subdomainUrl)}<br/>
-       <strong>Admin Email:</strong> ${escapeHtml(params.adminEmail)}<br/>
-       <strong>Temporary Password:</strong> ${escapeHtml(passwordDisplay)}</p>
+       <strong>Admin Email:</strong> ${escapeHtml(params.adminEmail)}${passwordLine}</p>
        <p>Please sign in and update your password &amp; school branding in Settings. Need onboarding help? Reply directly to this email to reach CampusCore Support.</p>`
+    ),
+  });
+}
+
+export async function sendAccountWelcomeEmail(params: {
+  to: string;
+  name: string;
+  schoolName: string;
+  roleLabel: string;
+  loginUrl?: string;
+  tempPassword?: string;
+}) {
+  const portalLine = params.loginUrl
+    ? `<strong>Portal URL:</strong> ${escapeHtml(params.loginUrl)}<br/>`
+    : "";
+  const passwordLine = params.tempPassword
+    ? `<br/><strong>Temporary Password:</strong> ${escapeHtml(params.tempPassword)}<br/><em>You must change this temporary password at first login.</em>`
+    : "";
+  return sendEmail({
+    channel: "noreply",
+    to: params.to,
+    subject: `Welcome to ${params.schoolName} — Your CampusCore Account`,
+    html: wrapEmailLayout(
+      `${params.schoolName} — Account Ready`,
+      `<p>Hello <strong>${escapeHtml(params.name)}</strong>,</p>
+       <p>Your <strong>${escapeHtml(params.roleLabel)}</strong> account for <strong>${escapeHtml(params.schoolName)}</strong> has been created.</p>
+       <p>${portalLine}<strong>Login Email:</strong> ${escapeHtml(params.to)}${passwordLine}</p>
+       <p>If you did not expect this account, please contact your school administrator.</p>`
     ),
   });
 }
