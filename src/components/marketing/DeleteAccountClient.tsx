@@ -83,7 +83,7 @@ export function DeleteAccountClient() {
         setTurnstileToken("");
       }
     } catch {
-      setError("Network error while submitting request. Please email support@campuscore.website.");
+      setError("NETWORK_ERROR");
     } finally {
       setSubmitting(false);
     }
@@ -152,7 +152,10 @@ export function DeleteAccountClient() {
           3. Turnaround Time &amp; Direct Support Option
         </h2>
         <p>
-          Standard verification and deletion completes within <strong>7 business days</strong> of institutional approval. You may also contact your school office directly or send a written request from your registered email to <strong>support@campuscore.website</strong>.
+          Standard verification and deletion completes within <strong>7 business days</strong> of institutional approval. You may also contact your school office directly or send a written request from your registered email to{" "}
+          <a href="mailto:support@campuscore.website" className="text-red-600 hover:underline font-semibold">
+            support@campuscore.website
+          </a>.
         </p>
       </section>
 
@@ -194,7 +197,17 @@ export function DeleteAccountClient() {
           <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-5 sm:p-6">
             {error && (
               <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
-                {error}
+                {error === "NETWORK_ERROR" ? (
+                  <>
+                    Network error while submitting request. Please email{" "}
+                    <a href="mailto:support@campuscore.website" className="underline font-semibold">
+                      support@campuscore.website
+                    </a>
+                    .
+                  </>
+                ) : (
+                  error
+                )}
               </div>
             )}
 

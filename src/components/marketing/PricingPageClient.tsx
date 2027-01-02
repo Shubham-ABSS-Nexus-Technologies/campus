@@ -250,7 +250,7 @@ const INCLUDED_GUARANTEES = [
   },
 ];
 
-const PRICING_FAQS = [
+const PRICING_FAQS: Array<{ q: string; a: React.ReactNode }> = [
   {
     q: "Are there any one-time setup, onboarding, or training charges?",
     a: "No. School subdomain setup, custom logo & login background configuration, bulk Excel migration, and live staff training are 100% included in every plan at ₹0 extra charge.",
@@ -273,7 +273,18 @@ const PRICING_FAQS = [
   },
   {
     q: "How does the 14-day money-back guarantee work?",
-    a: "If your staff is not satisfied within 14 days of going live, simply email support@campuscore.website and we issue a full refund—plus hand over your complete exported data in Excel.",
+    a: (
+      <>
+        If your staff is not satisfied within 14 days of going live, simply email{" "}
+        <a
+          href="mailto:support@campuscore.website"
+          className="text-red-600 hover:underline font-semibold"
+        >
+          support@campuscore.website
+        </a>{" "}
+        and we issue a full refund—plus hand over your complete exported data in Excel.
+      </>
+    ),
   },
 ];
 

@@ -138,7 +138,13 @@ export default function RefundPolicyPage() {
         <ul className="list-disc pl-5 space-y-2">
           <li>
             Send a refund request from the Institution&apos;s registered Principal, Trustee, or School Admin email to{" "}
-            <strong>support@campuscore.website</strong> with the subject line <code>Refund Request — [School Name]</code>.
+            <a
+              href="mailto:support@campuscore.website"
+              className="text-red-600 hover:underline font-semibold"
+            >
+              support@campuscore.website
+            </a>{" "}
+            with the subject line <code>Refund Request — [School Name]</code>.
           </li>
           <li>
             Include your school subdomain (<code>yourschool.campuscore.website</code>), invoice or Razorpay payment ID, and brief reason for cancellation so we can improve.
@@ -183,7 +189,14 @@ export default function RefundPolicyPage() {
           6. Failed or Duplicate SaaS Transactions
         </h2>
         <p>
-          If an amount is debited from your school&apos;s bank account during a SaaS subscription payment due to network interruption without activating the invoice, payment gateways typically auto-refund within 5–7 working days. If the transaction settled twice, email both UTR/payment IDs to <strong>support@campuscore.website</strong> for priority refund of the duplicate charge.
+          If an amount is debited from your school&apos;s bank account during a SaaS subscription payment due to network interruption without activating the invoice, payment gateways typically auto-refund within 5–7 working days. If the transaction settled twice, email both UTR/payment IDs to{" "}
+          <a
+            href="mailto:support@campuscore.website"
+            className="text-red-600 hover:underline font-semibold"
+          >
+            support@campuscore.website
+          </a>{" "}
+          for priority refund of the duplicate charge.
         </p>
       </section>
 
@@ -222,7 +235,14 @@ export default function RefundPolicyPage() {
         </div>
         <p className="text-xs text-slate-500 flex items-center gap-1.5 pt-2">
           <Mail className="h-3.5 w-3.5 text-red-600" />
-          SaaS Billing Desk: <strong>support@campuscore.website</strong> · Also review our{" "}
+          SaaS Billing Desk:{" "}
+          <a
+            href="mailto:support@campuscore.website"
+            className="text-red-600 hover:underline font-semibold"
+          >
+            support@campuscore.website
+          </a>{" "}
+          · Also review our{" "}
           <Link href="/terms" className="text-red-600 hover:underline font-semibold">Terms of Service</Link> and{" "}
           <Link href="/privacy" className="text-red-600 hover:underline font-semibold">Privacy Policy</Link>.
         </p>

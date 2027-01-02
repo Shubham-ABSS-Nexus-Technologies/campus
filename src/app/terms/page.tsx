@@ -266,7 +266,14 @@ export default function TermsPage() {
           Neither party is liable for delays caused by events beyond reasonable control (including natural disasters, telecom backbone outages, government directives, or upstream cloud infrastructure disruptions).
         </p>
         <p>
-          These Terms are governed by and construed in accordance with the laws of <strong>India</strong>. Parties shall first attempt amicable resolution through written notice to <strong>support@campuscore.website</strong> within 30 days before invoking arbitration under the Arbitration and Conciliation Act, 1996, or approaching competent courts in India.
+          These Terms are governed by and construed in accordance with the laws of <strong>India</strong>. Parties shall first attempt amicable resolution through written notice to{" "}
+          <a
+            href="mailto:support@campuscore.website"
+            className="text-red-600 hover:underline font-semibold"
+          >
+            support@campuscore.website
+          </a>{" "}
+          within 30 days before invoking arbitration under the Arbitration and Conciliation Act, 1996, or approaching competent courts in India.
         </p>
       </section>
     </LegalDocumentLayout>

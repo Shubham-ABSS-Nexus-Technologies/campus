@@ -388,7 +388,15 @@ export default function PrivacyPolicyPage() {
         </p>
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs space-y-1.5">
           <p><strong>Grievance &amp; Data Protection Desk:</strong> CampusCore Compliance Desk</p>
-          <p><strong>Official Email:</strong> support@campuscore.website</p>
+          <p>
+            <strong>Official Email:</strong>{" "}
+            <a
+              href="mailto:support@campuscore.website"
+              className="text-red-600 hover:underline font-semibold"
+            >
+              support@campuscore.website
+            </a>
+          </p>
           <p><strong>Support Portal:</strong>{" "}
             <Link href="/delete-account" className="text-red-600 hover:underline font-semibold">
               Account &amp; Data Deletion Request Form
