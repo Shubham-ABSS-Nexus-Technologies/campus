@@ -45,7 +45,7 @@ function getPastWorkingDates(count: number): Date[] {
 
 async function main() {
   console.log("Enriching Sunrise Public School (sunrise) live demo data...");
-  const passwordHash = await hashPassword("Password@123");
+  const passwordHash = await hashPassword(require("crypto").randomBytes(24).toString("base64url"));
 
   // 1. Upsert Sunrise School with all demo modules enabled
   const school = await prisma.school.upsert({
